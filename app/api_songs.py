@@ -642,6 +642,9 @@ def router(ctx: Context) -> APIRouter:
         target = (song_dir / rel).resolve()
         if song_dir not in target.parents or not target.is_file():
             return err("file_not_found", 404)
-        return media_response(target, request)
+        # [SIGN2MV] never play a kept copy: a re-import writes source/video.mp4 again under the same
+        # name, and a remade lyric picture deletes the old file. Without this the browser may keep and
+        # play an old copy (no Cache-Control lets it guess a lifetime from Last-Modified).
+        return media_response(target, request, headers={"Cache-Control": "no-cache"})
 
     return r

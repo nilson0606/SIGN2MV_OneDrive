@@ -463,3 +463,17 @@ def test_a_line_never_stays_into_the_next_one():
                                     {"start": 12.0, "end": 12.1, "text": "c"}], 0)
     assert rows == [(10.0, 10.2, "a"), (10.2, 12.0, "b"), (12.0, 12.3, "c")]
     assert all(a[1] <= b[0] for a, b in zip(rows, rows[1:]))
+
+
+def test_song_media_is_never_served_from_a_kept_copy(client):
+    """A re-import or a remade lyric picture changes the file behind a /media path: no cached copy."""
+    ctx = client.app.state.ctx
+    sid = ctx.library().create("Cache")["song_id"]
+    d = ctx.library().song_dir(sid)
+    (d / "source").mkdir()
+    (d / "source" / "video.mp4").write_bytes(b"\0" * 64)
+    (d / "source" / "audio.wav").write_bytes(b"RIFF" + b"\0" * 64)
+    for rel in ("source/video.mp4", "source/audio.wav"):
+        for h in ({}, {"Range": "bytes=0-9"}):
+            r = client.get(f"/media/{sid}/{rel}", headers=h)
+            assert r.status_code in (200, 206) and r.headers["cache-control"] == "no-cache"
