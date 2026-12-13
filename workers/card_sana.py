@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -63,11 +64,39 @@ def model_dir(repo: str, revision: str):
     """The folder of the model: what is on the disk (no network asked), else downloaded."""
     from diffusers import Flux2KleinPipeline
     try:
-        return Flux2KleinPipeline.download(repo, revision=revision or None, local_files_only=True)
+        path = Flux2KleinPipeline.download(repo, revision=revision or None, local_files_only=True)
     except Exception as exc:  # noqa: BLE001 - not there yet (or not all of it)
         log(f"model not on the disk yet: {type(exc).__name__}: {str(exc)[:200]}")
-    with Heartbeat(5, "download", "下載 AI 繪圖模型（約 15 GB，只有第一次；中斷了再按一次會接著下載）"):
-        return Flux2KleinPipeline.download(repo, revision=revision or None)
+        with Heartbeat(5, "download", "下載 AI 繪圖模型（約 15 GB，只有第一次；中斷了再按一次會接著下載）"):
+            path = Flux2KleinPipeline.download(repo, revision=revision or None)
+    real_files(Path(path))
+    return path
+
+
+def real_files(snapshot: Path) -> int:
+    """Hugging Face links the files of a snapshot to hub/.../blobs where Windows allows links (developer
+    mode). OneDrive cannot sync links, so put the real file in the link's place: the layout Hugging Face
+    itself uses where links are not allowed. A blob that two links share is copied for the second one.
+    Returns how many links were replaced."""
+    groups: dict[Path, list[Path]] = {}
+    for link in sorted(p for p in snapshot.rglob("*") if p.is_symlink()):
+        blob = Path(os.path.realpath(link))
+        if blob.is_file():                # a broken link is left: Hugging Face downloads it again
+            groups.setdefault(blob, []).append(link)
+    done = 0
+    for blob, links in groups.items():
+        for i, link in enumerate(links):
+            part = link.with_name(link.name + ".part")
+            if i < len(links) - 1:
+                shutil.copyfile(blob, part)
+            else:
+                os.replace(blob, part)        # same drive: a move, no extra space
+            os.unlink(link)
+            os.replace(part, link)
+            done += 1
+    if done:
+        log(f"replaced {done} links with the real files (OneDrive cannot sync links)")
+    return done
 
 
 def fake_card(item: dict, size: tuple) -> None:

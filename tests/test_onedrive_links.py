@@ -72,3 +72,36 @@ def test_find_links_reports_links_anywhere(fake):
     (paths.root / "models" / "f.bin").symlink_to(real / "bin")
     found = install.find_links(paths.root)
     assert sorted(found) == sorted([str(Path("models") / "f.bin"), str(link.relative_to(paths.root))])
+
+
+def _card_sana():
+    sys.path.insert(0, str(REPO / "workers"))
+    out = sys.stdout
+    try:
+        import card_sana                       # sets sys.stdout = sys.stderr for the worker
+    finally:
+        sys.stdout = out
+    return card_sana
+
+
+def test_downloaded_model_links_become_real_files(tmp_path):
+    if sys.platform == "win32":
+        pytest.skip("uses POSIX symlinks")
+    cs = _card_sana()
+    blobs = tmp_path / "hub" / "models--x--y" / "blobs"
+    snap = tmp_path / "hub" / "models--x--y" / "snapshots" / "abc"
+    (snap / "unet").mkdir(parents=True)
+    blobs.mkdir()
+    (blobs / "b1").write_bytes(b"one" * 1000)
+    (blobs / "b2").write_bytes(b"two")
+    (snap / "unet" / "model.safetensors").symlink_to(blobs / "b1")
+    (snap / "config.json").symlink_to(blobs / "b2")
+    (snap / "copy.json").symlink_to(blobs / "b2")      # two links share one blob
+    (snap / "plain.txt").write_text("x")
+    assert cs.real_files(snap) == 3
+    for f, data in (("unet/model.safetensors", b"one" * 1000), ("config.json", b"two"), ("copy.json", b"two")):
+        assert not (snap / f).is_symlink() and (snap / f).read_bytes() == data
+    assert (snap / "plain.txt").read_text() == "x"
+    assert not list(snap.rglob("*.part"))
+    assert install.find_links(tmp_path) == []
+    assert cs.real_files(snap) == 0
