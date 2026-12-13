@@ -34,12 +34,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='
 if errorlevel 1 goto fail_uv
 :have_uv
 
-echo Installing Python 3.12 (inside this folder)...
-"%RT%\uv\uv.exe" python install 3.12 --no-bin --no-registry
+rem Full version (same as "python" in installer\manifest.json): an environment made from "3.12" points at
+rem uv's cpython-3.12-... junction, which OneDrive cannot sync; "3.12.16" points at the real folder.
+set "PYVER=3.12.16"
+echo Installing Python %PYVER% (inside this folder)...
+"%RT%\uv\uv.exe" python install %PYVER% --no-bin --no-registry
 if errorlevel 1 goto fail
 
 if exist "%RT%\envs\server\Scripts\python.exe" goto have_server
-"%RT%\uv\uv.exe" venv "%RT%\envs\server" --python 3.12 --seed
+"%RT%\uv\uv.exe" venv "%RT%\envs\server" --python %PYVER% --seed
 if errorlevel 1 goto fail
 :have_server
 "%RT%\uv\uv.exe" pip install --python "%RT%\envs\server\Scripts\python.exe" -r "%ROOT%\installer\requirements\server.lock.txt"

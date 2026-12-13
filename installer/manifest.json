@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "python": "3.12",
+  "python": "3.12.16",
   "uv": {
     "version": "0.13.6",
     "url": "https://github.com/astral-sh/uv/releases/download/0.13.6/uv-x86_64-pc-windows-msvc.zip",

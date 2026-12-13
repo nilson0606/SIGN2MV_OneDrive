@@ -252,6 +252,96 @@ def step_deno(state: dict) -> None:
     archive.unlink(missing_ok=True)
 
 
+def is_link(p: Path) -> bool:
+    """Symbolic link or (Windows) junction. OneDrive cannot sync either."""
+    try:
+        return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+    except OSError:
+        return False
+
+
+def _remove_link(p: Path) -> None:
+    """Remove the link itself, never what it points to."""
+    if IS_WINDOWS and p.is_dir():
+        os.rmdir(p)       # a junction or directory symlink: rmdir removes only the link
+    else:
+        os.unlink(p)
+
+
+def _repoint_home(cfg: Path, links: list[Path]) -> bool:
+    """Rewrite `home = ...` in a pyvenv.cfg that goes through one of `links` to the real folder.
+    Returns False if the file could not be handled (then no link is removed)."""
+    try:
+        lines = cfg.read_text(encoding="utf-8").splitlines(keepends=True)
+    except OSError as exc:
+        log(f"  could not read {cfg}: {exc}")
+        return False
+    changed = False
+    for i, line in enumerate(lines):
+        key, sep, value = line.partition("=")
+        if not sep or key.strip() != "home":
+            continue
+        home = Path(value.strip())
+        for link in links:
+            if home == link or link in home.parents:
+                real = Path(os.path.realpath(link))
+                if real == link or not real.is_dir():
+                    return False
+                new = real / home.relative_to(link)
+                lines[i] = f"{key.rstrip()} = {new}\n"
+                changed = True
+                log(f"  {cfg.parent.name}: Python home -> {new}")
+                break
+    if changed:
+        try:
+            tmp = cfg.with_suffix(".tmp")
+            tmp.write_text("".join(lines), encoding="utf-8")
+            os.replace(tmp, cfg)
+        except OSError as exc:
+            log(f"  could not update {cfg}: {exc}")
+            return False
+    return True
+
+
+def detach_python_links() -> None:
+    """uv makes runtime/python/cpython-3.12-... a junction (Windows) to the patch release folder, and an
+    environment made from "3.12" points at it. OneDrive cannot sync junctions, so point every environment
+    at the real folder and remove the link. `uv python install` re-creates it, so this runs every time."""
+    pydir = RT / "python"
+    if not pydir.is_dir():
+        return
+    links = [p for p in pydir.iterdir() if p.name.startswith("cpython-") and is_link(p)]
+    if not links:
+        return
+    ok = all(_repoint_home(cfg, links) for cfg in sorted(PATHS.envs.glob("*/pyvenv.cfg")))
+    if not ok:
+        log("  WARNING: kept uv's Python link because an environment still needs it.")
+        return
+    for p in links:
+        try:
+            _remove_link(p)
+            log(f"  removed link {p.name} (OneDrive cannot sync links)")
+        except OSError as exc:
+            log(f"  WARNING: could not remove link {p}: {exc}")
+
+
+def find_links(root: Path, limit: int = 20) -> list[str]:
+    """Links and junctions anywhere under the folder (not followed). OneDrive cannot sync them."""
+    found: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        base = Path(dirpath)
+        for d in list(dirnames):
+            if is_link(base / d):
+                dirnames.remove(d)
+                found.append(str((base / d).relative_to(root)))
+        for f in filenames:
+            if is_link(base / f):
+                found.append(str((base / f).relative_to(root)))
+        if len(found) >= limit:
+            break
+    return found[:limit]
+
+
 def _venv(name: str) -> Path:
     py = PATHS.env_python(name)
     if not py.exists():
@@ -343,6 +433,11 @@ def step_selfcheck(state: dict) -> None:
                capture=True, check=False, cwd=PATHS.applio)
     report["checks"]["applio"] = ares.returncode == 0 and (PATHS.applio / "rvc" / "models" / "predictors" / "rmvpe.pt").exists()
     report["applio_torch"] = ares.stdout.strip()
+    links = find_links(ROOT)
+    report["checks"]["no_links"] = not links
+    report["links"] = links
+    for rel in links:
+        log(f"  WARNING: link or junction (OneDrive cannot sync it): {rel}")
     state["selfcheck"] = report
     save_state(state)
 
@@ -405,6 +500,7 @@ def main() -> int:
         d.mkdir(parents=True, exist_ok=True)
     os.environ.update(cache_vars(PATHS))
     ensure_dirs(PATHS)
+    detach_python_links()
 
     state = load_state()
     if "c_free_before" not in state:
