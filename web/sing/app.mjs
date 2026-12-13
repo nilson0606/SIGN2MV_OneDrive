@@ -246,11 +246,13 @@ async function loadVideo(e) {
     tracePlayback('load-video-request',{videoId:id});
     await singing.changeSong(id);
     if(isLocalMediaId(id)){
-      if(player?.sourceKind==='local'&&player.getVideoData().video_id===id&&player.getIframe().readyState>=1){
+      const media=await mediaRequest('/local-media/'+id);
+      // [SIGN2MV] same song but a new picture file (e.g. the lyric picture was made again): load the new file
+      if(player?.sourceKind==='local'&&player.getVideoData().video_id===id&&player.getIframe().readyState>=1&&player.getIframe().getAttribute('src')===media.playbackPath){
         // already loaded: say so (the status stayed at 「正在載入本機媒體…」)
         const el=player.getIframe(),audioOnly=el.tagName==='AUDIO';selectMediaSource(id,document,audioOnly?'audio':'video');
         status(`已載入${audioOnly?'本機音檔':'本機 MV'}：${el.dataset.title||''}。請按播放，或準備歌曲基準。`);return true;}
-      const media=await mediaRequest('/local-media/'+id);resetPlayer();
+      resetPlayer();
       const audioOnly=media.kind==='audio';selectMediaSource(id,document,media.kind);
       const video=$(audioOnly?'local-audio':'local-video');video.hidden=false;video.dataset.title=media.title;$('player').hidden=true;
       $('local-audio-panel').hidden=!audioOnly;$('local-audio-title').textContent=media.title;
@@ -293,6 +295,40 @@ function resetPlayer(){
   $('local-video').hidden=true;$('local-audio-panel').hidden=true;
 }
 initializeLocalMedia(loadVideo);
+// [SIGN2MV] The library can replace a song's picture file while this page keeps the song loaded (making the
+// lyric picture again writes a new file and deletes the old one). The <video> would still point at the
+// deleted file, so 「從頭開始唱且評分」 could not play until the page was reloaded. When the shell says songs
+// changed or this page is shown again, point the loaded player at the current file, keeping its position.
+let pictureCheck=null;
+async function refreshLocalPicture(){
+  if(!player||player.sourceKind!=='local'||videoLoading)return;
+  const el=player.getIframe(),id=player.getVideoData().video_id;
+  let media;try{media=await mediaRequest('/local-media/'+id);}catch{return;}
+  if(!player||player.getIframe()!==el||player.getVideoData().video_id!==id||!media?.playbackPath)return;
+  if(el.getAttribute('src')===media.playbackPath)return;
+  const w=workflowState();
+  if([1,3].includes(player.getPlayerState())||['restarting','singing','finishing'].includes(w.phase)){
+    // in use right now: try again shortly instead of cutting the playback
+    setTimeout(()=>void checkLocalPicture(),5000);return;
+  }
+  const at=el.currentTime||0;
+  await new Promise(resolve=>{
+    const done=()=>{clearTimeout(timer);el.removeEventListener('loadedmetadata',done);el.removeEventListener('error',done);resolve();};
+    const timer=setTimeout(done,20000);el.addEventListener('loadedmetadata',done);el.addEventListener('error',done);
+    el.src=media.playbackPath;el.load();
+  });
+  if(at>0&&el.readyState>=1)try{el.currentTime=Math.min(at,el.duration||at);}catch{}
+  tracePlayback('local-picture-refreshed',{videoId:id});
+}
+function checkLocalPicture(){
+  if(pictureCheck)return pictureCheck;
+  return pictureCheck=refreshLocalPicture().finally(()=>{pictureCheck=null;});
+}
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==window.parent||window.parent===window)return;
+  const type=event.data?.type;
+  if(type==='sign2mv:refresh-songs'||type==='sign2mv:takes-changed'||type==='sign2mv:select-song')void checkLocalPicture();
+});
 function log(text, cls = '') { const li = document.createElement('li'); li.textContent = text; li.className = cls; $('probe-log').append(li); }
 async function readLimited(response, max, partial = false) {
   if (!response.body) throw new Error('瀏覽器未提供可讀取的串流。');
