@@ -38,7 +38,8 @@ export function recordingEffectsSuffix(meta) {
   if(compression)parts.push('壓縮'+compression);
   if(Number.isFinite(effects.doubler)&&effects.doubler>0)parts.push(`加厚${effects.doubler}%`);
   if(Number.isFinite(effects.ducking)&&effects.ducking>0)parts.push(`讓位${effects.ducking}%`);
-  if(effects.specialFx?.type&&effects.specialFx.type!=='off'&&effects.specialFx.amount>0)parts.push(`特效_${specialFxPresets[effects.specialFx.type]?.shortLabel??effects.specialFx.type}${effects.specialFx.amount}%`);
+  if(effects.specialFxBypass)parts.push('特效暫停');
+  else if(effects.specialFx?.type&&effects.specialFx.type!=='off'&&effects.specialFx.amount>0)parts.push(`特效_${specialFxPresets[effects.specialFx.type]?.shortLabel??effects.specialFx.type}${effects.specialFx.amount}%`);
   const repair=repairSettings(effects);
   for(const [key,label] of [['noise','降噪'],['deess','齒音'],['breath','呼吸降低']])if(repair.cleanup[key])parts.push(`${label}${repair.cleanup[key]}%`);
   if(repair.pitchCorrection.amount)parts.push(`音準修正${repair.pitchCorrection.amount}%_${repair.pitchCorrection.target==='reference'?'原唱基準':'最近半音'}`);
@@ -111,7 +112,7 @@ export function vocalEffects(value={},duration=3600) {
   const effectRegions=(value.effectRegions??[]).map(r=>({start:number(r.start,NaN,0,duration,'效果開始秒數'),end:number(r.end,NaN,0,duration,'效果結束秒數'),reverb:number(r.reverb,reverb,0,100,'區段殘響（%）'),echo:number(r.echo,echo.amount,0,100,'區段回聲（%）'),decay:number(r.decay,profile.decay,.2,10,'區段尾音（秒）'),...normalizeRegionSpecialFx(r)})).sort((a,b)=>a.start-b.start);
   for(let i=0;i<effectRegions.length;i++)if(effectRegions[i].end<=effectRegions[i].start||(i&&effectRegions[i].start<effectRegions[i-1].end))throw Error('局部效果結束需晚於開始，且區段不可重疊。');
   return {
-    version:1,eq,compression,reverb,regions,
+    version:1,eq,compression,reverb,regions,...(value.specialFxBypass===true?{specialFxBypass:true}:{}),
     ...(hpfHz?{hpfHz}:{}),...(clarity?{clarity}:{}),...(warmth?{warmth}:{}),...(deharsh?{deharsh}:{}),...(punch?{punch}:{}),...(air?{air}:{}),...(doubler?{doubler}:{}),...(ducking?{ducking}:{}),...(specialFx.type!=='off'&&specialFx.amount>0?{specialFx}:{}),...(normalize?{normalize:true}:{}),
     ...savedRepairSettings(value),...(custom?{reverbOptions:profile}:{}),...(tone.brightness||tone.width!==100?{reverbTone:tone}:{}),...(customEcho||effectRegions.some(r=>r.echo)?{echo}:{}),...(effectRegions.length?{effectRegions}:{}),...(fades.length?{fades}:{}),
   };
@@ -158,7 +159,9 @@ export function reverbDuration(recipe){const r=reverbProfile(recipe.reverbOption
 export function effectsDuration(recipe){
   const echoes=recipe.echo;
   const echoTail=echoes&&(echoes.amount||recipe.effectRegions?.some(r=>r.echo))?echoes.timeMs/1000*echoes.repeats:0;
-  return Math.max(reverbDuration(recipe),echoTail,...(recipe.effectRegions??[]).map(r=>r.reverb?r.decay+reverbProfile(recipe.reverbOptions).preDelayMs/1000:0));
+  const tails={stadium:3,cave:5,bathroom:2,ktv:2,slapback:1,space:1,choir:.1};
+  const tail=recipe.specialFxBypass?0:Math.max(tails[recipe.specialFx?.type]||0,...(recipe.effectRegions??[]).map(r=>tails[r.specialFx]||0));
+  return tail+Math.max(reverbDuration(recipe),echoTail,...(recipe.effectRegions??[]).map(r=>r.reverb?r.decay+reverbProfile(recipe.reverbOptions).preDelayMs/1000:0));
 }
 export function reverbImpulse(context,recipe){
   const r=reverbProfile(recipe.reverbOptions),legacy=!recipe.reverbOptions;

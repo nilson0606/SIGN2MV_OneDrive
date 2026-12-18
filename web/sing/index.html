@@ -276,7 +276,7 @@
       </details>
     </section>
   <section id="recording-post" class="card" tabindex="-1" aria-labelledby="post-heading">
-    <div class="section-top"><h2 id="post-heading"><span class="step">02</span> 錄音後處理</h2><span class="subtle">調整音量與延時，不必重唱</span></div>
+    <div class="section-top"><h2 id="post-heading"><span class="step">02</span> 錄音後處理</h2><span class="subtle">快速套餐與六步手動後製</span></div>
     <div class="post-recording-bar"><label for="post-recording">選擇已保存的錄音</label><label class="check-option post-scope-toggle"><input id="post-filter-current" type="checkbox" checked><span id="post-filter-label">只顯示目前歌曲音軌</span></label></div><select id="post-recording"><option value="">尚無錄音</option></select>
     <div id="selected-recording-actions" class="button-row" aria-label="選取錄音的操作">
       <button id="selected-recording-preview" type="button" class="secondary" disabled>試聽</button>
@@ -354,22 +354,81 @@
     <p id="post-status" class="status" role="status">請選擇一筆錄音。</p>
     <p id="post-info" class="help"></p><p id="recording-storage-status" class="help" role="status">連接本機錄音目錄中…</p>
     <div id="post-ab-editor" class="audition-slot-b" data-slot="b" aria-labelledby="post-ab-editor-heading">
-      <div class="ab-editor-heading"><div><h3 id="post-ab-editor-heading">正在調整 B 組</h3><p class="help">另存保留 A／B 各自設定。還原只重設目前組：原音、殘響 0%、回聲 0%、音量 100%、校正回到這筆錄音當時的收音延遲；剪輯保留。</p></div><div class="ab-editor-switch" role="group" aria-label="切換正在編輯的設定"><button id="post-audition-a-edit" class="audition-slot-a" type="button" aria-pressed="false" disabled>A 設定</button><button id="post-audition-b-edit" class="audition-slot-b" type="button" aria-pressed="true" disabled>B 設定</button><button id="post-audition-reset" class="secondary" type="button" disabled title="還原目前組別的系統預設音量、延時與效果；另一組、剪輯與已保存錄音保留">還原 B 預設設定</button></div></div>
-    <div class="recording-levels">
+      <div class="ab-editor-heading"><div><h3 id="post-ab-editor-heading">正在調整 B 組</h3><p class="help">另存目前組，另一組留在本次比較。還原只重設目前組，保留共用剪輯。</p></div><div class="ab-editor-switch" role="group" aria-label="切換正在編輯的設定"><button id="post-audition-a-edit" class="audition-slot-a" type="button" aria-pressed="false" disabled>A 設定</button><button id="post-audition-b-edit" class="audition-slot-b" type="button" aria-pressed="true" disabled>B 設定</button><button id="post-audition-reset" class="secondary" type="button" disabled title="還原目前組別的系統預設音量、延時與效果；另一組、剪輯與已保存錄音保留">還原 B 預設設定</button></div></div>
+
+<div class="post-master-card">
+  <div class="recipe-grid">
+    <div><label for="post-master-preset">快速套餐</label>
+    <select id="post-master-preset" aria-describedby="post-master-status" disabled><option value="">自訂設定</option></select></div>
+    <div><label for="mix-intensity">加工強度</label>
+    <select id="mix-intensity" disabled><option value="natural">自然</option><option value="standard" selected>精修</option><option value="strong">強化</option></select></div>
+  </div>
+  <p id="post-master-status" class="help" role="status"></p>
+  <div class="mix-shortcuts"><button type="button" id="mix-listen" disabled>預聽整套效果</button>
+  <button id="mix-apply" type="button" class="secondary" disabled>重新套用所選套餐</button>
+  </div>
+  <fieldset id="mix-locks" disabled>
+    <legend>衝突時以手工設定為主</legend>
+    <p class="help">選擇套餐後，數值會帶入未鎖定的步驟。手動調整會自動勾選該步，換套餐時保留整步設定。</p>
+    <div class="lock-list">
+      <label><input type="checkbox" data-lock="1" checked>① 音量比例</label>
+      <label><input type="checkbox" data-lock="2">② 人聲修復</label>
+      <label><input type="checkbox" data-lock="3">③ 音準修正</label>
+      <label><input type="checkbox" data-lock="4">④ 音色塑造</label>
+      <label><input type="checkbox" data-lock="5">⑤ 空間與混音</label>
+      <label><input type="checkbox" data-lock="6" checked>⑥ 成品響度</label>
+    </div>
+    <p class="help">勾選後仍可手調。取消勾選後，按「重新套用所選套餐」即可帶入數值。</p>
+    <p class="help">① 基礎校正沿用目前延時。內建套餐不改音量，個人套餐只在①解鎖時帶入音量比例。剪輯、局部編輯和創意特效一律保留。</p>
+    <p id="mix-applied" class="help" role="status"></p>
+  </fieldset>
+  <aside id="mix-warnings" hidden aria-live="polite" tabindex="-1">
+    <strong>效果衝突提醒</strong>
+    <ul></ul>
+  </aside>
+  <details class="post-repair-panel"><summary><strong>我的套餐</strong><span>儲存本組設定及音量比例</span></summary>
+    <div class="personal-tools">
+      <input id="mix-name" maxlength="36" aria-label="個人套餐名稱" placeholder="輸入套餐名稱" disabled>
+      <button id="mix-save" class="secondary" type="button" disabled>另存套餐</button>
+      <button id="mix-remove" class="secondary" type="button" disabled>刪除選取的個人套餐</button>
+    </div>
+    <p class="help">只存在這個瀏覽器。個人套餐包含修復、音準、音色、空間、響度及音量比例，特效與歌曲段落另行保留。</p>
+    <p class="help" id="mix-message" role="status"></p>
+  </details>
+</div>
+<p class="help">每一步可試聽或匯出累計效果。④ 聽無特效版本，FX 起加入創意特效，⑥ 套用剪輯及響度。</p>
+
+    <details class="post-effects mix-step" id="mix-step-1" open>
+      <summary><span class="post-effects-heading"><strong>1　基礎校正</strong><span>延時 · 人聲與伴奏比例</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+            <div class="recording-levels">
       <div><label for="post-voice-level">歌唱者音量 <output id="post-voice-value" for="post-voice-level">100%</output></label><input id="post-voice-level" type="range" min="0" max="300" step="5" value="100" disabled aria-describedby="post-volume-help"></div>
       <div><label for="post-backing-level">配樂／和音音量 <output id="post-backing-value" for="post-backing-level">100%</output></label><input id="post-backing-level" type="range" min="0" max="300" step="5" value="100" disabled aria-describedby="post-volume-help"></div>
     </div>
-    <p id="post-volume-help" class="help">100% 沿用錄音時的音量平衡；往左降低、往右提高，0% 靜音。配樂與和音一起調整；只錄歌唱者的錄音無配樂可調。按「重新合成」後才會套用，再播放成品試聽；成品會保留目前設定，可繼續後製，每次都從原始歌聲重新計算。</p>
+    <p id="post-volume-help" class="help">100% 沿用錄音時的音量平衡；往左降低、往右提高，0% 靜音。配樂與和音一起調整；只錄歌唱者的錄音無配樂可調。每步可試聽，重新合成才另存版本。成品會保留目前設定，可繼續後製，每次都從原始歌聲重新計算。</p>
     <label for="remix-delay">歌聲延時校正（毫秒）</label><input id="remix-delay" type="number" min="-2000" max="2000" step="10" value="0">
     <p class="help">正值：歌聲晚到，將歌聲提前；負值：歌聲太早，將歌聲延後。填入總校正量，不是累加；配樂與和音不移動。初始值沿用本輪錄音校正值；舊錄音沿用當時保存的時間補償。</p>
-    <div class="post-master-card">
-      <label for="post-master-preset">✨ 一鍵錄音室精修 · 套用目前組別</label>
-      <select id="post-master-preset" aria-describedby="post-master-status"><option value="">— 選擇精修範本（立即套用一整組參數，可再微調） —</option></select>
-      <p id="post-master-status" class="help" role="status">一鍵套用「低切＋精準去噪／齒音＋壓縮＋空氣感＋250 Hz 潔淨殘響＋伴奏讓位＋響度標準化」，馬上聽出落差。</p>
-    </div>
-    <details id="post-rescue-panel" class="post-effects"><summary><span class="post-effects-heading"><strong>🩺 常見瑕疵自動補救（打勾自動偵測）</strong><span id="post-rescue-summary">已關閉（高音消刺 · 爆音壓穩 · 弱音補量 · 動態消悶 · 消低頻噴麥 · 消高頻噴麥 · 去卡痰淨化 · 走音微調）</span></span><span class="post-effects-toggle"><span class="when-closed">點此展開</span><span class="when-open">收合設定</span></span></summary>
+        <div class="stage-tools" data-stage="1">
+          <select aria-label="基礎校正輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>試聽至這一步</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-1" role="status"></p>
+        </div>
+        
+      </div>
+    </details>
+    <details class="post-effects mix-step" id="mix-step-2" >
+      <summary><span class="post-effects-heading"><strong>2　人聲修復</strong><span>清理 · 噴麥 · 喉音 · 強弱補救</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+        <fieldset id="post-effects-fields" disabled><legend id="post-repair-summary">人聲清理</legend><div class="post-eq-grid">
+          <div><label for="post-hpf">低切濾波 (HPF) <output id="post-hpf-value">0 Hz（關閉）</output></label><input id="post-hpf" type="range" min="0" max="180" step="5" value="0"><p class="help">切掉麥克風冷氣轟鳴、噴麥噗噗聲與桌面低頻震動，建議 80～100 Hz。</p></div>
+            <div><label for="post-noise">降噪強度 <output id="post-noise-value">0%（關閉）</output></label><input id="post-noise" type="range" min="0" max="100" step="5" value="0"><p class="help">自動忽略開頭與靜音空隙，抓取真實風扇／冷氣底噪做頻譜平滑降噪，減少水聲殘留。建議 30～50%。</p></div>
+            <div><label for="post-deess">齒音抑制 <output id="post-deess-value">0%（關閉）</output></label><input id="post-deess" type="range" min="0" max="100" step="5" value="0"><p class="help">分頻偵測高頻「ㄙ／ㄒ／ㄘ」尖刺能量動態壓低，不影響主體中低頻亮度。建議 30～45%。</p></div>
+            <div><label for="post-breath">呼吸聲降低 <output id="post-breath-value">0%（關閉）</output></label><input id="post-breath" type="range" min="0" max="100" step="5" value="0"><p class="help">自動找演唱附近較短、無音高的換氣聲並降低音量，保留自然氣息。可先試 25～40%。</p></div>
+            <div><label for="post-deess-hz">齒音偵測頻率 <output id="post-deess-hz-value">6000 Hz</output></label><input id="post-deess-hz" type="range" min="3000" max="10000" step="250" value="6000"><p class="help">3～10 kHz；降低處理較低刺耳音，升高針對細尖「ㄙ」聲。</p></div>
+</div></fieldset>    <details id="post-rescue-panel" class="post-effects"><summary><span class="post-effects-heading"><strong>🩺 常見瑕疵自動補救（打勾自動偵測）</strong><span id="post-rescue-summary">已關閉（高音消刺 · 爆音壓穩 · 弱音補量 · 動態消悶 · 消低頻噴麥 · 消高頻噴麥 · 去卡痰淨化）</span></span><span class="post-effects-toggle"><span class="when-closed">點此展開</span><span class="when-open">收合設定</span></span></summary>
       <fieldset id="post-rescue-fields" disabled><legend>只對偵測到的瑕疵段落動態出手，平常唱得好的句子幾乎不動</legend>
-        <p class="help">可與上方任一「✨ 一鍵錄音室精修」疊加打勾；只處理乾淨原始歌聲，不影響伴奏與和音。</p>
+        <p class="help">可與上方任一套餐搭配；只處理乾淨原始歌聲，不影響伴奏與和音。</p>
         <div class="post-rescue-grid">
           <label class="check-option"><input id="post-rescue-harsh" type="checkbox"><span><strong>高音刺耳緊繃自動消刺</strong><small>自動偵測 1.0–2.1 kHz 擠喉緊扁與 2.2–5.2 kHz 尖銳共振並動態柔化，搭瞬間微退柔和空間（保留 8 kHz+ 空氣感），主歌不變悶。</small></span></label>
           <label class="check-option"><input id="post-rescue-peaks" type="checkbox"><span><strong>高音爆大聲自動壓穩</strong><small>僅壓低明顯超過全曲平均音量（+4 dB 以上）的突發高音破衝，保留主歌自然大小聲動態。</small></span></label>
@@ -377,102 +436,131 @@
           <label class="check-option"><input id="post-rescue-mud" type="checkbox"><span><strong>鼻音／胸悶混濁自動消悶</strong><small>僅在 200–520 Hz 鼻音悶濁能量明顯過重時動態削減，平常不抽薄聲音厚度。</small></span></label>
           <label class="check-option"><input id="post-rescue-plosives" type="checkbox"><span><strong>低頻噴麥／噗噗聲自動消除</strong><small>偵測 135 Hz 以下突發氣流低頻轟響瞬間濾除，保留正常歌聲與低音。</small></span></label>
           <label class="check-option"><input id="post-rescue-hf-plosives" type="checkbox"><span><strong>高頻噴麥／氣爆聲自動消除</strong><small>偵測無音高或高頻過載的「ㄆ／ㄊ／氣流」短瞬間爆衝（2.5–12 kHz）瞬間壓穩，保留正常咬字與亮澤。</small></span></label>
-          <label class="check-option"><input id="post-rescue-phlegm" type="checkbox"><span><strong>卡痰／喉嚨呼嚕聲自動淨化</strong><small>僅在有音高母音偵測到聲帶次諧波呼嚕（0.5× 音高）或泛音縫隙刮擦雜訊（1.1–5.6 kHz）時動態淨化，保留正常咬字子音、自然顫音與主歌原味。</small></span></label>
-          <label class="check-option"><input id="post-rescue-pitch" type="checkbox"><span><strong>走音／偏音自動微調修正</strong><small>以音符中心零延遲偵測偏音（±18 音分內不動），優先對齊原唱旋律（保留八度與自然顫音），唱準的句子不干預；若已開啟手動音準修正或電音 Auto-Tune 則自動退讓。</small></span></label>
-        </div>
-        <button id="post-rescue-reset" type="button" class="secondary">全部取消勾選</button>
+          <label class="check-option"><input id="post-rescue-phlegm" type="checkbox"><span><strong>卡痰／喉嚨呼嚕聲自動淨化</strong><small>僅在有音高母音偵測到聲帶次諧波呼嚕（0.5× 音高）或泛音縫隙刮擦雜訊（1.1–5.6 kHz）時動態淨化，保留正常咬字子音、自然顫音與主歌原味。</small></span></label>        </div>
+        <button id="post-rescue-reset" type="button" class="secondary">取消七項修復</button>
       </fieldset>
     </details>
-    <details id="post-effects-panel" class="post-effects"><summary><span class="post-effects-heading"><strong>人聲進階後製</strong><span>低切 · 清理／音準 · 空氣感 · 加厚 · 讓位 · EQ · 壓縮 · 殘響</span></span><span class="post-effects-toggle"><span class="when-closed">點此展開</span><span class="when-open">收合設定</span></span></summary>
-      <fieldset id="post-effects-fields" disabled><legend>只處理歌唱者（伴奏讓位僅柔順避開人聲）</legend>
-        <p class="help">A／B 後製起始設定皆為原音、殘響 0%、回聲 0%；另存過的成品沿用保存的設定。殘響／回聲接在音量平衡之後，句尾不會忽大忽小；片段試聽只渲染選取區間。</p>
-        <details id="post-repair-panel" class="post-repair-panel"><summary><strong>人聲清理與音準修正</strong><span id="post-repair-summary">降噪 · 齒音 · 呼吸聲 · 音準（全部關閉）</span></summary>
-          <p class="help">只處理原始歌聲，A／B 各自保存；情緒和空間情境不會更動這些設定。0% 關閉。可邊切 A／B 片段試聽即時對比。</p>
-          <div class="post-eq-grid">
-            <div><label for="post-noise">降噪強度 <output id="post-noise-value">0%（關閉）</output></label><input id="post-noise" type="range" min="0" max="100" step="5" value="0"><p class="help">自動忽略開頭與靜音空隙，抓取真實風扇／冷氣底噪做頻譜平滑降噪，減少水聲殘留。建議 30～50%。</p></div>
-            <div><label for="post-deess">齒音抑制 <output id="post-deess-value">0%（關閉）</output></label><input id="post-deess" type="range" min="0" max="100" step="5" value="0"><p class="help">分頻偵測高頻「ㄙ／ㄒ／ㄘ」尖刺能量動態壓低，不影響主體中低頻亮度。建議 30～45%。</p></div>
-            <div><label for="post-breath">呼吸聲降低 <output id="post-breath-value">0%（關閉）</output></label><input id="post-breath" type="range" min="0" max="100" step="5" value="0"><p class="help">自動找演唱附近較短、無音高的換氣聲並降低音量，保留自然氣息。可先試 25～40%。</p></div>
-          </div>
-          <h3>音準修正 · 保持時間位置</h3><div class="post-eq-grid">
+        <div class="stage-tools" data-stage="2">
+          <select aria-label="人聲修復輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>試聽至這一步</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-2" role="status"></p>
+        </div>
+        
+      </div>
+    </details>
+    <details class="post-effects mix-step" id="mix-step-3" >
+      <summary><span class="post-effects-heading"><strong>3　音準修正</strong><span>自動微調 · 手動修音 · 保留顫音</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+        <fieldset id="mix-pitch" disabled><legend>自動與手動音準</legend>          <label class="check-option"><input id="post-rescue-pitch" type="checkbox"><span><strong>走音／偏音自動微調修正</strong><small>以音符中心零延遲偵測偏音（±18 音分內不動），優先對齊原唱旋律（保留八度與自然顫音），唱準的句子不干預；若已開啟手動音準修正或電音 Auto-Tune 則自動退讓。</small></span></label><p class="help" id="pitch-note"></p>          <h3>音準修正 · 保持時間位置</h3><div class="post-eq-grid">
             <div><label for="post-pitch-correction">修正強度 <output id="post-pitch-correction-value">0%（關閉）</output></label><input id="post-pitch-correction" type="range" min="0" max="100" step="5" value="0"><p class="help">只修正可辨識的有音高歌聲，不移動整首時間或配樂。先試 25～50%。</p></div>
             <div><label for="post-pitch-target">修正目標</label><select id="post-pitch-target"><option value="chromatic">最近半音（預設）</option><option value="reference">原唱基準（保留演唱八度）</option></select><p class="help">最近半音修正小幅偏音；原唱基準依歌曲旋律微調，偏離超過 2 個半音不強拉。</p></div>
             <div><label for="post-pitch-speed">修正速度 <output id="post-pitch-speed-value">120 ms</output></label><input id="post-pitch-speed" type="range" min="20" max="500" step="10" value="120"><label for="post-pitch-vibrato">保留顫音</label><select id="post-pitch-vibrato"><option value="on">開啟（預設，保留自然起伏）</option><option value="off">關閉（較貼近目標）</option></select></div>
-          </div>
-        </details>
-        <div class="post-emotion-card">
+          </div></fieldset>
+        <div class="stage-tools" data-stage="3">
+          <select aria-label="音準修正輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>試聽至這一步</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-3" role="status"></p>
+        </div>
+        
+      </div>
+    </details>
+    <details class="post-effects mix-step" id="mix-step-4" >
+      <summary><span class="post-effects-heading"><strong>4　音色塑造</strong><span>情緒 · 清亮 · 暖厚 · 絲滑 · EQ · 壓縮</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+        <fieldset id="mix-tone" disabled><legend>音色與動態</legend><button type="button" id="mix-back" class="secondary">回到快速套餐</button>        <div class="post-emotion-card">
           <label for="post-emotion">人聲情緒 · 選取即套用目前組別</label>
           <select id="post-emotion" aria-describedby="post-emotion-help post-emotion-status"><option value="custom" disabled>自訂音色</option></select>
           <p id="post-emotion-status" class="help" role="status"></p>
           <p id="post-emotion-help" class="help">6 種聽感鮮明的人聲預設（原音、溫暖、明亮、流行突出、夢幻、現場強烈），會帶入 EQ 與壓縮；可再於下方微調。</p>
-        </div>
-        <div class="post-scene-card">
-          <label for="post-scene">情境預設 · 選取即套用目前組別</label>
-          <select id="post-scene" aria-describedby="post-scene-help post-scene-status"><option value="" disabled>自訂空間效果</option></select>
-          <p id="post-scene-status" class="help" role="status"></p>
-          <p id="post-scene-help" class="help">一鍵帶入空間殘響與回聲設定；所有空間預設經過 250 Hz 高通潔淨與空氣衰減濾波，尾音乾淨不渾濁。</p>
-        </div>
-        <h3>低切・光澤・加厚・讓位與標準化</h3>
-        <div class="post-eq-grid">
-          <div><label for="post-hpf">低切濾波 (HPF) <output id="post-hpf-value">0 Hz（關閉）</output></label><input id="post-hpf" type="range" min="0" max="180" step="5" value="0"><p class="help">切掉麥克風冷氣轟鳴、噴麥噗噗聲與桌面低頻震動，建議 80～100 Hz。</p></div>
+        </div><div class="post-eq-grid">
           <div><label for="post-clarity">清亮通透／消悶激勵 <output id="post-clarity-value">0%（關閉）</output></label><input id="post-clarity" type="range" min="0" max="100" step="5" value="0"><p class="help">280 Hz 消悶去桶音＋3.6 kHz 咬字提亮＋高頻專屬諧波激勵，明顯打開悶音又不刺耳，建議 50～85%。</p></div>
           <div><label for="post-warmth">真空管磁厚／去刺耳 <output id="post-warmth-value">0%（關閉）</output></label><input id="post-warmth" type="range" min="0" max="100" step="5" value="0"><p class="help">185 Hz 胸腔共鳴＋偶次諧波真空管暖飽＋2.9 kHz 收斂尖刺，讓單薄歌聲更磁性厚實，建議 40～80%。</p></div>
           <div><label for="post-deharsh">絲滑去刺耳／高音柔順 <output id="post-deharsh-value">0%（關閉）</output></label><input id="post-deharsh" type="range" min="0" max="100" step="5" value="0"><p class="help">3.1 kHz 消刺柔化＋220 Hz 絲絨厚度＋11 kHz 細膩高音光澤，尖亮人聲不刺耳，建議 50～85%。</p></div>
           <div><label for="post-punch">平行壓縮／微立體貼耳 <output id="post-punch-value">0%（關閉）</output></label><input id="post-punch" type="range" min="0" max="100" step="5" value="0"><p class="help">並聯重壓細微氣音轉音＋極短無回音微立體寬度，乾爽貼耳不壓扁動態，建議 40～80%。</p></div>
           <div><label for="post-air">空氣感／臨場光澤 <output id="post-air-value">0%（關閉）</output></label><input id="post-air" type="range" min="0" max="100" step="5" value="0"><p class="help">柔順管感諧波飽和＋10 kHz 電容麥空氣感，讓人聲立體浮出，建議 25～45%。</p></div>
-          <div><label for="post-doubler">雙軌立體加厚 <output id="post-doubler-value">0%（關閉）</output></label><input id="post-doubler" type="range" min="0" max="100" step="5" value="0"><p class="help">300 Hz～6 kHz 微延遲左右加厚，讓副歌單薄歌聲更飽滿立體，建議 15～40%。</p></div>
-          <div><label for="post-ducking">伴奏人聲讓位 <output id="post-ducking-value">0%（關閉）</output></label><input id="post-ducking" type="range" min="0" max="100" step="5" value="0"><p class="help">你一開口時讓伴奏 1.8 kHz 中頻輕柔退讓，人聲不用拉很大就自然融進伴奏，建議 30～45%。</p></div>
-        </div>
-        <label class="check-option"><input id="post-normalize" type="checkbox">成品響度標準化（約 -14 dBFS 平均響度＋峰值軟削波，上限 -0.5 dBFS）</label>
-        <h3>EQ 音色與動態</h3><div class="post-eq-grid">
+</div>        <h3>EQ 音色與動態</h3><div class="post-eq-grid">
           <div><label for="post-eq-low">低頻 · 厚度 <output id="post-eq-low-value">0 dB</output></label><input id="post-eq-low" type="range" min="-12" max="12" step="1" value="0"></div>
           <div><label for="post-eq-mid">中頻 · 存在感 <output id="post-eq-mid-value">0 dB</output></label><input id="post-eq-mid" type="range" min="-12" max="12" step="1" value="0"></div>
           <div><label for="post-eq-high">高頻 · 明亮度 <output id="post-eq-high-value">0 dB</output></label><input id="post-eq-high" type="range" min="-12" max="12" step="1" value="0"></div>
-        </div>
-        <div class="post-eq-grid">
+        </div><div class="post-eq-grid">
           <div><label for="post-compression">動態壓縮 · 穩定大小聲</label><select id="post-compression"><option value="off">關閉</option><option value="light">輕度 · 自然起伏</option><option value="medium">中度 · 流行清晰</option><option value="strong">強穩 · 貼耳穩定</option></select></div>
-          <div><label for="post-reverb">殘響音量 <output id="post-reverb-value">0%</output></label><input id="post-reverb" type="range" min="0" max="100" step="1" value="0"><p class="help">已內建 250 Hz 低切與不同長度響度平衡；建議 15～30%。</p></div>
+            <div><label for="post-softening">舊版歌聲柔化（已不建議單獨開強）</label><select id="post-softening" disabled><option value="off">關閉（預設，改用空氣感＋齒音抑制）</option><option value="light">輕度（柔和一點）</option><option value="medium">中度（明顯溫潤）</option><option value="strong">強烈（厚柔、較暗）</option></select></div>
+</div></fieldset>
+        <div class="stage-tools" data-stage="4">
+          <select aria-label="音色塑造輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>試聽至這一步</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-4" role="status"></p>
         </div>
+        
+      </div>
+    </details>
+    <details class="post-effects mix-step" id="post-special-fx-panel" >
+      <summary><span class="post-effects-heading"><strong>FX　創意特效</strong><span id="mix-fx-state">選用 · 全曲或局部 · 可暫停比較</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+              <fieldset id="post-special-fx-fields" disabled><legend>全曲單選 · A／B 獨立</legend>
         <div class="post-eq-grid">
+          <div><label for="post-special-fx">特殊效果類型</label><select id="post-special-fx" aria-describedby="post-special-fx-help"><option value="off" selected>關閉（原聲）</option><optgroup label="電音與變聲類"><option value="autotune">⚡ 電音 Auto-Tune（硬切電子唱腔）</option><option value="robot">🤖 機器人／賽博金屬音（Ring-Mod）</option><option value="demon">👹 惡魔低八度（巨人低音）</option><option value="chipmunk">🐿️ 花栗鼠高音（俏皮精靈）</option><option value="deep">🎙️ 磁性低沉男聲（廣播低音）</option><option value="harmony_fifth">🎵 五度合音雙唱（雙人重唱）</option></optgroup><optgroup label="復古與器材模擬類"><option value="telephone">☎️ 復古電話／對講機（Lo-Fi）</option><option value="megaphone">📢 擴音大聲公／舞台喊麥</option><option value="vinyl">📻 黑膠留聲機（復古唱片）</option><option value="radio">📡 懷舊 AM 收音機</option><option value="cassette">📼 復古卡帶／Lo-Fi 磁帶</option><option value="intercom">🚉 車站廣播／校園司令台</option><option value="toy">🧸 玩具小喇叭／音樂盒</option><option value="walkie">📟 對講機通話（句尾「沙」一聲）</option></optgroup><optgroup label="搖滾、數位與律動類"><option value="bitcrusher">👾 8-Bit 遊戲機／數位顆粒（Bitcrusher）</option><option value="overdrive">🎸 搖滾過載／沙啞嘶吼</option><option value="tremolo">〰️ 律動切片／顫音門控</option><option value="whisper">🌬️ 氣音耳語／幽靈低語</option></optgroup><optgroup label="空間與夢幻氛圍類"><option value="space">🌌 迷幻太空／水下漂浮（Flanger）</option><option value="angel">✨ 天使空靈合聲（高八度柔光）</option><option value="underwater">🌊 深海潛水／水底悶響</option><option value="autopan">🎧 8D 環繞／左右穿梭</option></optgroup><optgroup label="迴音與場地類"><option value="ktv">🎤 KTV 卡拉OK 迴音</option><option value="bathroom">🛁 浴室唱歌（磁磚小空間）</option><option value="stadium">🏟️ 體育場演唱會（遠場大回音）</option><option value="cave">🕳️ 山洞迴響（深邃幽暗）</option><option value="slapback">🎸 50 年代搖滾 Slapback（短促回音）</option></optgroup><optgroup label="調變與濾波類"><option value="choir">👥 合唱團加厚（多聲部 Chorus）</option><option value="phaser">🌀 相位漩渦（Phaser）</option><option value="autowah">🦆 自動哇音（Auto-Wah）</option></optgroup></select></div>
+          <div><label for="post-special-fx-amount">效果強度／混合比例 <output id="post-special-fx-amount-value">75%</output></label><input id="post-special-fx-amount" type="range" min="0" max="100" step="5" value="75" disabled></div>
+        </div>
+        <p id="post-special-fx-help" class="help">不使用特殊變聲效果，保留原始後製音色。</p>
+        <button id="post-special-fx-reset" type="button" class="secondary">關閉全曲特效</button>
+<label class="check-option"><input type="checkbox" id="mix-bypass">暫停所有創意特效（含局部，保留設定）</label>
+<p id="post-special-fx-summary" class="help" role="status"></p>
+<p class="help">只想在某一句變聲時，先關閉全曲特效，再新增效果區段。區段內的殘響與回聲在第 ⑤ 步才生效。</p>
+          <h3>局部效果</h3><p id="post-effect-regions-help" class="help">區段內覆寫殘響音量、尾音長度、回聲音量與特殊效果（適合主歌電話音、副歌回原聲）。</p>
+          <div id="post-effect-regions"></div><button id="post-effect-region-add" type="button" class="secondary">新增效果區段（目前位置）</button></fieldset>
+        <div class="stage-tools" data-stage="FX">
+          <select aria-label="特效輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>試聽至這一步</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-FX" role="status"></p>
+        </div>
+        
+      </div>
+    </details>
+    <details class="post-effects mix-step" id="mix-step-5" >
+      <summary><span class="post-effects-heading"><strong>5　空間與混音</strong><span>殘響 · 回聲 · 加厚 · 伴奏讓位 · 局部音量</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+        <fieldset id="mix-space" disabled><legend>殘響、回聲和伴奏</legend>        <div class="post-scene-card">
+          <label for="post-scene">情境預設 · 選取即套用目前組別</label>
+          <select id="post-scene" aria-describedby="post-scene-help post-scene-status"><option value="" disabled>自訂空間效果</option></select>
+          <p id="post-scene-status" class="help" role="status"></p>
+          <p id="post-scene-help" class="help">一鍵帶入空間殘響與回聲設定；所有空間預設經過 250 Hz 高通潔淨與空氣衰減濾波，尾音乾淨不渾濁。</p>
+        </div><div class="post-eq-grid">
+          <div><label for="post-doubler">雙軌立體加厚 <output id="post-doubler-value">0%（關閉）</output></label><input id="post-doubler" type="range" min="0" max="100" step="5" value="0"><p class="help">300 Hz～6 kHz 微延遲左右加厚，讓副歌單薄歌聲更飽滿立體，建議 15～40%。</p></div>
+          <div><label for="post-ducking">伴奏人聲讓位 <output id="post-ducking-value">0%（關閉）</output></label><input id="post-ducking" type="range" min="0" max="100" step="5" value="0"><p class="help">你一開口時讓伴奏 1.8 kHz 中頻輕柔退讓，人聲不用拉很大就自然融進伴奏，建議 30～45%。</p></div>
+          <div><label for="post-reverb">殘響音量 <output id="post-reverb-value">0%</output></label><input id="post-reverb" type="range" min="0" max="100" step="1" value="0"><p class="help">已內建 250 Hz 低切與不同長度響度平衡；建議 15～30%。</p></div>
+</div>        <div class="post-eq-grid">
           <div><label for="post-reverb-space">空間類型</label><select id="post-reverb-space" aria-describedby="post-reverb-space-help"><option value="studio">錄音室 · 貼近短尾</option><option value="room">房間 · 自然真實</option><option value="plate">板式 · 明亮流行（推薦）</option><option value="hall" selected>大廳 · 寬廣抒情</option><option value="church">教堂 · 柔和長尾</option><option value="dream">夢幻空間 · 漂浮空靈</option></select><p id="post-reverb-space-help" class="help">寬廣、柔和，尾音逐漸鋪開，適合抒情歌。</p></div>
           <div><label for="post-reverb-decay">尾音長度 <output id="post-reverb-decay-value">1.8 秒</output></label><input id="post-reverb-decay" type="range" min="0.2" max="10" step="0.05" value="1.8" aria-describedby="post-reverb-decay-help"><p id="post-reverb-decay-help" class="help">0.2～10 秒；長尾音搭配留白的保留結束時間最完整。</p></div>
           <div><label for="post-echo-amount">回聲 Delay 音量 <output id="post-echo-amount-value">0%</output></label><input id="post-echo-amount" type="range" min="0" max="100" step="1" value="0"><p class="help">預設 0%；抒情或空靈副歌可調 8～15%。</p></div>
-        </div>
-        <details id="post-advanced-fine-panel" class="post-repair-panel"><summary><strong>進階微調與局部段落控制</strong><span>預延遲 · 明亮／寬度 · 齒音頻率 · 回聲細節 · 局部音量／淡出／效果 · 歌聲柔化</span></summary>
-          <div class="post-edit-grid">
-            <div><label for="post-deess-hz">齒音偵測頻率 <output id="post-deess-hz-value">6000 Hz</output></label><input id="post-deess-hz" type="range" min="3000" max="10000" step="250" value="6000"><p class="help">3～10 kHz；降低處理較低刺耳音，升高針對細尖「ㄙ」聲。</p></div>
-            <div><label for="post-softening">舊版歌聲柔化（已不建議單獨開強）</label><select id="post-softening" disabled><option value="off">關閉（預設，改用空氣感＋齒音抑制）</option><option value="light">輕度（柔和一點）</option><option value="medium">中度（明顯溫潤）</option><option value="strong">強烈（厚柔、較暗）</option></select></div>
-            <div><label for="post-reverb-predelay">殘響預延遲 <output id="post-reverb-predelay-value">25 ms</output></label><input id="post-reverb-predelay" type="range" min="0" max="500" step="1" value="25"></div>
+        </div><details class="post-repair-panel"><summary>空間微調</summary>          <div class="post-edit-grid">            <div><label for="post-reverb-predelay">殘響預延遲 <output id="post-reverb-predelay-value">25 ms</output></label><input id="post-reverb-predelay" type="range" min="0" max="500" step="1" value="25"></div>
             <div><label for="post-reverb-brightness">殘響明亮度 <output id="post-reverb-brightness-value">0</output></label><input id="post-reverb-brightness" type="range" min="-100" max="100" step="1" value="0"></div>
             <div><label for="post-reverb-width">殘響立體寬度 <output id="post-reverb-width-value">100%</output></label><input id="post-reverb-width" type="range" min="0" max="100" step="5" value="100"></div>
             <div><label for="post-echo-time">回聲間隔 <output id="post-echo-time-value">300 ms</output></label><input id="post-echo-time" type="range" min="80" max="1000" step="10" value="300"></div>
             <div><label for="post-echo-repeats">回聲重複次數 <output id="post-echo-repeats-value">3 次</output></label><input id="post-echo-repeats" type="range" min="1" max="8" step="1" value="3"></div>
             <div><label for="post-echo-feedback">每次保留音量 <output id="post-echo-feedback-value">40%</output></label><input id="post-echo-feedback" type="range" min="0" max="80" step="5" value="40"></div>
             <div><label for="post-echo-pingpong">回聲位置</label><select id="post-echo-pingpong"><option value="off">中央</option><option value="on">左右交替</option></select></div>
-          </div>
-          <h3>局部音量</h3><p id="post-regions-help" class="help">以套用延時後、尚未剪輯的完整錄音秒數設定，100% 不變、0% 靜音，區段不可重疊。</p>
+          </div></details><details class="post-repair-panel"><summary>局部音量與人聲淡入淡出</summary>          <h3>局部音量</h3><p id="post-regions-help" class="help">以套用延時後、尚未剪輯的完整錄音秒數設定，100% 不變、0% 靜音，區段不可重疊。</p>
           <div id="post-regions"></div><button id="post-region-add" type="button" class="secondary">新增區段（從目前播放位置）</button>
           <h3>人聲淡出／淡入</h3><p id="post-fades-help" class="help">只動你的人聲，伴樂與和音不變；淡出與淡入輪流，不可重疊。</p>
-          <div id="post-fades"></div><button id="post-fade-add" type="button" class="secondary">新增淡出／淡入（從目前播放位置）</button>
-          <h3>局部效果</h3><p id="post-effect-regions-help" class="help">區段內覆寫殘響音量、尾音長度、回聲音量與特殊效果（適合主歌電話音、副歌回原聲）。</p>
-          <div id="post-effect-regions"></div><button id="post-effect-region-add" type="button" class="secondary">新增效果區段（目前位置）</button>
-        </details>
-        <button id="post-effects-reset" type="button" class="secondary">重設全部人聲效果</button>
-      </fieldset>
-    </details>
-    <details id="post-special-fx-panel" class="post-effects"><summary><span class="post-effects-heading"><strong>🎛️ 人聲特殊效果（創意變聲）</strong><span id="post-special-fx-summary">已關閉（共 30 種：電音／變聲 · 復古器材 · 搖滾律動 · 空間氛圍 · 迴音場地 · 調變濾波）</span></span><span class="post-effects-toggle"><span class="when-closed">點此展開</span><span class="when-open">收合設定</span></span></summary>
-      <fieldset id="post-special-fx-fields" disabled><legend>乾聲後製最後一環 · 預設關閉 · 一次單選一種（A／B 各自獨立）</legend>
-        <div class="post-eq-grid">
-          <div><label for="post-special-fx">特殊效果類型</label><select id="post-special-fx" aria-describedby="post-special-fx-help"><option value="off" selected>關閉（原聲）</option><optgroup label="電音與變聲類"><option value="autotune">⚡ 電音 Auto-Tune（硬切電子唱腔）</option><option value="robot">🤖 機器人／賽博金屬音（Ring-Mod）</option><option value="demon">👹 惡魔低八度（巨人低音）</option><option value="chipmunk">🐿️ 花栗鼠高音（俏皮精靈）</option><option value="deep">🎙️ 磁性低沉男聲（廣播低音）</option><option value="harmony_fifth">🎵 五度合音雙唱（雙人重唱）</option></optgroup><optgroup label="復古與器材模擬類"><option value="telephone">☎️ 復古電話／對講機（Lo-Fi）</option><option value="megaphone">📢 擴音大聲公／舞台喊麥</option><option value="vinyl">📻 黑膠留聲機（復古唱片）</option><option value="radio">📡 懷舊 AM 收音機</option><option value="cassette">📼 復古卡帶／Lo-Fi 磁帶</option><option value="intercom">🚉 車站廣播／校園司令台</option><option value="toy">🧸 玩具小喇叭／音樂盒</option><option value="walkie">📟 對講機通話（句尾「沙」一聲）</option></optgroup><optgroup label="搖滾、數位與律動類"><option value="bitcrusher">👾 8-Bit 遊戲機／數位顆粒（Bitcrusher）</option><option value="overdrive">🎸 搖滾過載／沙啞嘶吼</option><option value="tremolo">〰️ 律動切片／顫音門控</option><option value="whisper">🌬️ 氣音耳語／幽靈低語</option></optgroup><optgroup label="空間與夢幻氛圍類"><option value="space">🌌 迷幻太空／水下漂浮（Flanger）</option><option value="angel">✨ 天使空靈合聲（高八度柔光）</option><option value="underwater">🌊 深海潛水／水底悶響</option><option value="autopan">🎧 8D 環繞／左右穿梭</option></optgroup><optgroup label="迴音與場地類"><option value="ktv">🎤 KTV 卡拉OK 迴音</option><option value="bathroom">🛁 浴室唱歌（磁磚小空間）</option><option value="stadium">🏟️ 體育場演唱會（遠場大回音）</option><option value="cave">🕳️ 山洞迴響（深邃幽暗）</option><option value="slapback">🎸 50 年代搖滾 Slapback（短促回音）</option></optgroup><optgroup label="調變與濾波類"><option value="choir">👥 合唱團加厚（多聲部 Chorus）</option><option value="phaser">🌀 相位漩渦（Phaser）</option><option value="autowah">🦆 自動哇音（Auto-Wah）</option></optgroup></select></div>
-          <div><label for="post-special-fx-amount">效果強度／混合比例 <output id="post-special-fx-amount-value">75%</output></label><input id="post-special-fx-amount" type="range" min="0" max="100" step="5" value="75" disabled></div>
+          <div id="post-fades"></div><button id="post-fade-add" type="button" class="secondary">新增淡出／淡入（從目前播放位置）</button></details></fieldset>
+        <div class="stage-tools" data-stage="5">
+          <select aria-label="空間與混音輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>試聽至這一步</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-5" role="status"></p>
         </div>
-        <p id="post-special-fx-help" class="help">不使用特殊變聲效果，保留原始後製音色。</p>
-        <button id="post-special-fx-reset" type="button" class="secondary">關閉特殊效果</button>
-      </fieldset>
+        
+      </div>
     </details>
-    </div>
-    <details id="post-edit-panel" class="post-effects"><summary><span class="post-effects-heading"><strong>剪輯與淡入淡出</strong><span>A／B 共用 · 保留想要的段落 · 人聲與配樂一起平順收尾</span></span><span class="post-effects-toggle"><span class="when-closed">點此展開</span><span class="when-open">收合設定</span></span></summary>
-      <fieldset id="post-edit-fields" disabled><legend>套用到完整混音成品</legend>
-        <p id="post-edit-info" class="help"></p>
+    <details class="post-effects mix-step" id="mix-step-6" >
+      <summary><span class="post-effects-heading"><strong>6　成品製作</strong><span>共用剪輯與淡入淡出 · 各組獨立響度</span></span><span class="post-effects-toggle"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
+      <div class="mix-body">
+              <fieldset id="post-edit-fields" disabled><legend>套用到完整成品</legend>        <label class="check-option"><input id="post-normalize" type="checkbox">成品響度標準化（約 -14 dBFS 平均響度＋峰值軟削波，上限 -0.5 dBFS）</label>        <p id="post-edit-info" class="help"></p>
         <div class="post-edit-grid">
           <div><label for="post-edit-start">保留開始（秒）</label><input id="post-edit-start" type="number" min="0" max="3600" step="0.01" value="0"><button id="post-edit-start-now" type="button" class="secondary">用目前播放位置</button></div>
           <div><label for="post-edit-end">保留結束（秒，可留白）</label><input id="post-edit-end" type="number" min="0" max="3600" step="0.01" placeholder="至末尾，含殘響尾音"><button id="post-edit-end-now" type="button" class="secondary">用目前播放位置</button></div>
@@ -482,8 +570,17 @@
         <p class="help">淡入從保留段落的開頭開始，淡出在結尾結束；0 秒關閉，兩者合計不可超過保留長度。指定結束點會一起裁掉其後的殘響。每次從完整來源重算，不累加剪輯；重設後可恢復全段。原始歌聲及評分資料保留，重新評分仍依完整原始演唱。</p>
         <button id="post-edit-reset" type="button" class="secondary">重設剪輯與淡入淡出</button>
       </fieldset>
+        <div class="stage-tools" data-stage="6">
+          <select aria-label="成品製作輸出音軌" disabled><option value="mix">人聲＋伴奏</option><option value="voice">純人聲</option></select>
+          <button type="button" data-stage-play disabled>完整成品預聽</button>
+          <button type="button" class="secondary" data-stage-wav disabled>匯出 WAV</button>
+          <p class="help" id="stage-status-6" role="status"></p>
+        </div>
+        
+      </div>
     </details>
-    <div class="button-row"><button id="post-audition-quick" type="button" class="secondary" disabled>片段試聽目前設定</button><button id="post-remix" type="button" disabled>重新合成（音量／延時／音色／剪輯）</button><button id="post-mp3" type="button" class="secondary" disabled>轉 MP3 並下載</button></div>
+        <button id="post-effects-reset" type="button" class="secondary">重設本組全部效果與局部編輯</button>    </div>
+    <div class="button-row"><button id="post-audition-quick" type="button" class="secondary" disabled>片段試聽目前設定</button><button id="post-remix" type="button" disabled>重新合成（音量／延時／音色／剪輯）</button><button id="post-mp3" type="button" class="secondary" disabled>已存成品轉 MP3 並下載</button></div>
     <p id="post-dirty-hint" class="status" role="status" hidden></p>
     <p class="help">重新合成會另存一筆，並保存獨立的原始歌聲與後製資料，可再次編輯或轉 MP3；原錄音保留。配樂／和音需歌曲庫中的同版本音軌。舊成品或單獨匯出的 WAV／MP3 若沒有原始歌聲及時間資料，無法直接分軌後製。選「不保存錄音」時不保留後處理資料。</p>
     <details id="recordings-panel"><summary>整首演唱與已保存成品</summary><p class="help">此清單顯示整首演唱與明確保存的完整成品；分段錄音請在分段區挑選、試聽或刪除。停止錄音後自動保存於歌曲庫下的「錄音」目錄；Chrome 與 Edge 連到同一本機工具即可共用。既有瀏覽器錄音會自動搬存，成功確認後才清除舊副本；未搬存成功仍保留在瀏覽器。直接按 YouTube 播放只評分；要錄音請按「從頭開始唱且評分」。</p><div class="button-row"><button id="recording-refresh" class="secondary" type="button">重新整理／搬存錄音</button><button id="recording-delete-all" class="secondary" type="button">刪除此清單錄音</button></div><audio id="recording-audio" controls hidden></audio><ul id="recording-list" class="library-list"></ul></details>

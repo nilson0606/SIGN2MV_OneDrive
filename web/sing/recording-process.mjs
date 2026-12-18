@@ -196,13 +196,20 @@ export function nextDuckingState(state = { env: 0, hold: 0 }, { rms = 0, voiced 
 export async function remixRecording(raw, tracks, meta, ms, {softening='off',volume,effects,edit=meta.postEdit,progress,previewWindow=null}={}) {
   const shift=delaySeconds(ms), rate=raw.sampleRate;
   const sourceDuration=Math.max(raw.duration+Math.max(0,-shift),meta.sourceSeconds??meta.seconds);
-  const recipe=vocalEffects(effects,sourceDuration),fullDuration=sourceDuration+effectsDuration(recipe);
+  const recipe=vocalEffects(effects,sourceDuration);
+  // Resolve bypass before both the PCM worker and the Web Audio graph. Preserve local spatial sends.
+  if(recipe.specialFxBypass){
+    delete recipe.specialFx;
+    for(const r of recipe.effectRegions??[]){delete r.specialFx;delete r.specialFxAmount;}
+  }
+  const fullDuration=sourceDuration+effectsDuration(recipe);
   const cuts=previewWindow?null:recordingEdit(edit,fullDuration);
   if(fullDuration>3600)throw new Error('後處理一次最多一小時。');
   // Analyze dry samples against raw time; placement and backing remain on their clocks.
   const repaired=await repairAudio(raw,recipe,meta,shift,progress);
-  const winStart=previewWindow?Math.max(0,previewWindow.start-2.5):0;
+  const winStart=previewWindow?Math.max(0,previewWindow.start-Math.max(2.5,effectsDuration(recipe))):0;
   const winEnd=previewWindow?Math.min(fullDuration,previewWindow.end+Math.min(4,Math.max(.4,effectsDuration(recipe)+.4))):fullDuration;
+  if(previewWindow&&previewWindow.start>=fullDuration)throw Error('試聽起點超過錄音長度。');
   const renderDur=Math.max(.05,winEnd-winStart);
   const context=new OfflineAudioContext(2,Math.ceil(renderDur*rate),rate), voice=context.createBufferSource();voice.buffer=repaired;
   const p=voicePlacement(raw.duration,ms);
@@ -298,7 +305,8 @@ export async function remixRecording(raw, tracks, meta, ms, {softening='off',vol
     const inFull=fullWindows.some(w=>t>=w.when&&t<w.when+w.duration);
     const inOrigOnly=inFull||windows.some(w=>w.mode==='original'&&t>=w.when&&t<w.when+w.duration);
     if(duckAmount){
-      const fade=fadeLevel(recipe.fades??[],t);
+      const local=recipe.regions.find(r=>t>=r.start&&t<r.end);
+      const fade=fadeLevel(recipe.fades??[],t)*(local?.volume??100)/100*(volume?.voice??100)/100;
       duckState=nextDuckingState(duckState,{rms:vRms*fade,voiced,active:!inOrigOnly&&fade>.05,dt:.1});
       const scale=duckAmount/100;
       duckGain.gain.setTargetAtTime(10**((duckState.gainDb*scale)/20),t-winStart,.14);

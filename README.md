@@ -13,8 +13,8 @@ Everything runs locally; nothing is uploaded.
 
 ## Quick start (Windows 10/11)
 
-1. Download **[SIGN2MV.zip](https://github.com/nilson0606/SIGN2MV/releases/latest/download/SIGN2MV.zip)** (always the latest release; all releases are under
-   [Releases](https://github.com/nilson0606/SIGN2MV/releases)). Before extracting, right-click the ZIP →
+1. Download **[SIGN2MV.zip](https://github.com/nilson0606/SIGN2MV_OneDrive/releases/latest/download/SIGN2MV.zip)** (always the latest release; all releases are under
+   [Releases](https://github.com/nilson0606/SIGN2MV_OneDrive/releases)). Before extracting, right-click the ZIP →
    *Properties*; if there is an *Unblock* box at the bottom, tick it and press *OK*. Then right-click → *Extract
    All…* and choose `D:\`: you get `D:\SIGN2MV`. The path must have only English letters and digits. Nothing
    needs to be installed first.
@@ -34,7 +34,7 @@ Everything (Python, models, caches, temp files) is installed inside the folder, 
 The full manual, with a step-by-step getting-started chapter, is in `web/manual/` (English master,
 Traditional Chinese translation). Open it with `MANUAL.html` in the folder, even before installing, or
 with **Manual ↗** in the app. Problems and questions:
-[GitHub Issues](https://github.com/nilson0606/SIGN2MV/issues).
+[GitHub Issues](https://github.com/nilson0606/SIGN2MV_OneDrive/issues).
 
 ## Updating
 
@@ -42,7 +42,7 @@ To update, copy the new files **over** the old folder; your songs, recordings, v
 touched.
 
 1. Press **Shut down** at the top right of SIGN2MV and wait until the window closes.
-2. Download **[SIGN2MV.zip](https://github.com/nilson0606/SIGN2MV/releases/latest/download/SIGN2MV.zip)**; right-click the ZIP → *Properties* → tick *Unblock* → *OK* (skip if there
+2. Download **[SIGN2MV.zip](https://github.com/nilson0606/SIGN2MV_OneDrive/releases/latest/download/SIGN2MV.zip)**; right-click the ZIP → *Properties* → tick *Unblock* → *OK* (skip if there
    is no such box).
 3. Extract it anywhere (e.g. Downloads); you get a `SIGN2MV` folder.
 4. Open this new `SIGN2MV`, select everything (Ctrl + A), copy, and paste it into your SIGN2MV folder (the one
