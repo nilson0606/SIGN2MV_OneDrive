@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+## v1.2.0 (2026-12-18)
+
+First release of **SIGN2MV_OneDrive**, the copy of SIGN2MV that is installed and runs entirely inside a OneDrive
+folder (here `D:\OneDrive\SIGN2MV`). Based on SIGN2MV v1.1.1. Updating an existing install: copy the files over
+as in *Updating* in the README, then run `install.bat` once (Python is now pinned to 3.12.16).
+
+### Added / Changed
+- Install fully inside a OneDrive folder, with no links or junctions (OneDrive cannot sync them): Python is pinned
+  to 3.12.16 (`installer/manifest.json`, `install.bat`) so every environment points at uv's real
+  `cpython-3.12.16` folder; the installer repoints existing environments there and removes uv's `cpython-3.12`
+  junction on every run; the self-check reports any link or junction left in the folder.
+  `tests/test_onedrive_links.py`.
+- AI picture model (`workers/card_sana.py`): where Windows allows links, Hugging Face links the snapshot files to
+  its blobs; after the model is found or downloaded each blob is moved (or copied, when two links share one) into
+  its link's place, the layout Hugging Face itself uses where links are not allowed.
+- Sing page, post-production split into **stages 1-6 plus FX** (`web/sing/recording-stages.mjs`,
+  `web/sing/recording-stage-ui.mjs`); each stage can be auditioned or exported as the result up to that stage.
+  13 more one-click packages (vocal fixes; Mandarin and Taiwanese songs) with intensity levels, locks, personal
+  presets (kept in the browser) and conflict warnings. A/B: an "adjusting group A/B" bar, and reset only the
+  current group. A bypass switch for the creative FX; FX tails count in the preview length. Local region volume
+  and voice volume are applied in the PCM pass; an error when the preview start is past the end of the recording.
+- Update check, README and manual: point at this repository (`nilson0606/SIGN2MV_OneDrive`) instead of SIGN2MV.
+
+### Fixed
+- Sing & record: after the lyric picture is made again (a new file, the old one deleted) the player follows the
+  new file when the page is shown again or the song changes, instead of needing F5 before
+  「從頭開始唱且評分」 could play.
+- Song media (`/media`) is sent with `Cache-Control: no-cache`, so the browser never plays a kept copy of a file
+  that has since been replaced.
+
 ## v1.1.1 (2026-12-13)
 
 ### Added / Changed

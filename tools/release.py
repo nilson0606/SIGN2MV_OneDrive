@@ -70,7 +70,7 @@ def main() -> None:
     text, notes = move_unreleased(CHANGELOG.read_text(encoding="utf-8"), name)
     if len(notes) > NOTES_LIMIT:
         notes = ("Everything since 0.1.0 is listed in [CHANGELOG.md]"
-                 f"(https://github.com/nilson0606/SIGN2MV/blob/{name}/CHANGELOG.md).")
+                 f"(https://github.com/nilson0606/SIGN2MV_OneDrive/blob/{name}/CHANGELOG.md).")
     notes += ("\n\n**Download:** SIGN2MV.zip below. New install: extract it to D:\\ (you get D:\\SIGN2MV) and run "
               "install.bat. Update: see \"Updating\" in the README.")
     print(f"Release {name}\n---\n{notes[:1500]}{'…' if len(notes) > 1500 else ''}\n---")
@@ -86,10 +86,10 @@ def main() -> None:
         notes_path = Path(tmp) / "notes.md"
         git("archive", "--format=zip", "--prefix=SIGN2MV/", "-o", str(zip_path), name)
         notes_path.write_text(notes, encoding="utf-8")
-        subprocess.run(["gh", "release", "create", name, str(zip_path), "--repo", "nilson0606/SIGN2MV",
+        subprocess.run(["gh", "release", "create", name, str(zip_path), "--repo", "nilson0606/SIGN2MV_OneDrive",
                         "--title", f"SIGN2MV {name}", "--notes-file", str(notes_path), "--verify-tag"],
                        cwd=ROOT, check=True)
-    print(f"Published https://github.com/nilson0606/SIGN2MV/releases/tag/{name}")
+    print(f"Published https://github.com/nilson0606/SIGN2MV_OneDrive/releases/tag/{name}")
 
 
 if __name__ == "__main__":
