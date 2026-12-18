@@ -21,6 +21,8 @@ function ensureEcho(s){const fx=ensureEffects(s);return (fx.echo??={amount:0,tim
 
 // Declarative parameter catalog backing both settingDifferences() and the inline editable A/B table.
 const DIFF_FIELDS=[
+  {key:'specialFxBypass',label:'暫停創意特效',read:s=>!!s.effects?.specialFxBypass,
+    format:v=>v?'暫停':'正常',editor:{kind:'checkbox'},write:(s,v)=>{ensureEffects(s).specialFxBypass=Boolean(v);}},
   {
     key:'volume.voice',label:'歌唱者音量',
     read:s=>s.volume?.voice??100,format:unit('%'),
@@ -387,7 +389,7 @@ export function comparisonLevels(buffers,matched=true){
   const audible=loudness.filter(x=>x>1e-6),target=audible.length?Math.min(...audible):0;
   return loudness.map(x=>x>1e-6&&target?Math.min(1,target/x):1);
 }
-export function createRecordingAudition({read,defaults,apply,render,run,beforePlay,onEditor=()=>{},getPosition=()=>0,initialB=(_,settings)=>settings}){
+export function createRecordingAudition({read,defaults,apply,render,run,beforePlay,onEditor=()=>{},onManualEdit=()=>{},getPosition=()=>0,initialB=(_,settings)=>settings}){
   let row=null,slots={},defaultSlots={},cache={},editor='b',busy=false,active=null,timer=null,generation=0,loading=null,url=null,isEnabled=false;
   const pinnedKeys=new Set(),renderedRows=new Map();
   const player=new Audio();player.loop=true;
@@ -404,6 +406,7 @@ export function createRecordingAudition({read,defaults,apply,render,run,beforePl
     if(active)stop();
     delete cache[slotName];
     slots[slotName]=target;
+    onManualEdit(slotName,field.key);
     describe(slotName);
     if(slotName===editor)apply(structuredClone(target));
     refreshDifferences();
@@ -574,7 +577,7 @@ export function createRecordingAudition({read,defaults,apply,render,run,beforePl
       }
     }
   }
-  function describe(name){const s=slots[name];if(!s){$(name+'-info').textContent='尚未記住設定';return;}const rCount=Object.values(s.effects.rescue??{}).filter(Boolean).length,sfx=s.effects.specialFx?.type&&s.effects.specialFx.type!=='off'?` · 特效 ${specialFxPresets[s.effects.specialFx.type]?.shortLabel??s.effects.specialFx.type} ${s.effects.specialFx.amount}%`:'';$(name+'-info').textContent=`情緒 ${recordingEmotionLabel(s)} · 低切 ${s.effects.hpfHz??0} Hz · 清亮 ${s.effects.clarity??0}% · 暖厚 ${s.effects.warmth??0}% · 絲滑 ${s.effects.deharsh??0}% · 貼耳 ${s.effects.punch??0}% · 空氣 ${s.effects.air??0}% · 加厚 ${s.effects.doubler??0}% · 讓位 ${s.effects.ducking??0}%${rCount?` · 補救 ${rCount} 項`:''}${sfx} · 殘響 ${s.effects.reverb}% · 回聲 ${s.effects.echo?.amount??0}% · 校正 ${s.delayMs} ms`;}
+  function describe(name){const s=slots[name];if(!s){$(name+'-info').textContent='尚未記住設定';return;}const rCount=Object.values(s.effects.rescue??{}).filter(Boolean).length,sfx=s.effects.specialFxBypass?' · 特效暫停':s.effects.specialFx?.type&&s.effects.specialFx.type!=='off'?` · 特效 ${specialFxPresets[s.effects.specialFx.type]?.shortLabel??s.effects.specialFx.type} ${s.effects.specialFx.amount}%`:'';$(name+'-info').textContent=`情緒 ${recordingEmotionLabel(s)} · 低切 ${s.effects.hpfHz??0} Hz · 清亮 ${s.effects.clarity??0}% · 暖厚 ${s.effects.warmth??0}% · 絲滑 ${s.effects.deharsh??0}% · 貼耳 ${s.effects.punch??0}% · 空氣 ${s.effects.air??0}% · 加厚 ${s.effects.doubler??0}% · 讓位 ${s.effects.ducking??0}%${rCount?` · 補救 ${rCount} 項`:''}${sfx} · 殘響 ${s.effects.reverb}% · 回聲 ${s.effects.echo?.amount??0}% · 校正 ${s.delayMs} ms`;}
   function reset(value,{preserve=false}={}){
     // A remix retains the same raw source and timeline: keep the editing session.
     const continuing=preserve&&value?.parentId===row?.id&&slots.a&&slots.b;
