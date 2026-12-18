@@ -2,11 +2,12 @@
 
 ## Unreleased
 
-## v1.2.0 (2026-12-18)
+## v1.0.0 (2026-12-18)
 
 First release of **SIGN2MV_OneDrive**, the copy of SIGN2MV that is installed and runs entirely inside a OneDrive
-folder (here `D:\OneDrive\SIGN2MV`). Based on SIGN2MV v1.1.1. Updating an existing install: copy the files over
-as in *Updating* in the README, then run `install.bat` once (Python is now pinned to 3.12.16).
+folder (here `D:\OneDrive\SIGN2MV`). Based on SIGN2MV v1.1.1; versions of this copy start again at v1.0.0. Updating
+an existing install: copy the files over as in *Updating* in the README, then run `install.bat` once (Python is now
+pinned to 3.12.16).
 
 ### Added / Changed
 - Install fully inside a OneDrive folder, with no links or junctions (OneDrive cannot sync them): Python is pinned
