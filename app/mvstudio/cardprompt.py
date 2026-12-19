@@ -16,6 +16,21 @@ from typing import Any, Dict, Optional, Sequence
 from . import card_icons, cardworld
 
 STYLE = "soft watercolor anime illustration, clean lines, gentle colors, the picture fills the whole frame"
+CINEMA_STYLES = {
+    "cinema_real": (
+        "cinematic 35mm film still photograph, natural volumetric lighting, realistic shallow depth of field, "
+        "subtle film grain, rich atmospheric shadows, authentic candid framing, the picture fills the whole frame"
+    ),
+    "cinema_film": (
+        "Taiwanese nostalgic 35mm movie still, warm tungsten and dusk ambient light, poetic composition, "
+        "gentle lens bloom, soft natural bokeh, realistic textures, the picture fills the whole frame"
+    ),
+    "cinema_ancient": (
+        "classical Chinese cinematic film still, photorealistic historical drama photography, drifting mountain mist, "
+        "warm lantern glow, silk robes, atmospheric depth of field, the picture fills the whole frame"
+    ),
+}
+CALM_CINEMA = "natural understated photorealistic expression, quiet eyes, closed mouth, cinematic lighting on face"
 # [2026-11-17] The tone of the cards is for the AI cards too (the user chose 黑白漫畫 and got colour): the finished
 # picture gets the same change of colours as a simple card (cards.toned), and the black-and-white tone is also
 # drawn as one, in ink and screentone, where a colour picture made grey would look washed out.
@@ -482,10 +497,11 @@ def place(name: str) -> str:
     return ", ".join(out)
 
 
-def build(spec: str, world: Optional[Dict[str, Any]], people: str = "", tone: str = "") -> Optional[str]:
+def build(spec: str, world: Optional[Dict[str, Any]], people: str = "", tone: str = "", look_style: str = "") -> Optional[str]:
     """The prompt of a card, or None for a card that is not one of a song's world (the first cards had
     no people of their own and no plan to read). people: "away" no face is shown (AWAY); "none" scenery,
-    nobody in the picture; "small" scenery with the people of the card small and far away (SCENERY_SMALL)."""
+    nobody in the picture; "small" scenery with the people of the card small and far away (SCENERY_SMALL).
+    look_style: "" (default watercolor anime) or one of CINEMA_STYLES ("cinema_real", "cinema_film", "cinema_ancient")."""
     away, scenery = people == "away", people in ("none", "small")
     if not world or not cardworld.parse(spec) or not cardworld.valid_world(world):
         return None
@@ -535,8 +551,11 @@ def build(spec: str, world: Optional[Dict[str, Any]], people: str = "", tone: st
     if doing and away:
         bits.append(AWAY)
     elif doing and frame not in ("sil", "far"):
-        bits.append(CALM)
-    bits.append(STYLE_TONE.get(tone, STYLE))
+        bits.append(CALM_CINEMA if look_style in CINEMA_STYLES else CALM)
+    if look_style in CINEMA_STYLES and tone != "manga":
+        bits.append(CINEMA_STYLES[look_style])
+    else:
+        bits.append(STYLE_TONE.get(tone, STYLE))
     out = []
     for b in ", ".join(b for b in bits if b).split(", "):     # a mood said by the face and by the thing is said once
         if b not in out:

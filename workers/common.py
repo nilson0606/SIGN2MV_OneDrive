@@ -6,11 +6,27 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(os.environ.get("SIGN2MV_ROOT") or Path(__file__).resolve().parent.parent)
-MODELS = ROOT / "models"
+
+
+def _resolve_models_dir() -> Path:
+    override = (os.environ.get("SIGN2MV_MODELS_DIR") or "").strip()
+    if override:
+        return Path(override)
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from app.paths import Paths
+        return Paths(ROOT).models
+    except Exception:  # noqa: BLE001
+        return ROOT / "models"
+
+
+MODELS = _resolve_models_dir()
 IS_WINDOWS = os.name == "nt"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
 GPU_ERROR_WORDS = ("cuda", "cudnn", "cublas", "out of memory", "nvidia", "no kernel image", "device-side")

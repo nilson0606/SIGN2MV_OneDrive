@@ -4,8 +4,10 @@ cd /d "%~dp0"
 title SIGN2MV installer
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
-set "RT=%ROOT%\runtime"
-rem Keep every cache and temp file inside this folder (not on C:).
+call :resolve_local_root
+set "RT=%LOCAL_ROOT%\runtime"
+set "LOGDIR=%LOCAL_ROOT%\logs"
+rem Keep every cache and temp file inside the runtime folder (not on C:).
 set "UV_CACHE_DIR=%RT%\cache\uv"
 set "UV_PYTHON_INSTALL_DIR=%RT%\python"
 set "UV_PYTHON_BIN_DIR=%RT%\python\bin"
@@ -14,12 +16,17 @@ set "PIP_CACHE_DIR=%RT%\cache\pip"
 set "TEMP=%RT%\tmp"
 set "TMP=%RT%\tmp"
 set "UV_NO_PROGRESS="
-for %%D in ("%RT%" "%RT%\tmp" "%RT%\uv" "%RT%\cache" "%ROOT%\logs") do if not exist "%%~D" mkdir "%%~D"
+for %%D in ("%RT%" "%RT%\tmp" "%RT%\uv" "%RT%\cache" "%LOGDIR%") do if not exist "%%~D" mkdir "%%~D"
 
 echo ================================================================
 echo  SIGN2MV installer
 echo  Folder: %ROOT%
-echo  Everything is installed inside this folder.
+if /i "%LOCAL_ROOT%"=="%ROOT%" (
+  echo  Everything is installed inside this folder.
+) else (
+  echo  OneDrive detected: runtime, downloadable models and logs go to:
+  echo    %LOCAL_ROOT%
+)
 echo  The first run downloads about 10 GB and can take a long time.
 echo  If it stops (for example the network drops), just run it again.
 echo ================================================================
@@ -60,8 +67,48 @@ echo ERROR: could not download uv. Check the internet connection, then run insta
 pause
 exit /b 1
 :fail
-echo ERROR: installation step failed. See the messages above and logs\install.log.
+echo ERROR: installation step failed. See the messages above and %LOGDIR%\install.log.
 echo Run install.bat again after fixing the problem; finished steps are skipped.
 :fail_quiet
 pause
 exit /b 1
+
+:resolve_local_root
+set "LOCAL_ROOT=%ROOT%"
+if defined SIGN2MV_LOCAL_DIR (
+  for %%P in ("%SIGN2MV_LOCAL_DIR%") do set "LOCAL_ROOT=%%~fP"
+  goto :strip_local
+)
+set "PTR_FOUND=0"
+if exist "%ROOT%\local_data_dir.txt" for /f "usebackq tokens=* delims=" %%L in ("%ROOT%\local_data_dir.txt") do call :read_ptr "%%L"
+if "%PTR_FOUND%"=="1" goto :strip_local
+call :check_od "%OneDrive%"
+call :check_od "%OneDriveConsumer%"
+call :check_od "%OneDriveCommercial%"
+:strip_local
+if "%LOCAL_ROOT:~-1%"=="\" set "LOCAL_ROOT=%LOCAL_ROOT:~0,-1%"
+exit /b 0
+
+:read_ptr
+if "%PTR_FOUND%"=="1" exit /b 0
+set "PTR=%~1"
+if "%PTR%"=="" exit /b 0
+if "%PTR:~0,1%"=="#" exit /b 0
+for %%P in ("%PTR%") do set "LOCAL_ROOT=%%~fP"
+set "PTR_FOUND=1"
+exit /b 0
+
+:check_od
+if /i not "%LOCAL_ROOT%"=="%ROOT%" exit /b 0
+set "OD=%~1"
+if "%OD%"=="" exit /b 0
+if "%OD:~-1%"=="\" set "OD=%OD:~0,-1%"
+if /i "%ROOT%"=="%OD%" goto :in_od
+call set "REST=%%ROOT:%OD%\=%%"
+if /i "%OD%\%REST%"=="%ROOT%" goto :in_od
+exit /b 0
+:in_od
+for %%P in ("%OD%\..") do set "OD_PARENT=%%~fP"
+if "%OD_PARENT:~-1%"=="\" set "OD_PARENT=%OD_PARENT:~0,-1%"
+set "LOCAL_ROOT=%OD_PARENT%\SIGN2MV_runtime"
+exit /b 0

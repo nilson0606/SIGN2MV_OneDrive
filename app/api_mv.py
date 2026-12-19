@@ -38,7 +38,7 @@ from . import settings as settings_mod
 from . import stems as stems_mod
 from .context import Context
 from .library import LibraryError
-from .mvstudio import align, cardprompt, cards, cardstory, cardworld, core
+from .mvstudio import align, cardprompt, cards, cardstory, cardworld, cinema, core, director
 from .mvstudio.align import (align_timeline_with_anchors_and_whisper, apply_anchor_locks, unsung_sections,
                              auto_generate_timeline_from_whisper_only, build_guaranteed_fallback_timeline,
                              enforce_anchor_invariants, WHISPER_PIPELINE)
@@ -1726,8 +1726,11 @@ def router(ctx: Context) -> APIRouter:
         if out_path is None:
             return False
         state = card_state(proj, "premium", bool(item.get("follow")))
+        is_director = str(item.get("card") or "").startswith("director:")
         old_print = ""
-        if item.get("redraw"):
+        if is_director:
+            hit = {"slot": item["slot"]}
+        elif item.get("redraw"):
             hit = next((c for c in state["cards"] if c["slot"] == item["slot"] and c["print"] == item["print"]), None)
             old_print = item["print"]
         else:
@@ -1740,9 +1743,19 @@ def router(ctx: Context) -> APIRouter:
         if img.size != (1920, 1080):
             img = img.resize((1920, 1080), Image.LANCZOS)
         img = cards.toned(img, tone)            # the tone of the cards: the same change of colours as a simple card
+        if is_director:
+            os.makedirs(illust_dir, exist_ok=True)
+            img.save(out_path)
+            core.accept_photo(illust_dir, out_path)
+            card_placed(proj, item["slot"], out_path)
+            return True
+        extra_meta = {"style": "ai", "aiseed": int(item["seed"]), "aiway": item["way"]}
+        if item.get("people"):
+            extra_meta["aipeople"] = item["people"]
+        if item.get("look_style"):
+            extra_meta["ailook"] = item["look_style"]
         card_save(illust_dir, out_path, item["card"], int(item.get("look", 0)), tone, state, card_keep(state),
-                  old_print, slug, img=img, extra=dict({"style": "ai", "aiseed": int(item["seed"]), "aiway": item["way"]},
-                                                        **({"aipeople": item["people"]} if item.get("people") else {})))
+                  old_print, slug, img=img, extra=extra_meta)
         card_placed(proj, item["slot"], out_path)
         return True
 
@@ -1803,6 +1816,8 @@ def router(ctx: Context) -> APIRouter:
                 way = hit.get("aiway") if hit.get("aiway") in AI_WAYS else ""
             if "people" not in body:
                 body = dict(body, people=hit.get("aipeople"))
+            if "look_style" not in body:
+                body = dict(body, look_style=hit.get("ailook", ""))
         else:
             base = int(state["seed"] or 0) % 1000003
             picked = [dict(c, redraw=False, **{"print": ""}, seed=base * 1000 + i * 7 + 1)
@@ -1814,15 +1829,19 @@ def router(ctx: Context) -> APIRouter:
         people = str(body.get("people") or "")
         if people not in ("", "away", "none", "small"):
             return jerr(400, "圖卡的資料不正確")
+        look_style = str(body.get("look_style") or "")
+        if look_style and look_style not in cardprompt.CINEMA_STYLES:
+            return jerr(400, "圖卡的資料不正確")
         items = []
         work = ctx.paths.tmp / f"sana_{secrets.token_hex(6)}"
         for c in picked:
-            prompt = cardprompt.build(c["card"], state["world"], people, tone)
+            prompt = cardprompt.build(c["card"], state["world"], people, tone, look_style=look_style)
             if not prompt:
                 return jerr(409, "這首歌的圖卡是舊版的畫法，請先按「🎲 圖卡抽抽樂」清掉重抽，再用 AI 繪圖")
             items.append({"slot": c["slot"], "card": c["card"], "look": c.get("look", 0), "print": c.get("print", ""),
                           "negative": cardprompt.negative(c["card"], people, tone),
                           "redraw": c["redraw"], "seed": c["seed"], "prompt": prompt, "way": way, "people": people,
+                          "look_style": look_style,
                           "follow": bool(state["world"] and state["world"].get("follow")),
                           "out": str(work / (c["slot"].replace(":", "_") + ".png"))})
         if not items:
@@ -2127,5 +2146,204 @@ def router(ctx: Context) -> APIRouter:
             except Exception:  # noqa: BLE001  (a picture PIL cannot read: the file as it is)
                 pass
         return media_response(p, request, MEDIA_TYPES[ext], {"Cache-Control": "no-cache"})
+
+    # ------------------------------------------------------------------ GPU Cinema & Director JSON
+    @r.get("/api/mv/cinema/status")
+    def api_cinema_status():
+        models = ctx.paths.models
+        depth_ok = (models / "depth/depth-v2.onnx").is_file()
+        face_ok = (models / "face/face_landmarker.task").is_file()
+        gpu_ok = False
+        gl_name = ""
+        try:
+            rep = json.loads((ctx.paths.runtime / "install_report.json").read_text(encoding="utf-8"))
+            gpu_ok = bool(rep.get("gpu_mv_render") or rep.get("device") == "cuda")
+            gl_name = str(rep.get("opengl_renderer") or rep.get("gpu_name") or "")
+        except (OSError, ValueError):
+            pass
+        if not gpu_ok:
+            g = ai_card_gpu()
+            gpu_ok = bool(g.get("ok"))
+            gl_name = gl_name or str(g.get("name") or "")
+        return {
+            "status": "ok",
+            "gpu_available": gpu_ok,
+            "gpu_name": gl_name,
+            "depth_model_ready": depth_ok,
+            "face_model_ready": face_ok,
+            "all_ready": bool(depth_ok and face_ok),
+        }
+
+    @r.post("/api/mv/cinema/download_models")
+    async def api_cinema_download_models():
+        """Download optional Depth Anything V2 (~99 MB) & MediaPipe FaceLandmarker (~3.7 MB) into models/."""
+        script = ctx.paths.root / "installer" / "fetch_models.py"
+        if not script.is_file():
+            return jerr(500, "找不到模型下載腳本 fetch_models.py")
+        cmd = [ctx.python("engine"), "-u", str(script), "--only-cinema"]
+        job = ctx.submit(
+            kind="cinema_models", lane="cpu", script="fetch_models.py", input={},
+            title="下載電影光影與微表情模型", timeout_s=1800.0, env_name="engine", args=cmd,
+        )
+        done = await wait_job(job["id"])
+        if done["status"] != "succeeded":
+            return jerr(500, f"模型下載失敗：{done.get('error_message') or done.get('status')}")
+        return api_cinema_status()
+
+    @r.get("/api/mv/director/template/{slug}")
+    def api_director_template(slug: str):
+        configure()
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        return {"status": "ok", "template": director.build_director_template(proj)}
+
+    @r.get("/api/mv/director/rule")
+    def api_director_rule(download: int = 0):
+        """Return the standalone AI storyboard + sign2mv.director.v1 Rule document (.md)."""
+        spec_file = ctx.paths.root / "DIRECTOR_JSON_SPEC.md"
+        if not spec_file.is_file():
+            return jerr(404, "找不到規範檔 DIRECTOR_JSON_SPEC.md")
+        text = spec_file.read_text(encoding="utf-8")
+        fname = "SIGN2MV_DIRECTOR_RULE.md"
+        if download:
+            return Response(
+                content=text.encode("utf-8"),
+                media_type="text/markdown; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+            )
+        return {"status": "ok", "filename": fname, "rule": text}
+
+    @r.post("/api/mv/director/pick_folder")
+    async def api_director_pick_folder():
+        if os.name != "nt":
+            return jerr(400, "僅支援 Windows 資料夾選取視窗")
+        script = Path(__file__).with_name("select_folder.ps1")
+        init_dir = str(ctx.paths.root.parent / "My_song") if (ctx.paths.root.parent / "My_song").is_dir() else str(ctx.paths.root.parent)
+
+        def _pick() -> Dict[str, Any]:
+            proc = subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(script), "-InitialPath", init_dir],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            )
+            try:
+                out, _ = proc.communicate(timeout=300)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+                return {"cancelled": True}
+            try:
+                return json.loads(out.decode("utf-8", "replace").lstrip("\ufeff").strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"cancelled": True}
+
+        return await asyncio.to_thread(_pick)
+
+    @r.post("/api/mv/director/import")
+    async def api_director_import(request: Request):
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        raw = body.get("plan")
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except ValueError as exc:
+                return jerr(400, f"JSON 格式無效：{exc}")
+        source_dir = str(body.get("source_dir") or "").strip() or None
+        try:
+            plan = director.normalize_director_payload(raw, source_dir=source_dir, fallback_title=str(proj.get("title") or ""))
+            res = director.apply_director_plan(
+                proj, plan,
+                import_external_photos=bool(body.get("import_photos", True)),
+                sync_timeline=bool(body.get("sync_timeline", True)),
+                import_credits=bool(body.get("import_credits", True)),
+                import_audio=bool(body.get("import_audio", True)),
+            )
+        except ValueError as exc:
+            return jerr(400, str(exc))
+        except Exception as exc:  # noqa: BLE001
+            return jerr(500, f"匯入導演劇本失敗：{exc}")
+        return {
+            "status": "ok",
+            "mode": res["mode"],
+            "shot_count": res["shot_count"],
+            "prompt_count": res["prompt_count"],
+            "imported_photos": res["imported_photos"],
+            "expected_photo_count": res["expected_photo_count"],
+            "resolved_source_dir": res["resolved_source_dir"],
+            "timeline_synced": res["timeline_synced"],
+            "credits_applied": res["credits_applied"],
+            "audio_imported": res["audio_imported"],
+            "project": res["project"],
+            "scenes": core._scene_payload(res["project"]),
+        }
+
+    @r.post("/api/mv/director/draw_ai")
+    async def api_director_draw_ai(request: Request):
+        """Draw images locally with FLUX.2 klein 4B from the project's imported director.json prompts."""
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        info = ai_info(slug)
+        if not info["available"]:
+            return jerr(409, info["reason"] or "這台電腦不能用 AI 繪圖")
+        if info["running"] or info["busy"]:
+            return jerr(409, "AI 繪圖正在畫另一批圖卡，等它畫完再試")
+        work = ctx.paths.tmp / f"dir_ai_{secrets.token_hex(6)}"
+        items = director.build_director_ai_items(proj, work)
+        if not items:
+            return jerr(400, "目前的導演劇本內沒有任何英文分鏡 Prompt 可繪製")
+        tone = str(body.get("tone") or (proj.get("director_plan") or {}).get("tone") or "fresh")
+        if tone not in cards.TONES:
+            tone = "fresh"
+        how = AI_WAYS["klein"]
+        p = ai_paths()
+        fake = os.environ.get("SIGN2MV_CARD_AI") == "fake"
+        payload = {
+            "items": [{k: i[k] for k in ("slot", "prompt", "negative", "seed", "out")} for i in items],
+            "negative": cardprompt.NEGATIVE,
+            "width": 1280, "height": 720,
+            "steps": int(how["steps"]), "guidance": how["guidance"],
+            "size": [1920, 1080], "pkgs": str(p["pkgs"]), "lock": str(p["lock"]),
+            "repo": AI_REPO, "revision": AI_REVISION, "fake": fake,
+            "fake_wait": float(os.environ.get("SIGN2MV_CARD_AI_WAIT", "0") or 0),
+        }
+        env = {"HF_HOME": str(p["home"]), "HF_HUB_DISABLE_SYMLINKS_WARNING": "1"}
+        job = ctx.submit(
+            kind="card_sana", lane="gpu", script="card_sana.py", input=payload,
+            title=f"導演劇本 AI 繪圖: {proj.get('title') or proj.get('name') or slug}",
+            song_id=proj["song_id"], timeout_s=4 * 3600, extra_env=env,
+            env_name="server" if fake else "engine",
+        )
+        ai_run.update(
+            job=job["id"], slug=slug, items=items, placed=[], skipped=[], total=len(items),
+            error="", tone=tone, dir=str(work), ended=0.0,
+        )
+        ai_run["task"] = threading.Thread(target=ai_watch, args=(job["id"],), name="ai-director-cards", daemon=True)
+        ai_run["task"].start()
+        return {"status": "ok", "total": len(items), "ai": ai_info(slug)}
+
+    @r.post("/api/mv/director/clear")
+    async def api_director_clear(request: Request):
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        proj.pop("director_plan", None)
+        saved = save_project_dict(proj)
+        return {"status": "ok", "project": saved}
 
     return r

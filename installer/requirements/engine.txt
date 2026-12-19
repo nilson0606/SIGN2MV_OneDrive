@@ -22,3 +22,6 @@ mir-eval==0.8.2
 scikit-learn>=1.5
 requests>=2.32
 SoundCard==0.4.6
+# GPU 16-bit MV compositor and optional safety-gated portrait micro-expression landmarks
+moderngl>=5.12
+mediapipe>=1.0

@@ -16,10 +16,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "installer"))
 
+from app.paths import Paths  # noqa: E402
 from install import download, sha256_of, InstallError  # noqa: E402  (pure-stdlib helpers)
 
 MANIFEST = json.loads((ROOT / "installer" / "manifest.json").read_text(encoding="utf-8"))
-MODELS = ROOT / "models"
+PATHS = Paths(ROOT)
+MODELS = PATHS.models
 M = MANIFEST["models"]
 
 
@@ -107,13 +109,34 @@ def fetch_whisper() -> None:
         say(f"  OK whisper {size}")
 
 
+def fetch_cinema_models() -> None:
+    """Download optional GPU Cinema Mode depth model and FaceLandmarker model."""
+    for key, label in (
+        ("depth_anything_v2_small", "Depth Anything V2 Small (GPU Cinema Mode)"),
+        ("mediapipe_face_landmarker", "MediaPipe FaceLandmarker (GPU Micro-Expressions)"),
+    ):
+        if key not in M:
+            continue
+        info = M[key]
+        say(f"{label}...")
+        download(info["url"], MODELS / info["file"], sha256=info["sha256"], size=info["size"])
+        verify(key)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--with-sucial", action="store_true")
+    parser.add_argument("--with-cinema", action="store_true")
+    parser.add_argument("--only-cinema", action="store_true")
     args = parser.parse_args()
-    for sub in ("separation", "soundfonts", "voices"):
+    for sub in ("separation", "soundfonts", "depth", "face"):
         (MODELS / sub).mkdir(parents=True, exist_ok=True)
+    PATHS.voices.mkdir(parents=True, exist_ok=True)
     try:
+        if args.only_cinema:
+            fetch_cinema_models()
+            say("Cinema models ready.")
+            return 0
         fetch_htdemucs()
         dl = _Downloader()
         for key in ("bs_roformer", "mel_roformer_kim", "karaoke_aufr33", "male_female_aufr33"):
@@ -123,6 +146,8 @@ def main() -> int:
         fetch_rmvpe()
         fetch_soundfont()
         fetch_whisper()
+        if args.with_cinema:
+            fetch_cinema_models()
     except InstallError as exc:
         say(f"ERROR: {exc}")
         return 1

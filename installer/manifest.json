@@ -124,6 +124,24 @@
       "url": "https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60/GeneralUser-GS.sf2",
       "version": "2.0.3",
       "license": "GeneralUser GS License v2.0 (free use and redistribution)"
+    },
+    "depth_anything_v2_small": {
+      "file": "depth/depth-v2.onnx",
+      "optional": true,
+      "size": 99060839,
+      "sha256": "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c",
+      "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx",
+      "license": "Apache-2.0",
+      "note": "Optional depth model (~99 MB) for GPU Cinema Mode rack focus, dynamic occlusion, and 2.5D parallax"
+    },
+    "mediapipe_face_landmarker": {
+      "file": "face/face_landmarker.task",
+      "optional": true,
+      "size": 3758596,
+      "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+      "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      "license": "Apache-2.0",
+      "note": "Optional 478-point face landmark model (~3.7 MB) for automatic GPU Shader micro-expressions"
     }
   },
   "models_note": "'source' is where audio-separator downloads a model from (informational; the installer lets audio-separator fetch it). size/sha256 were computed from the downloaded files and are checked after the download."
