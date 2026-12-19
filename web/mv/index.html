@@ -1142,6 +1142,11 @@
                 <option value="kaway">AI 繪圖・不露臉</option>
                 <option value="knone">AI 繪圖・純風景</option>
                 <option value="ksmall">AI 繪圖・小人物</option>
+                <option value="kcinema_away">AI 電影寫實・不露臉（推薦）</option>
+                <option value="kcinema_none">AI 電影寫實・純風景</option>
+                <option value="kcinema_small">AI 電影寫實・小人物</option>
+                <option value="kcinema_ancient">AI 古風電影・意境實拍</option>
+                <option value="kcinema_plain">AI 電影寫實・人物</option>
               </select>
               <label for="selCardTone" style="font-size:12px; color:#f5d0fe; font-weight:600; flex:0 0 auto;">色調</label>
               <select id="selCardTone" onchange="cardThemeFill(true)" title="整首歌的圖卡用同一種色調，極簡和 AI 繪圖都會套用（已經畫好的圖卡要重畫才會換）" style="font-size:12px; padding:3px 6px; width:auto; min-width:0; flex:0 0 auto; border-color:rgba(232,121,249,0.6);">
@@ -1306,6 +1311,49 @@
             <span style="color:#38bdf8; font-weight:800;">⏩ 間奏/片尾延展：</span>
             <input type="number" id="inpTailExtend" value="2.50" step="0.25" min="0.50" max="8.00" style="width:66px; padding:4px 6px;" onchange="syncProjectFields()" />
             <span style="color:var(--text-muted);">秒</span>
+          </div>
+        </div>
+
+        <!-- [SIGN2MV GPU] 16-bit GPU Cinema Mode, Auto Shader Micro-Expressions & Director JSON Bar -->
+        <div id="cinemaPanel" style="margin-top:8px; padding:9px 12px; background:linear-gradient(135deg, rgba(15,23,42,0.92), rgba(30,27,75,0.55)); border:1px solid rgba(129,140,248,0.45); border-radius:8px; display:flex; flex-direction:column; gap:8px; font-size:12.5px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;" title="開啟 16-bit GPU 電影光影模式（景深轉焦、動態體積光、微 2.5D 視差、雙畫面回憶疊映）；適合真實照片或 AI 繪圖，極簡風圖卡會自動略過深度與光影並維持 GPU 16-bit 加速">
+                <input type="checkbox" id="chkCinemaMode" onchange="onCinemaSettingChanged()" style="width:16px; height:16px; accent-color:#818cf8;" />
+                <span style="color:#c7d2fe; font-weight:800;">🎞️ 電影光影模式（GPU）</span>
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;" title="全自動 Shader 微表情：依人臉 478 點關鍵點自動加入柔和眨眼、視線微動與呼吸起伏；背影、側臉、小人像、眼鏡與極簡風會自動安全略過">
+                <input type="checkbox" id="chkCinemaMicro" onchange="onCinemaSettingChanged()" style="width:16px; height:16px; accent-color:#f472b6;" />
+                <span style="color:#fbcfe8; font-weight:800;">✨ 全自動微表情</span>
+              </label>
+              <select id="selCinemaMicroStrength" onchange="onCinemaSettingChanged()" style="display:none; padding:3px 6px; font-size:12px;" title="微表情幅度">
+                <option value="0.6">輕柔</option>
+                <option value="0.85" selected>自然（推薦）</option>
+                <option value="1.1">明顯</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="btnDirectorImport" onclick="openDirectorModal()" style="border-color:rgba(129,140,248,0.65); color:#c7d2fe;" title="匯入由外部 AI 寫好的 director.json（或 My_song 剪輯設定），支援本機 AI 依劇本繪圖或外部照片精準運鏡">🎬 導演 JSON</button>
+              <button type="button" class="btn btn-sm" id="btnDirectorTemplate" onclick="downloadDirectorTemplate()" title="依目前時間軸匯出一份標準 director.json 範本，交給任意 AI 填寫分鏡與意境後再匯入">📋 匯出範本</button>
+              <button type="button" class="btn btn-sm" id="btnDirectorRule" onclick="downloadDirectorRule()" style="border-color:rgba(56,189,248,0.55); color:#bae6fd;" title="下載給 AI 看的通用生圖與導演 JSON 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給 Codex / Gemini / Claude / ChatGPT 或存成 AGENTS.md">📜 下載 AI Rule</button>
+              <button type="button" class="btn btn-sm" id="btnCinemaDownloadModels" onclick="downloadCinemaModels()" style="display:none; border-color:#fbbf24; color:#fde68a;" title="下載選用的深度估計與人臉關鍵點模型（共約 103 MB，存於 SIGN2MV/models）">⬇️ 下載電影模型</button>
+            </div>
+          </div>
+          <div id="cinemaOpts" style="display:none; align-items:center; gap:10px; flex-wrap:wrap; padding-top:4px; border-top:1px solid rgba(148,163,184,0.18);">
+            <span style="color:#a5b4fc; font-weight:700;">風格強度：</span>
+            <select id="selCinemaPreset" onchange="onCinemaSettingChanged()" style="padding:3px 6px; font-size:12px;">
+              <option value="subtle">輕柔自然</option>
+              <option value="cinematic" selected>電影感（推薦）</option>
+              <option value="dramatic">濃烈戲劇</option>
+            </select>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaRack" checked onchange="onCinemaSettingChanged()" /><span>景深轉焦</span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaLight" checked onchange="onCinemaSettingChanged()" /><span>動態體積光</span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaParallax" checked onchange="onCinemaSettingChanged()" /><span>微 2.5D 視差</span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaDualEcho" checked onchange="onCinemaSettingChanged()" /><span>雙畫面回憶疊映</span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="自動依歌詞段落與情緒決定緩推／緩拉／橫移"><input type="checkbox" id="chkCinemaMoodAuto" checked onchange="onCinemaSettingChanged()" /><span>情緒自動運鏡</span></label>
+          </div>
+          <div id="cinemaStatusNote" style="font-size:11.5px; color:#94a3b8; line-height:1.45;">
+            ⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。
           </div>
         </div>
 
@@ -1742,6 +1790,7 @@
         { const te = parseFloat(currentProject.tail_extend_sec); document.getElementById('inpTailExtend').value = (Number.isFinite(te) ? te : 2.50).toFixed(2); }
         loadTransitionControls();
         loadMotionControls();
+        loadCinemaControls();
         loadRenderSpecControls();
 
         updateAudioProbeUI(data.audio_probe, currentProject.audio_file || '');
@@ -3095,6 +3144,18 @@
       currentProject.render_height = parseInt(document.getElementById('selRenderHeight').value, 10) || 1080;
       currentProject.render_fps = parseInt(document.getElementById('selRenderFps').value, 10) || 60;
       if (currentProject.motion_enabled && !currentProject.motion_seed) currentProject.motion_seed = 1 + Math.floor(Math.random() * 2147483646);
+      const chkCin = document.getElementById('chkCinemaMode');
+      if (chkCin) {
+        currentProject.cinema_mode = chkCin.checked;
+        currentProject.cinema_preset = document.getElementById('selCinemaPreset').value || 'cinematic';
+        currentProject.cinema_rack_focus = document.getElementById('chkCinemaRack').checked;
+        currentProject.cinema_light = document.getElementById('chkCinemaLight').checked;
+        currentProject.cinema_parallax = document.getElementById('chkCinemaParallax').checked;
+        currentProject.cinema_dual_echo = document.getElementById('chkCinemaDualEcho').checked;
+        currentProject.cinema_mood_auto = document.getElementById('chkCinemaMoodAuto').checked;
+        currentProject.cinema_micro_expr = document.getElementById('chkCinemaMicro').checked;
+        currentProject.cinema_micro_strength = parseFloat(document.getElementById('selCinemaMicroStrength').value) || 0.85;
+      }
     }
 
     // ===== [Claude 2026-10-26] 20 種轉場（定義要跟 mv_studio_server.py 的 TRANSITION_STYLES／transition_plan／apply_bg_transition 一致）=====
@@ -3243,6 +3304,329 @@
       if (!p.motion_enabled) { showToast('✔ 已關閉運鏡：照片不動'); return; }
       const amt = { light: '輕（放大 5%）', medium: '中（放大 10%）', strong: '強（放大 20%）' }[p.motion_amount] || '強（放大 20%）';
       showToast(`🎥 運鏡：${p.motion_mode === 'fixed' ? '全片「' + motionLabel(p.motion_style) + '」' : (p.motion_mode === 'sequence' ? '九種輪流' : '隨機')}，幅度${amt}${p.motion_ease ? '・緩起緩停' : ''}（每張照片也可以在照片卡上自己選）`);
+    }
+    // ===== [SIGN2MV GPU] 電影光影、全自動微表情與導演 JSON 控制 =====
+    let cinemaStatusCache = null;
+    async function refreshCinemaStatus() {
+      try {
+        const res = await fetch('/api/mv/cinema/status');
+        if (res.ok) cinemaStatusCache = await res.json();
+      } catch (e) {}
+      updateCinemaControlsUI();
+    }
+    function updateCinemaControlsUI() {
+      const chkCin = document.getElementById('chkCinemaMode');
+      if (!chkCin) return;
+      const cinOn = chkCin.checked;
+      const microOn = document.getElementById('chkCinemaMicro').checked;
+      document.getElementById('cinemaOpts').style.display = cinOn ? 'flex' : 'none';
+      document.getElementById('selCinemaMicroStrength').style.display = microOn ? '' : 'none';
+      const st = cinemaStatusCache;
+      const dlBtn = document.getElementById('btnCinemaDownloadModels');
+      const note = document.getElementById('cinemaStatusNote');
+      const needModel = (cinOn && st && !st.depth_model_ready) || (microOn && st && !st.face_model_ready);
+      if (dlBtn) dlBtn.style.display = needModel ? '' : 'none';
+      const dp = currentProject && currentProject.director_plan;
+      const dirTag = dp && dp.shots ? ` · 🎬 已載入導演劇本（${dp.shots.length} 鏡，${dp.prompt_count || 0} 句 Prompt）` : '';
+      const hasMin = !!(cardsState && (cardsState.cards || []).some(c => c.style && c.style !== 'ai'));
+      const minWarn = (cinOn || microOn) && hasMin ? ' ⚠️ 偵測到極簡風圖卡：輸出時將自動對極簡圖卡略過深度與微表情，保留 16-bit GPU 加速防色帶。' : '';
+      if (note) {
+        if (needModel) {
+          note.innerHTML = `<span style="color:#fde68a;">⚠️ 尚未下載選用電影／人臉模型（共約 103 MB），請點右側「⬇️ 下載電影模型」。</span>${dirTag}`;
+        } else if (cinOn || microOn) {
+          note.textContent = `🎞️ 已啟用${cinOn ? ' GPU 電影光影' : ''}${cinOn && microOn ? '＋' : ''}${microOn ? '全自動安全微表情' : ''}（即時預覽維持輕量，完整光影／轉焦／微表情於輸出 MV 時由 GPU 渲染）。${dirTag}${minWarn}`;
+        } else {
+          note.textContent = `⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。${dirTag}`;
+        }
+      }
+    }
+    function loadCinemaControls() {
+      const p = currentProject || {};
+      const chkCin = document.getElementById('chkCinemaMode');
+      if (!chkCin) return;
+      chkCin.checked = !!p.cinema_mode;
+      document.getElementById('selCinemaPreset').value = ['subtle', 'cinematic', 'dramatic'].includes(p.cinema_preset) ? p.cinema_preset : 'cinematic';
+      document.getElementById('chkCinemaRack').checked = p.cinema_rack_focus !== false;
+      document.getElementById('chkCinemaLight').checked = p.cinema_light !== false;
+      document.getElementById('chkCinemaParallax').checked = p.cinema_parallax !== false;
+      document.getElementById('chkCinemaDualEcho').checked = p.cinema_dual_echo !== false;
+      document.getElementById('chkCinemaMoodAuto').checked = p.cinema_mood_auto !== false;
+      document.getElementById('chkCinemaMicro').checked = !!p.cinema_micro_expr;
+      const ms = String(p.cinema_micro_strength || '0.85');
+      const selMs = document.getElementById('selCinemaMicroStrength');
+      selMs.value = ['0.6', '0.85', '1.1'].includes(ms) ? ms : '0.85';
+      updateCinemaControlsUI();
+      if (!cinemaStatusCache) refreshCinemaStatus();
+    }
+    function onCinemaSettingChanged() {
+      if (!currentProject) return;
+      syncProjectFields();
+      updateCinemaControlsUI();
+      scheduleAutoSave();
+    }
+    async function downloadCinemaModels() {
+      const btn = document.getElementById('btnCinemaDownloadModels');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 下載中…'; }
+      try {
+        const res = await fetch('/api/mv/cinema/download_models', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '下載失敗');
+        cinemaStatusCache = data;
+        updateCinemaControlsUI();
+        showToast('✅ 電影深度與人臉微表情模型已下載完成！');
+      } catch (e) {
+        showToast(`❌ 下載模型失敗：${e.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '⬇️ 下載電影模型'; }
+      }
+    }
+    async function downloadDirectorTemplate() {
+      if (!currentSlug) { showToast('請先選擇專案', true); return; }
+      try {
+        const res = await fetch(`/api/mv/director/template/${encodeURIComponent(currentSlug)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '匯出失敗');
+        const txt = JSON.stringify(data.template, null, 2);
+        const blob = new Blob([txt], { type: 'application/json;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${(currentProject && currentProject.title) || currentSlug}_director.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast('📋 已下載 director.json 範本（可交給任意 AI 填寫分鏡 Prompt 與電影參數）');
+      } catch (e) {
+        showToast(`❌ 匯出範本失敗：${e.message}`, true);
+      }
+    }
+    async function downloadDirectorRule() {
+      try {
+        const res = await fetch('/api/mv/director/rule');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '匯出失敗');
+        const blob = new Blob([data.rule || ''], { type: 'text/markdown;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = data.filename || 'SIGN2MV_DIRECTOR_RULE.md';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast('📜 已下載 AI Rule 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給任意 AI 生圖與產出 director.json！');
+      } catch (e) {
+        showToast(`❌ 匯出 AI Rule 失敗：${e.message}`, true);
+      }
+    }
+    async function copyDirectorRule() {
+      try {
+        const res = await fetch('/api/mv/director/rule');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '讀取失敗');
+        const txt = String(data.rule || '');
+        let copied = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try { await navigator.clipboard.writeText(txt); copied = true; } catch (e) {}
+        }
+        if (!copied) {
+          const tmp = document.createElement('textarea');
+          tmp.value = txt;
+          tmp.style.position = 'fixed';
+          tmp.style.left = '-9999px';
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          document.body.removeChild(tmp);
+        }
+        showToast('📋 已複製通用 AI Rule（含生圖規範與 sign2mv.director.v1 規格），可直接貼進 AGENTS.md / CLAUDE.md / GEMINI.md 或 AI 系統提示詞！');
+      } catch (e) {
+        showToast(`❌ 複製 AI Rule 失敗：${e.message}`, true);
+      }
+    }
+    function openDirectorModal() {
+      if (!currentSlug) { showToast('請先選擇專案', true); return; }
+      const modal = document.getElementById('directorModal');
+      const ta = document.getElementById('inpDirectorJson');
+      const dirInp = document.getElementById('inpDirectorSourceDir');
+      const info = document.getElementById('directorModalInfo');
+      const dp = currentProject && currentProject.director_plan;
+      const switched = ta.dataset.slug !== currentSlug;
+      if (switched) {
+        ta.dataset.slug = currentSlug;
+        ta.value = '';
+        if (dirInp) dirInp.value = (dp && dp.resolved_source_dir) ? dp.resolved_source_dir : '';
+      } else if (dirInp && !dirInp.value.trim() && dp && dp.resolved_source_dir) {
+        dirInp.value = dp.resolved_source_dir;
+      }
+      if (dp && !ta.value.trim() && (dp.photo_count > 0 || dp.prompt_count > 0)) ta.value = JSON.stringify(dp, null, 2);
+      if (info) info.textContent = dp ? `目前已載入：${dp.shots.length} 鏡（模式：${dp.mode}，含照片 ${dp.photo_count || 0} 張、Prompt ${dp.prompt_count || 0} 句）` : '尚未載入導演劇本。可貼上 sign2mv.director.v1 或 My_song 剪輯 JSON。';
+      const drawBtn = document.getElementById('btnDirectorDrawAi');
+      if (drawBtn) drawBtn.style.display = (dp && dp.prompt_count > 0) ? '' : 'none';
+      modal.style.display = 'flex';
+    }
+    function closeDirectorModal() {
+      const modal = document.getElementById('directorModal');
+      if (modal) modal.style.display = 'none';
+    }
+    function onDirectorFileSelected(input) {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      const dirInp = document.getElementById('inpDirectorSourceDir');
+      if (dirInp) dirInp.value = '';
+      const rd = new FileReader();
+      rd.onload = () => {
+        const ta = document.getElementById('inpDirectorJson');
+        ta.value = String(rd.result || '');
+        ta.dataset.slug = currentSlug || '';
+      };
+      rd.readAsText(f, 'utf-8');
+      input.value = '';
+    }
+    async function pickDirectorSourceFolder() {
+      try {
+        const res = await fetch('/api/mv/director/pick_folder', { method: 'POST' });
+        const data = await res.json();
+        if (data && data.path) {
+          document.getElementById('inpDirectorSourceDir').value = data.path;
+        }
+      } catch (e) {
+        showToast(`❌ 開啟資料夾選取視窗失敗：${e.message}`, true);
+      }
+    }
+    async function submitDirectorImport() {
+      const raw = document.getElementById('inpDirectorJson').value.trim();
+      if (!raw) { showToast('請先貼上或載入 JSON 內容', true); return; }
+      const sourceDir = (document.getElementById('inpDirectorSourceDir').value || '').trim();
+      const syncTl = document.getElementById('chkDirectorSyncTimeline') ? document.getElementById('chkDirectorSyncTimeline').checked : true;
+      const impMeta = document.getElementById('chkDirectorImportMeta') ? document.getElementById('chkDirectorImportMeta').checked : true;
+      const btn = document.getElementById('btnDirectorApply');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 匯入中…'; }
+      try {
+        const res = await fetch('/api/mv/director/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slug: currentSlug, plan: raw, source_dir: sourceDir,
+            import_photos: true, sync_timeline: syncTl,
+            import_credits: impMeta, import_audio: impMeta
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '匯入失敗');
+        if (data.resolved_source_dir) {
+          document.getElementById('inpDirectorSourceDir').value = data.resolved_source_dir;
+        }
+        await loadProject(currentSlug, true);
+        if (typeof refreshCardsUi === 'function') await refreshCardsUi();
+        if (data.expected_photo_count > 0 && data.imported_photos === 0) {
+          showToast(`⚠️ 已載入 ${data.shot_count} 鏡設定，但找不到分鏡照片！請按「📁 選資料夾」指定照片所在資料夾後再套用一次。`, true);
+          openDirectorModal();
+        } else {
+          const extras = [];
+          if (data.timeline_synced) extras.push(`時間軸 ${data.timeline_synced} 段`);
+          if (data.credits_applied) extras.push(`署名 ${data.credits_applied} 欄`);
+          if (data.audio_imported) extras.push(`音檔 ${data.audio_imported}`);
+          const exMsg = extras.length ? `、${extras.join('、')}` : '';
+          showToast(`🎬 已匯入導演劇本：${data.shot_count} 鏡（匯入照片 ${data.imported_photos} 張${exMsg}，Prompt ${data.prompt_count} 句）`);
+          if (data.prompt_count > 0 && data.imported_photos === 0) openDirectorModal();
+          else closeDirectorModal();
+        }
+      } catch (e) {
+        showToast(`❌ 匯入失敗：${e.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '✅ 套用導演劇本'; }
+      }
+    }
+    async function triggerDirectorDrawAi() {
+      if (!currentSlug) return;
+      const dp = currentProject && currentProject.director_plan;
+      const cnt = (dp && dp.prompt_count) || 0;
+      if (!cnt) { showToast('劇本內沒有分鏡 Prompt', true); return; }
+      if (!confirm(`將依導演劇本裡的 ${cnt} 句英文 Prompt，用本機 FLUX.2 klein 4B 依序生成圖卡（每張約 9 秒）。確定開始嗎？`)) return;
+      closeDirectorModal();
+      try {
+        const tone = document.getElementById('selCardTone').value || 'fresh';
+        const res = await fetch('/api/mv/director/draw_ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: currentSlug, tone })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '啟動失敗');
+        setInlineStatus('step2StatusBox', 'work', `🎨 正在依導演劇本用本機 AI 繪圖（共 ${data.total} 張）…`);
+        if (typeof aiPoll === 'function') aiPoll();
+      } catch (e) {
+        showToast(`❌ 啟動劇本生圖失敗：${e.message}`, true);
+      }
+    }
+    async function copyDirectorPromptForAI() {
+      if (!currentSlug) { showToast('請先選擇專案', true); return; }
+      try {
+        const res = await fetch(`/api/mv/director/template/${encodeURIComponent(currentSlug)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '讀取範本失敗');
+        const tpl = data.template || {};
+        const tl = (currentProject && currentProject.timeline) || [];
+        const linesText = tl.map((seg, i) => {
+          const st = Number(seg.start || 0).toFixed(2);
+          const en = Number(seg.end || 0).toFixed(2);
+          return `  #${i} [Scene ${seg.scene || (i + 1)}] ${st}s–${en}s (${seg.type || 'lyric'}): ${seg.text || ''}`;
+        }).join('\n');
+        const guide = [
+          `請扮演電影 MV 導演與攝影指導，為歌曲《${(currentProject && currentProject.title) || tpl.title || ''}》設計一整套連貫有意境的分鏡劇本，並**只輸出一個合法的 JSON**（格式固定為 "schema": "sign2mv.director.v1"，不要額外前後廢話）。`,
+          '',
+          '【劇本設計原則】',
+          '1. 全曲要有明確的故事起承轉合、統一地點氛圍與光色演進（例如：冷藍雨夜 → 晨光 → 暖金黃昏）。',
+          '2. 前奏、間奏、尾奏與情緒停頓處多安排「空鏡留白／物件特寫」（people 設 "none"），不要每鏡都硬塞人物。',
+          '3. 若由 SIGN2MV 本機 FLUX.2 klein 4B 畫圖，人物鏡頭優先用 "away"（背影／側影）或 "small"（遠景小人物），意境最強且不換臉。',
+          '4. 依歌詞情緒安排運鏡呼吸：寂寞低落用 "slow_pull"、副歌高潮用 "slow_push"、過場留白用 "pan_right" / "pan_left"。',
+          '5. 副歌重唱可挑 2～4 處長句加雙畫面回憶疊映 "echo": {"donor_idx": 前段鏡號, "side": -1 或 1, "seam": 0.46, "start_rel": 0.8, "fade": 0.72}（避開置中特寫）。',
+          '',
+          '【欄位規範（嚴格遵守 sign2mv.director.v1，禁止自創欄位）】',
+          '- 頂層：schema 固定 "sign2mv.director.v1"、title、mode（"prompt"|"external"|"hybrid"）、shots[]；選填 source_folder、audio（音檔檔名）、credits（lyricist/composer/arranger/original_singer/cover_singer/studio，缺少不臆填）、ai_style（"cinema_real"|"cinema_film"|"cinema_ancient"）、cinema',
+          '- 每鏡必填：scene（1..99）、start / end（秒）、type（"intro"|"lyric"|"interlude"|"outro"）、text（繁體歌詞，非歌詞固定 ""）、prompt（英文電影靜照描述，不要出現字幕）或 photo（外部圖檔名）',
+          '- 每鏡選填：people（"none"|"away"|"small"|""）、camera_intent（"slow_push"|"slow_pull"|"pan_left"|"pan_right"|"tilt_push"|"static"）或 movement（2×4）、light_tone（"warm"|"cool"|"auto"）、mood（"sad"|"warm"|"hopeful"|"tense"|"calm"|"neutral"）、transition（字串名："fade"|"warmfade"|"softwipe"|"blur"|"fadeblack"，不用數字）、rack（{"on":0.14,"off":0.54,"reverse":false} 或 false）、micro_expr（近景人像 true／空鏡背影 false）、echo（掛在主鏡，0-based donor_idx）',
+          '- 嚴格禁止：不可自創欄位名；歌詞只放 shots[i].text（禁用 cue/board/外層 lyrics[]）；運鏡禁用 A/B/move；疊映禁用外層 echoes[]；沒把握的座標省略交給 GPU 自動算。',
+          '',
+          '【本曲時間軸對照】',
+          linesText || '  （尚未建立時間軸）',
+          '',
+          '【請依下列 JSON 結構完整填寫每一鏡的 prompt 與參數並回傳】',
+          JSON.stringify(tpl, null, 2),
+        ].join('\n');
+        let copied = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try { await navigator.clipboard.writeText(guide); copied = true; } catch (e) {}
+        }
+        if (!copied) {
+          const tmp = document.createElement('textarea');
+          tmp.value = guide;
+          tmp.style.position = 'fixed';
+          tmp.style.left = '-9999px';
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          document.body.removeChild(tmp);
+        }
+        showToast('🪄 已複製「給任意 AI 的導演指示詞＋時間軸範本」！直接貼到任何 AI 對話視窗，再把 AI 產出的 JSON 貼回來即可。');
+      } catch (e) {
+        showToast(`❌ 複製指示詞失敗：${e.message}`, true);
+      }
+    }
+    async function clearDirectorPlan() {
+      if (!currentSlug) return;
+      try {
+        const res = await fetch('/api/mv/director/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: currentSlug })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '清除失敗');
+        currentProject = data.project;
+        document.getElementById('inpDirectorJson').value = '';
+        loadCinemaControls();
+        closeDirectorModal();
+        showToast('🧹 已清除導演劇本');
+      } catch (e) {
+        showToast(`❌ 清除失敗：${e.message}`, true);
+      }
     }
     // ===== [SIGN2MV 2026-11-28] 成品畫質與每秒格數（app/mvstudio/core.py render_spec）=====
     let currentMvProbe = null;          // the finished MV as the server measured it (size, frame rate)
@@ -4741,8 +5125,22 @@
       gemini_svg_scifi: '極簡_SVG・科幻',
     };
     const isSvgStyle = (v) => v === 'claude_svg' || String(v || '').startsWith('gemini_svg_');   // need resvg-py
-    const AI_STYLES = { kplain: 'AI 繪圖・一般', kaway: 'AI 繪圖・不露臉', knone: 'AI 繪圖・純風景', ksmall: 'AI 繪圖・小人物' };
-    const AI_MODES = { kplain: { way: 'klein', people: '' }, kaway: { way: 'klein', people: 'away' }, knone: { way: 'klein', people: 'none' }, ksmall: { way: 'klein', people: 'small' } };
+    const AI_STYLES = {
+      kplain: 'AI 繪圖・一般', kaway: 'AI 繪圖・不露臉', knone: 'AI 繪圖・純風景', ksmall: 'AI 繪圖・小人物',
+      kcinema_away: 'AI 電影寫實・不露臉', kcinema_none: 'AI 電影寫實・純風景',
+      kcinema_small: 'AI 電影寫實・小人物', kcinema_ancient: 'AI 古風電影・意境實拍', kcinema_plain: 'AI 電影寫實・人物',
+    };
+    const AI_MODES = {
+      kplain: { way: 'klein', people: '', look_style: '' },
+      kaway: { way: 'klein', people: 'away', look_style: '' },
+      knone: { way: 'klein', people: 'none', look_style: '' },
+      ksmall: { way: 'klein', people: 'small', look_style: '' },
+      kcinema_away: { way: 'klein', people: 'away', look_style: 'cinema_real' },
+      kcinema_none: { way: 'klein', people: 'none', look_style: 'cinema_real' },
+      kcinema_small: { way: 'klein', people: 'small', look_style: 'cinema_real' },
+      kcinema_ancient: { way: 'klein', people: 'away', look_style: 'cinema_ancient' },
+      kcinema_plain: { way: 'klein', people: '', look_style: 'cinema_real' },
+    };
     function cardStyle() {      // 'simple', 'gemini', or one of the AI ways
       const sel = document.getElementById('selCardStyle');
       const opt = sel && sel.options[sel.selectedIndex];
@@ -4884,6 +5282,7 @@
         bar.insertBefore(btn, bar.firstChild);
       });
       if (ai.running && !aiPolling) aiFollow(currentSlug, ai.total || 0, false);   // a run begun before this page was opened
+      updateCinemaControlsUI();
     }
 
     let cardsRefreshTimer = null;
@@ -5338,6 +5737,42 @@
 
     window.addEventListener('DOMContentLoaded', () => { initStudio().then(resumeRunningRender).then(() => window.sign2mvReady && window.sign2mvReady()); });
   </script>
+  <!-- [SIGN2MV GPU] Director JSON import / export modal -->
+  <div id="directorModal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.78); z-index:9990; align-items:center; justify-content:center; padding:18px;" onclick="if (event.target === this) closeDirectorModal()">
+    <div style="width:min(820px, 96vw); max-height:88vh; overflow:auto; background:#0f172a; border:1px solid rgba(129,140,248,0.55); border-radius:14px; padding:18px; color:#e2e8f0; box-shadow:0 24px 60px rgba(0,0,0,0.6);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0; color:#c7d2fe; font-size:17px;">🎬 導演劇本（director.json）匯入</h3>
+        <button type="button" class="btn btn-sm" onclick="closeDirectorModal()">✕ 關閉</button>
+      </div>
+      <div id="directorModalInfo" style="font-size:12.5px; color:#94a3b8; margin-bottom:10px;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+        <label class="btn btn-sm" style="cursor:pointer;">📂 載入 JSON 檔<input type="file" accept=".json" style="display:none;" onchange="onDirectorFileSelected(this)" /></label>
+        <button type="button" class="btn btn-sm" onclick="copyDirectorPromptForAI()" style="border-color:rgba(56,189,248,0.65); color:#bae6fd;" title="複製一段通用導演指示詞＋目前歌曲時間軸範本，貼給任意 AI（Gemini / Claude / ChatGPT / Codex）即可產出本軟體一鍵匯入的 director.json">🪄 複製給 AI 的指示詞</button>
+        <button type="button" class="btn btn-sm" onclick="downloadDirectorRule()" style="border-color:rgba(52,211,153,0.55); color:#a7f3d0;" title="下載給 AI 看的通用生圖與導演 JSON 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給 Codex / Gemini / Claude / ChatGPT 或存成 AGENTS.md">📜 下載 AI Rule (.md)</button>
+        <button type="button" class="btn btn-sm" onclick="copyDirectorRule()" title="複製通用 AI Rule（含 16:9 生圖安全區、微表情構圖與 sign2mv.director.v1 欄位規則），可直接貼進 AGENTS.md / CLAUDE.md / GEMINI.md">📋 複製 AI Rule</button>
+        <button type="button" class="btn btn-sm" onclick="pickDirectorSourceFolder()" title="選取放分鏡照片的資料夾（My_song 剪輯檔留空也會自動偵測 My_song\歌名）">📁 選資料夾</button>
+        <input type="text" id="inpDirectorSourceDir" placeholder="（選填）外部圖片資料夾路徑；My_song 檔留空會自動找" style="flex:1; min-width:220px; padding:5px 8px; font-size:12px; background:#020617; color:#e2e8f0; border:1px solid rgba(148,163,184,0.3); border-radius:6px;" />
+      </div>
+      <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:8px;">
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#cbd5e1; cursor:pointer;">
+          <input type="checkbox" id="chkDirectorSyncTimeline" checked style="width:15px; height:15px; accent-color:#818cf8;" />
+          <span>⏱️ 同步時間軸與歌詞</span>
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#cbd5e1; cursor:pointer;">
+          <input type="checkbox" id="chkDirectorImportMeta" checked style="width:15px; height:15px; accent-color:#818cf8;" />
+          <span>🎵 一併帶入署名與音檔（若 JSON 有填）</span>
+        </label>
+      </div>
+      <textarea id="inpDirectorJson" rows="13" placeholder="在此貼上 sign2mv.director.v1 或 My_song 的 edit-*.json 內容..." style="width:100%; box-sizing:border-box; font-family:Consolas,monospace; font-size:12px; background:#020617; color:#e2e8f0; border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:10px;"></textarea>
+      <div style="display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap; margin-top:12px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-gold" id="btnDirectorApply" onclick="submitDirectorImport()">✅ 套用導演劇本</button>
+          <button type="button" class="btn" id="btnDirectorDrawAi" style="display:none; border-color:#c084fc; color:#f5d0fe;" onclick="triggerDirectorDrawAi()">🎨 依劇本用本機 AI 繪圖</button>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="clearDirectorPlan()">🧹 清除劇本</button>
+      </div>
+    </div>
+  </div>
   <!-- [SIGN2MV 2026-11-17] a photo, big: opened by a click on a card's picture -->
   <div id="photoViewer" style="display:none;" onclick="if (event.target === this) closePhotoViewer()">
     <button type="button" id="photoViewerClose" title="關掉，回到這一張圖卡（Esc）" onclick="closePhotoViewer()">✕</button>

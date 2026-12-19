@@ -35,7 +35,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import motion
+from . import cinema, motion
 from .align import TRAD_TO_SIMP, build_guaranteed_fallback_timeline
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -353,6 +353,7 @@ def save_project_dict(proj: Dict[str, Any]) -> Dict[str, Any]:
     if proj.get("credit_lang") not in (None, "zh", "en"):
         proj["credit_lang"] = "zh"
     motion.normalize(proj)
+    cinema.normalize(proj)
     if "render_height" in proj or "render_fps" in proj:
         proj["render_height"], proj["render_fps"] = render_spec(proj)
     sid, _ = parse_slug(slug)
@@ -2275,6 +2276,144 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
     motion_on = any(kind != "none" for kind, _ in mplan)
     m_amt = motion.amount(proj)
     m_text: List[str] = []
+
+    # [SIGN2MV GPU] Fast 16-bit OpenGL 3.3 (ModernGL) render path (Stage 1 + Stage 2 Cinema + Combo B Micro-Expr).
+    # Bypasses Stage 1/2 intermediate PNG disk writes and CPU ffmpeg perspective filters.
+    # Transparently falls back to the original CPU/FFmpeg pipeline if disabled, unavailable, or on any GPU error.
+    gpu_wanted = (not lyric_video) and bool(proj.get("gpu_render", True))
+    if gpu_wanted:
+        try:
+            from . import gpu_render as _gpu_mod
+            _gpu_ok, _gpu_info = _gpu_mod.gpu_available()
+        except Exception as _g_exc:  # noqa: BLE001
+            _gpu_ok, _gpu_info = False, str(_g_exc)
+        if _gpu_ok:
+            try:
+                _tr_dur = max(0.1, float(proj.get("trans_duration", 0.40) or 0.40))
+                _durs = [max(0.1, float(s["end"]) - float(s["start"])) for s in timeline]
+                _bounds = frame_bounds(_durs, _tr_dur, FPS, transitions=True)
+                _tplan = transition_plan(proj, max(0, len(timeline) - 1))
+
+                _kara_on = bool(proj.get("karaoke_enabled", True))
+                _kara_steps: Dict[int, List[Tuple[float, int]]] = {}
+                if _kara_on:
+                    _words = load_whisper_words(proj, 0.0)
+                    _lead = abs(float(proj.get("early_lead_applied", -0.70) or 0.0))
+                    _kmode = proj.get("karaoke_timing") if proj.get("karaoke_timing") in KARAOKE_TIMING_MODES else "voice"
+                    for _i, _sg in enumerate(timeline):
+                        if karaoke_enabled_for(_sg):
+                            _clean = subtitle_layout(str(_sg.get("text", "")), str(_sg.get("type", "lyric")))[0]
+                            _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), _words, _lead, _kmode, karaoke_advance(proj))
+                            _st = karaoke_steps(_clean, _tm)
+                            if _st:
+                                _kara_steps[_i] = _st
+                    _kara_on = bool(_kara_steps)
+
+                def _g_kara_frames(i: int) -> List[Tuple[int, int]]:
+                    fhs, fhe, _ = _bounds[i]
+                    return [(min(max(fhs, fhs + int(round((tm - float(timeline[i]["start"])) * FPS))), fhe), k)
+                            for tm, k in _kara_steps.get(i, [])]
+
+                def _g_gold_end(i: int) -> int:
+                    n = 0
+                    for f, k in _g_kara_frames(i):
+                        if f < _bounds[i][1]:
+                            n = k
+                    return n
+
+                _positions: List[Tuple[float, float]] = []
+                _pos = 0.0
+                for _i, _d in enumerate(_durs):
+                    _positions.append((_pos, _pos + _d))
+                    _pos += (max(0.05, _d - _tr_dur) + _tr_dur) if _i < len(_durs) - 1 else _d
+                _spec_ranges = spectrum_ranges(timeline, _positions) if proj.get("spectrum_enabled", True) else []
+                _spec_color = spectrum_color_hex(proj)
+                _attempts = [a for a in RENDER_ENCODERS if a[0] == "libx264" or not os.environ.get("SIGN2MV_FORCE_CPU")]
+                _total_frames = _bounds[-1][2] if _bounds else 0
+                _use_seg_cache = should_use_seg_cache(len(timeline), _total_frames, FPS, False)
+                _chunk_splits = plan_cache_segments(_bounds, FPS) if _use_seg_cache else []
+                _tmp_out = os.path.splitext(output_mv)[0] + ".rendering.mp4"
+
+                def _set_proc(p: Any) -> None:
+                    global ACTIVE_RENDER_PROC
+                    ACTIVE_RENDER_PROC = p
+
+                _enc_used, _creused, _ctotal, _gstats = _gpu_mod.render_mv_gpu(
+                    proj,
+                    timeline=timeline,
+                    seg_paths=seg_paths,
+                    bounds=_bounds,
+                    run_of=run_of,
+                    run_first=run_first,
+                    mplan=mplan,
+                    m_amt=m_amt,
+                    eased=motion.ease(proj),
+                    trans_plan=_tplan,
+                    kara_on=_kara_on,
+                    kara_frames_fn=_g_kara_frames,
+                    gold_end_fn=_g_gold_end,
+                    render_bg_fn=lambda i: render_background(proj, timeline[i], bg_cache),
+                    render_ov_fn=_overlay,
+                    render_kara_fn=lambda i, ng: render_karaoke_strip(str(timeline[i].get("text", "")), str(timeline[i].get("type", "lyric")), ng),
+                    spec_ranges=_spec_ranges,
+                    spec_color_hex=_spec_color,
+                    audio_file=audio_file,
+                    frames_dir=frames_dir,
+                    tmp_out=_tmp_out,
+                    out_h=out_h,
+                    fps=FPS,
+                    spec_label=spec,
+                    attempts=_attempts,
+                    encoder_args_fn=encoder_args,
+                    encoder_labels=ENCODER_LABELS,
+                    ffmpeg_bin=FFMPEG,
+                    use_seg_cache=_use_seg_cache,
+                    chunk_splits=_chunk_splits,
+                    update_progress=update_progress,
+                    check_cancel=_check_cancel,
+                    set_active_proc=_set_proc,
+                    lyric_video=False,
+                )
+                _install_rendered_mv(_tmp_out, output_mv)
+                update_progress(
+                    True, "render", 92,
+                    "🔍 [階段 4/4] 正在執行 ffprobe 物理規格檢驗與關鍵秒數抽幀驗收...",
+                    f"輸出檔案：{os.path.basename(output_mv)}"
+                )
+                elapsed = round(time.time() - t0, 2)
+                verify_res = execute_mv_verification(proj, custom_timestamps=None)
+                cache_note = f" | ⚡ 沿用 {_creused}/{_ctotal} 段 GPU 快取" if _creused > 0 else ""
+                update_progress(
+                    False, "render", 100,
+                    f"🎉《{title}》{spec} MV GPU 合成渲染與驗收完成！(耗時 {elapsed}s)",
+                    f"GPU + 編碼器：{_enc_used}{cache_note} | 輸出：{output_mv}"
+                )
+                return {
+                    "status": "ok",
+                    "elapsed_sec": elapsed,
+                    "encoder": _enc_used,
+                    "gpu_render": True,
+                    "gpu_stats": _gstats,
+                    "spec": spec,
+                    "output_mv": output_mv,
+                    "cache_reused": _creused,
+                    "cache_total": _ctotal,
+                    "verification": verify_res,
+                }
+            except RenderCancelled:
+                raise
+            except Exception as _gpu_err:  # noqa: BLE001
+                _tmp_out_fail = os.path.splitext(output_mv)[0] + ".rendering.mp4"
+                if os.path.exists(_tmp_out_fail):
+                    try:
+                        os.remove(_tmp_out_fail)
+                    except OSError:
+                        pass
+                update_progress(
+                    True, "render", 4,
+                    "↩️ GPU 渲染初始化異常，自動切換原版穩定渲染路徑...",
+                    str(_gpu_err)[:220],
+                )
 
     workers = _render_workers()
     _grids(FRAME_H, FRAME_W)

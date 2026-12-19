@@ -71,8 +71,15 @@ def check_library_dir(paths: Paths, value: Any) -> str:
     requested = Path(os.path.abspath(requested))
     if requested == Path(requested.anchor):
         raise SettingsError("library_dir_root")
-    for reserved in (paths.runtime, paths.root / "models", paths.root / "app", paths.root / "workers",
-                     paths.root / "web", paths.root / "installer"):
+    reserved_dirs = [
+        paths.runtime, paths.root / "runtime",
+        paths.models, paths.root / "models", paths.voices,
+        paths.root / "app", paths.root / "workers",
+        paths.root / "web", paths.root / "installer",
+    ]
+    if paths.is_split and paths.local_root is not None:
+        reserved_dirs.append(paths.local_root)
+    for reserved in reserved_dirs:
         inside = requested == reserved or reserved in requested.parents
         if inside:
             raise SettingsError("library_dir_reserved")

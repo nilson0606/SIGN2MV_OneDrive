@@ -770,7 +770,98 @@
   "結束時間": "End",
   "只播這一句（唱到結束自動停）": "Play only this line (stops at its end)",
   "可打 02:29.50 分秒或 149.5 秒": "Type 02:29.50 (mm:ss) or 149.5 (seconds)",
-  "時間格式不對：請打 02:29.50 或 149.5": "Time not understood: type 02:29.50 or 149.5"
+  "時間格式不對：請打 02:29.50 或 149.5": "Time not understood: type 02:29.50 or 149.5",
+  "🎞️ 電影光影模式（GPU）": "🎞️ Cinema Lighting (GPU)",
+  "✨ 全自動微表情": "✨ Auto Micro-Expressions",
+  "🎬 導演 JSON": "🎬 Director JSON",
+  "📋 匯出範本": "📋 Export Template",
+  "⬇️ 下載電影模型": "⬇️ Download Cinema Models",
+  "風格強度：": "Style strength:",
+  "輕柔自然": "Subtle",
+  "電影感（推薦）": "Cinematic (Recommended)",
+  "濃烈戲劇": "Dramatic",
+  "景深轉焦": "Rack Focus",
+  "動態體積光": "Volumetric Light",
+  "微 2.5D 視差": "Subtle 2.5D Parallax",
+  "雙畫面回憶疊映": "Dual-Screen Echo",
+  "情緒自動運鏡": "Mood-Driven Motion",
+  "自然（推薦）": "Natural (Recommended)",
+  "AI 電影寫實・不露臉（推薦）": "AI Cinema Photo · No Face (Recommended)",
+  "AI 電影寫實・不露臉": "AI Cinema Photo · No Face",
+  "AI 電影寫實・純風景": "AI Cinema Photo · Scenery Only",
+  "AI 電影寫實・小人物": "AI Cinema Photo · Small Figures",
+  "AI 古風電影・意境實拍": "AI Classical Cinema · Atmospheric",
+  "AI 電影寫實・人物": "AI Cinema Photo · Portrait",
+  "🎬 導演劇本（director.json）匯入": "🎬 Import Director Script (director.json)",
+  "📂 載入 JSON 檔": "📂 Load JSON File",
+  "✅ 套用導演劇本": "✅ Apply Director Script",
+  "🎨 依劇本用本機 AI 繪圖": "🎨 Draw Locally with AI from Script",
+  "🧹 清除劇本": "🧹 Clear Script",
+  "🪄 複製給 AI 的指示詞": "🪄 Copy Director Prompt for Any AI",
+  "📁 選資料夾": "📁 Pick Folder",
+  "⏱️ 若 JSON 內含每鏡起迄秒數，一併同步時間軸與歌詞（推薦匯入 My_song 剪輯檔時勾選）": "⏱️ Also sync timeline & lyrics when JSON includes shot timestamps",
+  "輕柔": "Subtle",
+  "明顯": "Noticeable",
+  "微表情幅度": "Micro-expression intensity",
+  "開啟 16-bit GPU 電影光影模式（景深轉焦、動態體積光、微 2.5D 視差、雙畫面回憶疊映）；適合真實照片或 AI 繪圖，極簡風圖卡會自動略過深度與光影並維持 GPU 16-bit 加速": "Enable 16-bit GPU Cinema Mode (rack focus, volumetric light, subtle 2.5D parallax, dual-screen memory echoes). Ideal for real photos or AI artwork; minimalist cards automatically skip depth/lighting while keeping 16-bit GPU acceleration",
+  "全自動 Shader 微表情：依人臉 478 點關鍵點自動加入柔和眨眼、視線微動與呼吸起伏；背影、側臉、小人像、眼鏡與極簡風會自動安全略過": "Auto Shader micro-expressions: adds gentle blinks, subtle gaze motion, and breathing from 478 facial landmarks; automatically skips back views, side profiles, small faces, glasses, and minimalist cards",
+  "匯入由外部 AI 寫好的 director.json（或 My_song 剪輯設定），支援本機 AI 依劇本繪圖或外部照片精準運鏡": "Import a director.json written by an external AI (or My_song edit JSON) for local AI drawing or precise camera control with external photos",
+  "依目前時間軸匯出一份標準 director.json 範本，交給任意 AI 填寫分鏡與意境後再匯入": "Export a standard director.json template from the current timeline for any AI to fill in prompts and cinematography",
+  "下載選用的深度估計與人臉關鍵點模型（共約 103 MB，存於 SIGN2MV/models）": "Download optional depth estimation and face landmark models (~103 MB total)",
+  "自動依歌詞段落與情緒決定緩推／緩拉／橫移": "Automatically choose slow push / pull / pan based on song section and mood",
+  "複製一段通用導演指示詞＋目前歌曲時間軸範本，貼給任意 AI（Gemini / Claude / ChatGPT / Codex）即可產出本軟體一鍵匯入的 director.json": "Copy a universal director prompt + current song timeline template to paste into any AI (Gemini / Claude / ChatGPT / Codex) and generate a ready-to-import director.json",
+  "選取放分鏡照片的資料夾（My_song 剪輯檔留空也會自動偵測 My_song\\歌名）": "Choose the folder containing storyboard photos (leave blank to auto-detect My_song\\<song> for My_song edit files)",
+  "（選填）外部圖片資料夾路徑；My_song 檔留空會自動找": "(Optional) External photo folder path; leave blank to auto-detect My_song folders",
+  "⏱️ 同步時間軸與歌詞": "⏱️ Sync timeline & lyrics",
+  "🎵 一併帶入署名與音檔（若 JSON 有填）": "🎵 Also import credits & audio (if present in JSON)",
+  "在此貼上 sign2mv.director.v1 或 My_song 的 edit-*.json 內容...": "Paste sign2mv.director.v1 or My_song edit-*.json content here...",
+  "尚未載入導演劇本。可貼上 sign2mv.director.v1 或 My_song 剪輯 JSON。": "No director script loaded yet. Paste a sign2mv.director.v1 or My_song edit JSON.",
+  "GPU 電影光影": "GPU Cinema Lighting",
+  "全自動安全微表情": "Auto Safe Micro-Expressions",
+  "GPU 電影光影＋全自動安全微表情": "GPU Cinema Lighting + Auto Safe Micro-Expressions",
+  "電影光影＋微表情": "Cinema Lighting + Micro-Expressions",
+  "電影光影": "Cinema Lighting",
+  "微表情": "Micro-Expressions",
+  "深度光影與微表情將於輸出 MV 時由 GPU 渲染。": "Depth lighting and micro-expressions are rendered by GPU on MV export.",
+  "⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。": "⚡ 16-bit GPU-accelerated rendering enabled by default (9 camera motions + 20 transitions + anti-banding; falls back automatically if OpenGL is unavailable). Depth lighting and micro-expressions are rendered by GPU on MV export.",
+  "CPU（libx264）": "CPU (libx264)",
+  "⚠️ 尚未下載選用電影／人臉模型（共約 103 MB），請點右側「⬇️ 下載電影模型」。": "⚠️ Optional cinema/face models (~103 MB) not downloaded yet. Click \"⬇️ Download Cinema Models\" on the right.",
+  "⚠️ 偵測到極簡風圖卡：輸出時將自動對極簡圖卡略過深度與微表情，保留 16-bit GPU 加速防色帶。": "⚠️ Minimalist cards detected: depth & micro-expressions will be skipped on minimalist cards while keeping 16-bit GPU acceleration & anti-banding.",
+  "⏳ 下載中…": "⏳ Downloading…",
+  "⏳ 匯入中…": "⏳ Importing…",
+  "✅ 電影深度與人臉微表情模型已下載完成！": "✅ Cinema depth and face micro-expression models downloaded!",
+  "📋 已下載 director.json 範本（可交給任意 AI 填寫分鏡 Prompt 與電影參數）": "📋 Downloaded director.json template (give it to any AI to fill in prompts & cinematography)",
+  "🪄 已複製「給任意 AI 的導演指示詞＋時間軸範本」！直接貼到任何 AI 對話視窗，再把 AI 產出的 JSON 貼回來即可。": "🪄 Copied the universal director prompt + timeline template! Paste it into any AI chat, then paste the returned JSON back here.",
+  "🧹 已清除導演劇本": "🧹 Director script cleared",
+  "請先選擇專案": "Select a project first",
+  "請先貼上或載入 JSON 內容": "Paste or load JSON content first",
+  "劇本內沒有分鏡 Prompt": "No storyboard prompts in this script",
+  "下載失敗": "Download failed",
+  "匯入失敗": "Import failed",
+  "匯出失敗": "Export failed",
+  "啟動失敗": "Start failed",
+  "讀取範本失敗": "Failed to read template",
+  "清除失敗": "Failed to clear",
+  "找不到模型下載腳本 fetch_models.py": "Model download script fetch_models.py not found",
+  "下載電影光影與微表情模型": "Download cinema lighting & micro-expression models",
+  "僅支援 Windows 資料夾選取視窗": "Folder picker dialog is only supported on Windows",
+  "這台電腦不能用 AI 繪圖": "AI drawing is not available on this computer",
+  "AI 繪圖正在畫另一批圖卡，等它畫完再試": "AI drawing is busy with another batch; wait until it finishes",
+  "目前的導演劇本內沒有任何英文分鏡 Prompt 可繪製": "The current director script has no English storyboard prompts to draw",
+  "director.json 必須是 JSON 物件": "director.json must be a JSON object",
+  "director.json 缺少有效的 shots 陣列": "director.json is missing a valid shots array",
+  "director.json 的 shots 內沒有有效鏡頭設定": "No valid shot entries found in director.json shots",
+  "🎚️ [GPU 準備] 正在分析音訊頻譜能量...": "🎚️ [GPU Prep] Analyzing audio spectrum energy...",
+  "↩️ GPU 渲染初始化異常，自動切換原版穩定渲染路徑...": "↩️ GPU render initialization error; falling back to the standard pipeline...",
+  "📜 下載 AI Rule": "📜 Download AI Rule",
+  "📜 下載 AI Rule (.md)": "📜 Download AI Rule (.md)",
+  "📋 複製 AI Rule": "📋 Copy AI Rule",
+  "下載給 AI 看的通用生圖與導演 JSON 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給 Codex / Gemini / Claude / ChatGPT 或存成 AGENTS.md": "Download the universal AI storyboard & director JSON rule (SIGN2MV_DIRECTOR_RULE.md) for Codex / Gemini / Claude / ChatGPT or save as AGENTS.md",
+  "複製通用 AI Rule（含 16:9 生圖安全區、微表情構圖與 sign2mv.director.v1 欄位規則），可直接貼進 AGENTS.md / CLAUDE.md / GEMINI.md": "Copy the universal AI Rule (16:9 image safe zones, micro-expression framing, and sign2mv.director.v1 schema) to paste into AGENTS.md / CLAUDE.md / GEMINI.md",
+  "📜 已下載 AI Rule 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給任意 AI 生圖與產出 director.json！": "📜 Downloaded AI Rule (SIGN2MV_DIRECTOR_RULE.md) for any AI to generate storyboard images and director.json!",
+  "📋 已複製通用 AI Rule（含生圖規範與 sign2mv.director.v1 規格），可直接貼進 AGENTS.md / CLAUDE.md / GEMINI.md 或 AI 系統提示詞！": "📋 Copied universal AI Rule (image guidelines + sign2mv.director.v1 spec) ready to paste into AGENTS.md / CLAUDE.md / GEMINI.md or AI system instructions!",
+  "找不到規範檔 DIRECTOR_JSON_SPEC.md": "Rule specification file DIRECTOR_JSON_SPEC.md not found",
+  "讀取失敗": "Failed to read"
  },
  "patterns": [
   {
@@ -2148,6 +2239,142 @@
   {
    "zh": "第 {0} 段結束時間 {1}s → {2}",
    "en": "Section {0} end {1}s → {2}"
+  },
+  {
+   "zh": "🎞️ 已啟用 {0}（即時預覽維持輕量，完整光影／轉焦／微表情於輸出 MV 時由 GPU 渲染）。{1}",
+   "en": "🎞️ Enabled {0} (live preview stays lightweight; full lighting, rack focus & micro-expressions are rendered by GPU on MV export).{1}"
+  },
+  {
+   "zh": "🎞️ 已啟用{0}（即時預覽維持輕量，完整光影／轉焦／微表情於輸出 MV 時由 GPU 渲染）。{1}",
+   "en": "🎞️ Enabled {0} (live preview stays lightweight; full lighting, rack focus & micro-expressions are rendered by GPU on MV export).{1}"
+  },
+  {
+   "zh": "⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。{0}",
+   "en": "⚡ 16-bit GPU-accelerated rendering enabled by default (9 camera motions + 20 transitions + anti-banding; falls back automatically if OpenGL is unavailable).{0}"
+  },
+  {
+   "zh": "· 🎬 已載入導演劇本（{0} 鏡，{1} 句 Prompt）{2}",
+   "en": "· 🎬 Director script loaded ({0} shots, {1} prompts){2}"
+  },
+  {
+   "zh": "目前已載入：{0} 鏡（模式：{1}，含照片 {2} 張、Prompt {3} 句）",
+   "en": "Currently loaded: {0} shots (mode: {1}, {2} photos, {3} prompts)"
+  },
+  {
+   "zh": "⚠️ 已載入 {0} 鏡設定，但找不到分鏡照片！請按「📁 選資料夾」指定照片所在資料夾後再套用一次。",
+   "en": "⚠️ Loaded {0} shots, but no storyboard photos were found! Click \"📁 Pick Folder\" to choose the photo folder and apply again."
+  },
+  {
+   "zh": "🎬 已匯入導演劇本：{0} 鏡（匯入照片 {1} 張{2}，Prompt {3} 句）",
+   "en": "🎬 Director script imported: {0} shots ({1} photos imported{2}, {3} prompts)"
+  },
+  {
+   "zh": "、時間軸 {0} 段{1}",
+   "en": ", {0} timeline sections{1}"
+  },
+  {
+   "zh": "、署名 {0} 欄{1}",
+   "en": ", {0} credit fields{1}"
+  },
+  {
+   "zh": "、音檔 {0}",
+   "en": ", audio {0}"
+  },
+  {
+   "zh": "將依導演劇本裡的 {0} 句英文 Prompt，用本機 FLUX.2 klein 4B 依序生成圖卡（每張約 9 秒）。確定開始嗎？",
+   "en": "Generate {0} storyboard cards locally with FLUX.2 klein 4B from the director script's English prompts (~9 s each). Start now?"
+  },
+  {
+   "zh": "🎨 正在依導演劇本用本機 AI 繪圖（共 {0} 張）…",
+   "en": "🎨 Drawing locally with AI from the director script ({0} cards)…"
+  },
+  {
+   "zh": "❌ 下載模型失敗：{0}",
+   "en": "❌ Failed to download models: {0}"
+  },
+  {
+   "zh": "❌ 匯入失敗：{0}",
+   "en": "❌ Import failed: {0}"
+  },
+  {
+   "zh": "❌ 匯出範本失敗：{0}",
+   "en": "❌ Failed to export template: {0}"
+  },
+  {
+   "zh": "❌ 啟動劇本生圖失敗：{0}",
+   "en": "❌ Failed to start script AI drawing: {0}"
+  },
+  {
+   "zh": "❌ 清除失敗：{0}",
+   "en": "❌ Failed to clear: {0}"
+  },
+  {
+   "zh": "❌ 複製指示詞失敗：{0}",
+   "en": "❌ Failed to copy prompt: {0}"
+  },
+  {
+   "zh": "❌ 開啟資料夾選取視窗失敗：{0}",
+   "en": "❌ Failed to open folder picker: {0}"
+  },
+  {
+   "zh": "模型下載失敗：{0}",
+   "en": "Model download failed: {0}"
+  },
+  {
+   "zh": "JSON 格式無效：{0}",
+   "en": "Invalid JSON: {0}"
+  },
+  {
+   "zh": "匯入導演劇本失敗：{0}",
+   "en": "Failed to import director script: {0}"
+  },
+  {
+   "zh": "導演劇本 AI 繪圖: {0}",
+   "en": "Director script AI drawing: {0}"
+  },
+  {
+   "zh": "🎞️ [GPU 分析] 正在計算景深、光影與人臉安全微表情 ({0}/{1})",
+   "en": "🎞️ [GPU Analysis] Computing depth, lighting & safe face micro-expressions ({0}/{1})"
+  },
+  {
+   "zh": "⚡ [階段 3/4] 正在以 {0} ({1}) 渲染 {2}...",
+   "en": "⚡ [Stage 3/4] Rendering {2} with {0} ({1})..."
+  },
+  {
+   "zh": "⚡ [階段 3/4] 改用 {0} 編碼 {1}...",
+   "en": "⚡ [Stage 3/4] Switching to {0} for {1}..."
+  },
+  {
+   "zh": "已算 {0}/{1} 格（{2}%）· {3} fps",
+   "en": "Rendered {0}/{1} frames ({2}%) · {3} fps"
+  },
+  {
+   "zh": "🎉《{0}》{1} MV GPU 合成渲染與驗收完成！(耗時 {2}s)",
+   "en": "🎉 \"{0}\" {1} GPU MV render and verification complete! (took {2}s)"
+  },
+  {
+   "zh": "GPU + 編碼器：{0} | ⚡ 沿用 {1}/{2} 段 GPU 快取 | 輸出：{3}",
+   "en": "GPU + encoder: {0} | ⚡ Reused {1}/{2} GPU cached segments | Output: {3}"
+  },
+  {
+   "zh": "GPU + 編碼器：{0} | 輸出：{1}",
+   "en": "GPU + encoder: {0} | Output: {1}"
+  },
+  {
+   "zh": "⚡ [階段 3/4] 全部 {0} 段視訊快取命中，直接無損封裝 {1}...",
+   "en": "⚡ [Stage 3/4] All {0} video segments cached; remuxing {1} losslessly..."
+  },
+  {
+   "zh": "⚡ [階段 3/4] 局部增量編碼 {0}（沿用 {1}/{2} 段快取，僅重編 {3} 段）...",
+   "en": "⚡ [Stage 3/4] Incremental encode {0} (reusing {1}/{2} cached segments, encoding {3})..."
+  },
+  {
+   "zh": "❌ 匯出 AI Rule 失敗：{0}",
+   "en": "❌ Failed to export AI Rule: {0}"
+  },
+  {
+   "zh": "❌ 複製 AI Rule 失敗：{0}",
+   "en": "❌ Failed to copy AI Rule: {0}"
   }
  ]
 }

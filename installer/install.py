@@ -496,7 +496,7 @@ def main() -> int:
     parser.add_argument("--redo", action="append", default=[], help="force a step to run again")
     args = parser.parse_args()
 
-    for d in (RT, PATHS.cache / "downloads", PATHS.tmp, PATHS.models, PATHS.logs, PATHS.config):
+    for d in (RT, PATHS.cache / "downloads", PATHS.tmp, PATHS.models, PATHS.voices, PATHS.logs, PATHS.config):
         d.mkdir(parents=True, exist_ok=True)
     os.environ.update(cache_vars(PATHS))
     ensure_dirs(PATHS)
@@ -519,6 +519,8 @@ def main() -> int:
     save_state(state)
 
     banner(f"SIGN2MV installer - folder: {ROOT}")
+    if PATHS.is_split:
+        log(f"Local runtime/models/logs (outside OneDrive): {PATHS.local_root}")
     log(f"Compute device: {'NVIDIA GPU (' + gpu + ')' if device == 'cuda' else 'CPU only (no NVIDIA GPU found)'}")
 
     for name, func, keyfn in STEPS:

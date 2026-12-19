@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from app.paths import Paths  # noqa: E402
 from workers.common import add_torch_dll_dir  # noqa: E402
 
 
@@ -62,7 +63,25 @@ def main() -> None:
         out["nvenc_listed"] = "h264_nvenc" in enc.stdout
     except Exception:  # noqa: BLE001
         c["ffmpeg_rubberband"] = False
-    models = ROOT / "models"
+    paths = Paths(ROOT)
+    models = paths.models
+    out["local_root"] = str(paths.local_root)
+    out["split_onedrive"] = paths.is_split
+    try:
+        import moderngl
+        gl_ctx = moderngl.create_standalone_context(require=330)
+        out["opengl_renderer"] = str(gl_ctx.info.get("GL_RENDERER", ""))
+        gl_ctx.release()
+        out["gpu_mv_render"] = True
+    except Exception:  # noqa: BLE001
+        out["gpu_mv_render"] = False
+    try:
+        import mediapipe  # noqa: F401
+        out["mediapipe_ok"] = True
+    except Exception:  # noqa: BLE001
+        out["mediapipe_ok"] = False
+    out["cinema_depth_model"] = (models / "depth/depth-v2.onnx").is_file()
+    out["cinema_face_model"] = (models / "face/face_landmarker.task").is_file()
     c["models"] = all((models / p).exists() for p in (
         "torch/hub/checkpoints/955717e8-8726e21a.th",
         "separation/model_bs_roformer_ep_317_sdr_12.9755.ckpt",

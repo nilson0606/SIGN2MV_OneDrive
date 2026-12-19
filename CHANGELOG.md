@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## v1.1.0 (2026-12-19)
+
+Run `install.bat` once after updating: it adds `moderngl` and `mediapipe` to the engine environment and, inside
+OneDrive, moves where the runtime lives (see the first entry).
+
+### Added / Changed
+- Inside OneDrive, the large re-downloadable or fast-changing folders no longer sit in the synced folder:
+  `runtime\`, the downloadable `models\` and `logs\` go to `<OneDrive parent>\SIGN2MV_runtime` (for
+  `D:\OneDrive\SIGN2MV` that is `D:\SIGN2MV_runtime`). Code, `library\`, `config\` and trained voices
+  (`models\voices`) stay in the OneDrive folder. The place can be set with `SIGN2MV_LOCAL_DIR` or a
+  `local_data_dir.txt` next to `install.bat`; outside OneDrive everything stays in the one folder as before.
+  `app/paths.py` (`Paths.local_root`), `install.bat`, `start.bat`, `installer/`, `workers/common.py`;
+  `tests/test_onedrive_paths.py`.
+- MV, **GPU Cinema Mode** (`app/mvstudio/gpu_render.py`, `cinema.py`, `shaders/`): 1080p 60 fps compositing on the
+  GPU (OpenGL 3.3 via `moderngl`, 16-bit), with camera motions, transitions, haze and light looks; optional rack
+  focus, dynamic occlusion and 2.5D parallax from a depth model (`depth.py`, Depth Anything V2 Small, ~99 MB) and
+  safety-gated portrait micro-expressions from face landmarks (`micro_expr.py`, MediaPipe FaceLandmarker,
+  ~3.7 MB). Both models are optional; the MV page has a button to download them (`installer/fetch_models.py
+  --only-cinema`). Self-check reports `gpu_mv_render`, `mediapipe_ok` and the two models.
+  `tests/test_gpu_mv_render.py` (needs an OpenGL 3.3 GPU).
+- MV, **Director JSON** (`app/mvstudio/director.py`, `DIRECTOR_JSON_SPEC.md`, `sign2mv.director.v1`): import a
+  storyboard (shots with timing, picture, camera and cinematography fields, credits, cinema settings) written by an
+  AI or by hand; a template and the rule text can be copied from the MV page for an AI to follow.
+
 ## v1.0.0 (2026-12-18)
 
 First release of **SIGN2MV_OneDrive**, the copy of SIGN2MV that is installed and runs entirely inside a OneDrive

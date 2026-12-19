@@ -18,6 +18,9 @@ def cache_vars(paths: Paths) -> dict[str, str]:
     cache = paths.cache
     return {
         "SIGN2MV_ROOT": str(paths.root),
+        "SIGN2MV_LOCAL_DIR": str(paths.local_root),
+        "SIGN2MV_RUNTIME_DIR": str(paths.runtime),
+        "SIGN2MV_MODELS_DIR": str(paths.models),
         "PIP_CACHE_DIR": str(cache / "pip"),
         "UV_CACHE_DIR": str(cache / "uv"),
         "UV_PYTHON_INSTALL_DIR": str(paths.runtime / "python"),
