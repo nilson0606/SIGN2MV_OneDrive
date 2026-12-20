@@ -30,7 +30,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import quick_lyrics, relisten
@@ -38,7 +38,7 @@ from . import settings as settings_mod
 from . import stems as stems_mod
 from .context import Context
 from .library import LibraryError
-from .mvstudio import align, cardprompt, cards, cardstory, cardworld, cinema, core, director
+from .mvstudio import align, cardprompt, cards, cardstory, cardworld, cinema, cloud_image, core, director, lyric_style
 from .mvstudio.align import (align_timeline_with_anchors_and_whisper, apply_anchor_locks, unsung_sections,
                              auto_generate_timeline_from_whisper_only, build_guaranteed_fallback_timeline,
                              enforce_anchor_invariants, WHISPER_PIPELINE)
@@ -105,6 +105,14 @@ def router(ctx: Context) -> APIRouter:
             proj = dict(body["project"])
             proj["slug"] = slug or str(proj.get("slug", ""))
             core.parse_slug(proj["slug"])
+            disk = load_project_dict(proj["slug"])
+            if disk.get("storyboard_rev") != proj.get("storyboard_rev"):
+                raise HTTPException(409, "分鏡已切換，請重新載入專案再編輯。")
+            for key in ("storyboard_alt", "storyboard_other", "director_plan"):
+                if key in disk:
+                    proj[key] = disk[key]
+                else:
+                    proj.pop(key, None)
             audio = str(proj.get("audio_file") or "")
             return core._resolve(dict(proj, audio_file=core._rel_audio(core.parse_slug(proj["slug"])[0], audio)))
         return load_project_dict(slug)
@@ -361,6 +369,7 @@ def router(ctx: Context) -> APIRouter:
             return jerr(404, str(exc))
         audio_probe = probe_media_file(proj.get("audio_file", ""))
         mv_probe = probe_media_file(proj.get("output_mv", ""))
+        corrected = director.reconcile_scenes(proj)
         existing_img_max = count_existing_scene_images(proj.get("illust_dir", ""))
         tl_max = max([int(s.get("scene", 1)) for s in proj.get("timeline", [])] + [0])
         saved_sc_count = core.scene_count_of(proj)
@@ -391,7 +400,7 @@ def router(ctx: Context) -> APIRouter:
             proj = save_project_dict(proj)
         return {"project": proj, "instrument_photos": list_instrumental_photos(proj.get("illust_dir", ""), proj.get("timeline", [])),
                 "audio_probe": audio_probe, "mv_probe": mv_probe, "scenes": scenes, "whisper_segments": whisper_segments,
-                "verification": verify_info, "brand": brand(),
+                "verification": verify_info, "brand": brand(), "scene_corrections": corrected,
                 # image files in the project that did not come in through this page: not used, kept in that folder
                 "not_imported": core.set_aside_foreign_photos(proj.get("illust_dir", ""))}
 
@@ -404,6 +413,8 @@ def router(ctx: Context) -> APIRouter:
             if not (Path(core.project_dir(proj["slug"])) / "project.json").is_file():
                 return jerr(404, "找不到這個專案，請重新整理")
             return {"status": "ok", "project": save_project_dict(proj)}
+        except core.StoryboardConflict as exc:
+            return jerr(409, str(exc))
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
 
@@ -454,6 +465,7 @@ def router(ctx: Context) -> APIRouter:
             scene_count = 12
         lang = "en" if settings_mod.effective_language(cfg) == "en" else "zh"
         proj = {"slug": slug, "title": title, "title_spaced": core.default_title_spaced(title), "badge": core.default_badge(lang),
+                "badge_enabled": False,
                 "lyricist": sanitize_no_ai(body.get("lyricist", ""), ""), "composer": sanitize_no_ai(body.get("composer", ""), ""),
                 "original_singer": sanitize_no_ai(body.get("original_singer", ""), ""),
                 "cover_singer": core.BRAND["singer"], "studio": core.BRAND["studio"], "credit_lang": lang,
@@ -549,6 +561,11 @@ def router(ctx: Context) -> APIRouter:
         return {"status": "ok", "project": save_project_dict(proj), "copied": copied}
 
     def _fit_timeline_to_audio(proj: Dict[str, Any], probe: Dict[str, Any], min_dur: float) -> None:
+        if proj.get("director_plan"):
+            # Selecting a master after import must not rewrite the last shots.
+            if probe.get("duration"):
+                proj["audio_duration"] = float(probe["duration"])
+            return
         if probe.get("exists") and probe.get("duration", 0) > min_dur and proj.get("timeline"):
             dur = round(float(probe["duration"]), 2)
             tl = proj["timeline"]
@@ -584,7 +601,7 @@ def router(ctx: Context) -> APIRouter:
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
         audio_file = str(body.get("audio_file", "")).strip()
-        old_audio = proj.get("audio_file", "")
+        old_audio = load_project_dict(slug).get("audio_file", "")
         sdir = core.song_dir(proj["song_id"]).resolve()
         if audio_file and os.path.isfile(audio_file):
             # a saved take of this song (picked from the list, or its file chosen by hand): use the song's copy of
@@ -606,7 +623,7 @@ def router(ctx: Context) -> APIRouter:
                 ext = os.path.splitext(audio_file)[1].lower() or ".wav"
                 if ext not in AUDIO_EXT:
                     return jerr(400, "這不是支援的音檔格式")
-                target_dir = Path(core.project_dir(slug)) / "audio"
+                target_dir = Path(proj["illust_dir"]).parent / "audio"
                 target_dir.mkdir(parents=True, exist_ok=True)
                 target = target_dir / f"{core.safe_file_title(proj.get('title', ''), proj['name'])}_master{ext}"
                 shutil.copy2(audio_file, target)
@@ -656,10 +673,13 @@ def router(ctx: Context) -> APIRouter:
             return jerr(404, str(exc))
         if isinstance(body.get("project"), dict):
             inc = body["project"]
-            for k in ("title", "title_spaced", "badge", "lyricist", "composer", "original_singer", "cover_singer", "studio",
+            if inc.get("storyboard_rev") != proj.get("storyboard_rev"):
+                return jerr(409, "分鏡已切換，請重新載入專案再對齊。")
+            for k in ("title", "title_spaced", "badge", "badge_enabled", "lyricist", "composer", "original_singer", "cover_singer", "studio",
                       "style_theme", "intro_desc", "outro_desc", "trans_duration", "scene_count", "transition_mode",
                       "transition_style", "transition_seed", "spectrum_enabled", "karaoke_enabled", "spectrum_color",
-                      "whisper_lead_only", "karaoke_timing", "karaoke_advance", "credit_lang"):
+                      "whisper_lead_only", "karaoke_timing", "karaoke_advance", *lyric_style.FIELDS, "credit_lang",
+                      "cinema_scene_focus", "cinema_rack_focus", "cinema_mode", "cinema_mood_auto"):
                 if inc.get(k) is not None and str(inc.get(k)) != "":
                     proj[k] = inc[k]
             if inc.get("audio_file"):
@@ -679,6 +699,7 @@ def router(ctx: Context) -> APIRouter:
 
         lrc_pattern = re.compile(r"^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$")
         parsed_lrc = []
+        tagged = set()
         for i, ln in enumerate(raw_lines):
             m = lrc_pattern.match(ln)
             if m:
@@ -686,14 +707,26 @@ def router(ctx: Context) -> APIRouter:
                 sc_num, rem_txt = extract_scene_tag(m.group(3).strip(), min(MAX_SCENES, i + 1))
                 txt = sanitize_no_ai(rem_txt, rem_txt)
                 if txt:
+                    if scene_tag_re.match(m.group(3).strip()):
+                        tagged.add(len(parsed_lrc))
                     parsed_lrc.append((sec, sc_num, txt))
+
+        def check_scenes(timeline):
+            if tagged or any(scene_tag_re.match(line) for line in raw_lines):
+                # Preserve the user's explicit [Scene] choices across reloads.
+                for s in timeline:
+                    if s.get("type", "lyric") == "lyric":
+                        s["manual_scene"] = True
+            fixed = director.reconcile_scenes(proj)
+            if fixed:
+                warning_notes.append(f"已依導演劇本校正 {fixed} 段配圖，保留字幕時間。")
 
         if parsed_lrc and mode in ("lrc_or_even", "whisper_align"):
             new_tl = []
             first_st = parsed_lrc[0][0]
             if first_st > 3.0:
                 new_tl.append({"scene": 1, "start": 0.00, "end": first_st, "text": f"～ 前奏 · {proj.get('title', '')} ～",
-                               "type": "intro", "note": "開場名牌卡"})
+                               "type": "intro", "display": "photo_text", "note": "前奏"})
             for i, (st, sc_num, txt) in enumerate(parsed_lrc):
                 tp = "interlude" if txt.startswith("～") and "間奏" in txt else ("outro" if txt.startswith("～") and "尾奏" in txt else ("intro" if i == 0 and txt.startswith("～") else "lyric"))
                 adj_st = max(0.0, round(st + early_lead, 2)) if (apply_lead_lrc and tp == "lyric") else st
@@ -720,6 +753,7 @@ def router(ctx: Context) -> APIRouter:
             warning_notes.extend(iv_notes)
             proj["timeline"] = new_tl
             proj["early_lead_applied"] = early_lead if apply_lead_lrc else 0.0
+            check_scenes(new_tl)
             saved = save_project_dict(proj)
             return {"status": "ok", "mode_used": "lrc", "count": len(new_tl), "project": saved,
                     "warning": " ".join(warning_notes) if warning_notes else ""}
@@ -753,6 +787,7 @@ def router(ctx: Context) -> APIRouter:
                 proj["timeline"] = build_guaranteed_fallback_timeline(line_pairs=line_pairs, total_dur=total_dur, early_lead=early_lead,
                                                                       title=proj.get("title", ""), target_scene_count=target_sc_max)
                 proj["early_lead_applied"] = early_lead
+                check_scenes(proj["timeline"])
                 saved = save_project_dict(proj)
                 return {"status": "ok", "mode_used": "replace_text_only_init", "count": len(proj["timeline"]),
                         "lyric_count": len(line_pairs),
@@ -763,6 +798,7 @@ def router(ctx: Context) -> APIRouter:
                 tl[idx_pos]["text"] = line_txt
                 if sc_num > 0:
                     tl[idx_pos]["scene"] = sc_num
+                    tl[idx_pos]["manual_scene"] = True
                 replaced += 1
             saved = save_project_dict(proj)
             return {"status": "ok", "mode_used": "replace_text_only", "count": replaced, "lyric_count": replaced, "project": saved}
@@ -825,7 +861,8 @@ def router(ctx: Context) -> APIRouter:
                                 cached_au = str(w_data.get("audio_file", ""))
                                 same_au = (not cached_au) or (os.path.abspath(cached_au).lower() == os.path.abspath(audio_file_path).lower())
                                 same_lead = bool(w_data.get("lead_requested", False)) == bool(proj.get("whisper_lead_only", False))
-                                if cached_segs and same_au and same_lead and w_data.get("pipeline") == WHISPER_PIPELINE and (cached_dur <= 0 or abs(cached_dur - total_dur) < 2.5):
+                                same_version = not w_data.get("audio_mtime") or int(w_data["audio_mtime"]) == int(os.path.getmtime(audio_file_path))
+                                if cached_segs and same_au and same_version and same_lead and w_data.get("pipeline") == WHISPER_PIPELINE and (cached_dur <= 0 or abs(cached_dur - total_dur) < 2.5):
                                     w_segs = cached_segs
                                     cache_valid = True
                                     whisper_src = "cache"
@@ -905,6 +942,7 @@ def router(ctx: Context) -> APIRouter:
             proj["early_lead_sec"] = early_lead
             proj["early_lead_applied"] = early_lead
             proj["tail_extend_sec"] = tail_ext
+            check_scenes(new_tl)
             saved = save_project_dict(proj)
             lyric_cnt = sum(1 for s in new_tl if s.get("type") == "lyric")
             local_update(False, "whisper", 100, f"✔ 時間軸自動配置完成！(共 {lyric_cnt} 段分鏡，已套用 {early_lead}s 提前進字)", "")
@@ -924,6 +962,7 @@ def router(ctx: Context) -> APIRouter:
             new_tl, _ = restore_instrumentals(new_tl, existing_full, user_ivs, total_dur)
             proj["timeline"] = new_tl
             proj["early_lead_applied"] = early_lead
+            check_scenes(new_tl)
             saved = save_project_dict(proj)
             lyric_cnt = sum(1 for s in new_tl if s.get("type") == "lyric")
             w_msg = f"⚠️ 對齊過程發生例外（{unexpected_err}），系統已自動切換保底機制填滿全部 {lyric_cnt} 張照片的時間軸，您現在可直接微調秒數！"
@@ -1017,9 +1056,12 @@ def router(ctx: Context) -> APIRouter:
         body = await request.json()
         try:
             if "project" in body:
-                proj = save_project_dict(client_project(body, str(body["project"].get("slug", ""))))
+                proj = client_project(body, str(body["project"].get("slug", "")))
             else:
                 proj = load_project_dict(str(body.get("slug", "")))
+            corrected = director.reconcile_scenes(proj)
+            if corrected or "project" in body:
+                proj = save_project_dict(proj)
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
         if not os.path.exists(proj.get("audio_file", "")):
@@ -1037,6 +1079,8 @@ def router(ctx: Context) -> APIRouter:
             local_update(False, "render", 0, "❌ MV 合成失敗", str(msg)[:300])
             return JSONResponse(status_code=500, content={"status": "error", "detail": f"MV 合成失敗：{msg}"})
         res = job.get("result") or {}
+        if corrected:
+            res.update(scene_corrections=corrected, timeline=proj["timeline"])
         local_update(False, "render", 100, f"🎉《{proj.get('title', '')}》{core.render_label(proj)} MV 合成渲染與驗收完成！(耗時 {res.get('elapsed_sec', '?')}s)",
                      f"編碼器：{res.get('encoder', '')} | 輸出：{res.get('output_mv', '')}")
         return res
@@ -1159,7 +1203,7 @@ def router(ctx: Context) -> APIRouter:
             return jerr(400, "讀不到這個音檔，請選擇 WAV／MP3／M4A／FLAC 音檔")
         out_ext = ".flac" if convert else ext
         out_filename = f"{core.safe_file_title(proj.get('title', ''), proj['name'])}_master{out_ext}"
-        out_path = Path(core.project_dir(slug)) / "audio" / out_filename
+        out_path = Path(proj["illust_dir"]).parent / "audio" / out_filename
         raw_path = out_path.with_name(f"upload_{uuid.uuid4().hex[:8]}{ext}") if convert else out_path
         try:
             await save_upload(file, raw_path)
@@ -1255,6 +1299,8 @@ def router(ctx: Context) -> APIRouter:
             return jerr(404, str(exc))
         illust_dir = proj["illust_dir"]
         deleted_files = []
+        if "storyboard_rev" in body and body["storyboard_rev"] != proj.get("storyboard_rev"):
+            return jerr(409, "分鏡已切換，未刪除任何照片。")
         clear_all = bool(body.get("clear_all", False))
         if os.path.exists(illust_dir):
             if clear_all:
@@ -1271,7 +1317,7 @@ def router(ctx: Context) -> APIRouter:
                     for fn in _scene_files(illust_dir, s_int):
                         os.remove(os.path.join(illust_dir, fn))
                         deleted_files.append(fn)
-        if deleted_files or clear_all:   # deleting photos means the alignment has to be redone (old rule)
+        if (deleted_files or clear_all) and not proj.get("director_plan"):
             proj["timeline"] = []
             save_project_dict(proj)
         return {"status": "ok", "deleted_count": len(deleted_files), "deleted_files": deleted_files,
@@ -1356,7 +1402,26 @@ def router(ctx: Context) -> APIRouter:
             clean = sanitize_no_ai(str(sg.get("text", "")), str(sg.get("text", "")))
             out.append({"text": clean, "times": karaoke_char_times(clean, float(sg["start"]), float(sg["end"]), words, lead, mode,
                                                                    karaoke_advance(proj))})
-        return {"status": "ok", "has_whisper": bool(words), "segments": out}
+        # Compute camera timing alongside the existing preview clock, without
+        # loading any GPU models or moving lyric timestamps.
+        tl = proj.get("timeline") or []
+        hints = {}
+        if tl and cinema.cinema_enabled(proj) and proj.get("cinema_mood_auto", True):
+            _, fps = core.render_spec(proj)
+            bounds = core.frame_bounds([max(.1, float(s["end"])-float(s["start"])) for s in tl],
+                                       max(.1, float(proj.get("trans_duration") or .40)), fps)
+            first = []
+            previous = None
+            for i, s in enumerate(tl):
+                key = core.seg_photo_path(proj, s) or int(s.get("scene", 1))
+                if key != previous:
+                    first.append(i)
+                previous = key
+            for r, i in enumerate(first):
+                last = (first[r+1] if r+1 < len(first) else len(tl)) - 1
+                mood = cinema.infer_segment_mood(proj, tl[i], i, len(tl))
+                hints[i] = cinema.phrase_camera(mood, r, bounds, i, last, fps)
+        return {"status": "ok", "has_whisper": bool(words), "segments": out, "camera_hints": hints}
 
     @r.post("/api/mv/instrumental/upload_photo")
     async def api_upload_instrumental_photo(slug: str = Form(...), key: str = Form(...), file: UploadFile = File(...)):
@@ -1597,6 +1662,8 @@ def router(ctx: Context) -> APIRouter:
             proj = load_project_dict(str(body.get("slug", "")))
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
+        if "storyboard_rev" in body and body["storyboard_rev"] != proj.get("storyboard_rev"):
+            return jerr(409, "分鏡已切換，已停止舊版圖卡作業。")
         slot, tone = str(body.get("slot", "")), str(body.get("tone", "fresh"))
         req_style = str(body.get("style") or "").strip()
         illust_dir = proj["illust_dir"]
@@ -1649,7 +1716,7 @@ def router(ctx: Context) -> APIRouter:
     # The ways of drawing: one. A card drawn the old ways ("pag", "steps") is drawn again this way.
     AI_WAYS: Dict[str, Dict[str, Any]] = {"klein": {"steps": 4, "guidance": 1.0}}
     ai_run: Dict[str, Any] = {"job": "", "slug": "", "items": [], "placed": [], "skipped": [], "total": 0, "error": "",
-                              "tone": "fresh", "dir": "", "task": None, "ended": 0.0}
+                              "tone": "fresh", "dir": "", "task": None, "ended": 0.0, "way": ""}
     ai_gpu: Dict[str, Any] = {}
 
     def ai_paths() -> Dict[str, Path]:
@@ -1709,6 +1776,7 @@ def router(ctx: Context) -> APIRouter:
                "done": len(ai_run["placed"]) if ai_run["slug"] == slug else 0,
                "total": ai_run["total"] if ai_run["slug"] == slug else 0,
                "error": ai_run["error"] if ai_run["slug"] == slug else "",
+               "way": ai_run.get("way", "") if ai_run["slug"] == slug else "",
                "percent": None, "message": "", "stage": ""}
         if mine and job:
             out.update(percent=job.get("percent"), message=str(job.get("message") or ""), stage=str(job.get("stage") or ""),
@@ -1754,6 +1822,10 @@ def router(ctx: Context) -> APIRouter:
             extra_meta["aipeople"] = item["people"]
         if item.get("look_style"):
             extra_meta["ailook"] = item["look_style"]
+        if item.get("provider"):
+            extra_meta["aiprovider"] = item["provider"]
+        if item.get("model"):
+            extra_meta["aimodel"] = item["model"]
         card_save(illust_dir, out_path, item["card"], int(item.get("look", 0)), tone, state, card_keep(state),
                   old_print, slug, img=img, extra=extra_meta)
         card_placed(proj, item["slot"], out_path)
@@ -1832,6 +1904,8 @@ def router(ctx: Context) -> APIRouter:
         look_style = str(body.get("look_style") or "")
         if look_style and look_style not in cardprompt.CINEMA_STYLES:
             return jerr(400, "圖卡的資料不正確")
+        use_refs = bool(body.get("use_refs", False))
+        ref_list = cloud_image.ref_paths_for(core.project_dir(slug)) if (use_refs and people != "none") else []
         items = []
         work = ctx.paths.tmp / f"sana_{secrets.token_hex(6)}"
         for c in picked:
@@ -1841,14 +1915,14 @@ def router(ctx: Context) -> APIRouter:
             items.append({"slot": c["slot"], "card": c["card"], "look": c.get("look", 0), "print": c.get("print", ""),
                           "negative": cardprompt.negative(c["card"], people, tone),
                           "redraw": c["redraw"], "seed": c["seed"], "prompt": prompt, "way": way, "people": people,
-                          "look_style": look_style,
+                          "look_style": look_style, "ref_images": list(ref_list),
                           "follow": bool(state["world"] and state["world"].get("follow")),
                           "out": str(work / (c["slot"].replace(":", "_") + ".png"))})
         if not items:
             return {"status": "ok", "total": 0, "ai": ai_info(slug)}
         p = ai_paths()
         fake = os.environ.get("SIGN2MV_CARD_AI") == "fake"
-        payload = {"items": [{k: i[k] for k in ("slot", "prompt", "negative", "seed", "out")} for i in items],
+        payload = {"items": [{k: i[k] for k in ("slot", "prompt", "negative", "seed", "out", "ref_images")} for i in items],
                    "negative": cardprompt.NEGATIVE + {"away": cardprompt.NEGATIVE_AWAY, "none": cardprompt.NEGATIVE_SCENERY, "small": cardprompt.NEGATIVE_SCENERY}.get(people, ""), "width": 1280, "height": 720, "steps": int(how["steps"]),
                    "guidance": how["guidance"],
                    "size": [1920, 1080], "pkgs": str(p["pkgs"]), "lock": str(p["lock"]),
@@ -1859,7 +1933,7 @@ def router(ctx: Context) -> APIRouter:
                          title=f"AI 圖卡: {proj.get('title') or proj.get('name') or slug}", song_id=proj["song_id"],
                          timeout_s=4 * 3600, extra_env=env, env_name="server" if fake else "engine")
         ai_run.update(job=job["id"], slug=slug, items=items, placed=[], skipped=[], total=len(items), error="",
-                      tone=tone, dir=str(work), ended=0.0)
+                      tone=tone, dir=str(work), ended=0.0, way="local")
         ai_run["task"] = threading.Thread(target=ai_watch, args=(job["id"],), name="ai-cards", daemon=True)
         ai_run["task"].start()
         return {"status": "ok", "total": len(items), "ai": ai_info(slug)}
@@ -1887,6 +1961,8 @@ def router(ctx: Context) -> APIRouter:
             proj = load_project_dict(str(body.get("slug", "")))
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
+        if "storyboard_rev" in body and body["storyboard_rev"] != proj.get("storyboard_rev"):
+            return jerr(409, "分鏡已切換，未移除任何圖卡。")
         illust_dir = proj["illust_dir"]
         removed = 0
         for c in card_state(proj)["cards"]:
@@ -2153,6 +2229,7 @@ def router(ctx: Context) -> APIRouter:
         models = ctx.paths.models
         depth_ok = (models / "depth/depth-v2.onnx").is_file()
         face_ok = (models / "face/face_landmarker.task").is_file()
+        person_ok = (models / "face/selfie_multiclass_256x256.tflite").is_file()
         gpu_ok = False
         gl_name = ""
         try:
@@ -2171,12 +2248,13 @@ def router(ctx: Context) -> APIRouter:
             "gpu_name": gl_name,
             "depth_model_ready": depth_ok,
             "face_model_ready": face_ok,
-            "all_ready": bool(depth_ok and face_ok),
+            "person_model_ready": person_ok,
+            "all_ready": bool(depth_ok and face_ok and person_ok),
         }
 
     @r.post("/api/mv/cinema/download_models")
     async def api_cinema_download_models():
-        """Download optional Depth Anything V2 (~99 MB) & MediaPipe FaceLandmarker (~3.7 MB) into models/."""
+        """Install the optional depth, landmarks and segmentation models."""
         script = ctx.paths.root / "installer" / "fetch_models.py"
         if not script.is_file():
             return jerr(500, "找不到模型下載腳本 fetch_models.py")
@@ -2216,11 +2294,27 @@ def router(ctx: Context) -> APIRouter:
         return {"status": "ok", "filename": fname, "rule": text}
 
     @r.post("/api/mv/director/pick_folder")
-    async def api_director_pick_folder():
+    async def api_director_pick_folder(request: Request):
         if os.name != "nt":
             return jerr(400, "僅支援 Windows 資料夾選取視窗")
         script = Path(__file__).with_name("select_folder.ps1")
-        init_dir = str(ctx.paths.root.parent / "My_song") if (ctx.paths.root.parent / "My_song").is_dir() else str(ctx.paths.root.parent)
+        initial_dir = ""
+        try:
+            raw_body = await request.body()
+            if raw_body:
+                body = json.loads(raw_body.decode("utf-8", "replace"))
+                if isinstance(body, dict):
+                    initial_dir = str(body.get("initial_dir") or "").strip()
+        except Exception:
+            initial_dir = ""
+        if initial_dir and os.path.isdir(initial_dir):
+            init_dir = initial_dir
+        elif initial_dir and os.path.isdir(os.path.dirname(initial_dir)):
+            init_dir = os.path.dirname(initial_dir)
+        elif (ctx.paths.root.parent / "My_song").is_dir():
+            init_dir = str(ctx.paths.root.parent / "My_song")
+        else:
+            init_dir = str(ctx.paths.root.parent)
 
         def _pick() -> Dict[str, Any]:
             proc = subprocess.Popen(
@@ -2240,13 +2334,39 @@ def router(ctx: Context) -> APIRouter:
 
         return await asyncio.to_thread(_pick)
 
+    @r.post("/api/mv/storyboard/switch")
+    async def api_storyboard_switch(request: Request):
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        target = str(body.get("target") or "")
+        try:
+            proj = client_project(body, slug)
+            if job_state() or ai_info(slug)["running"]:
+                return jerr(409, "請等目前的渲染或繪圖完成再切換分鏡。")
+            if target == "director" and not (proj.get("director_plan") or
+                    (proj.get("storyboard_other") or {}).get("director_plan")):
+                return jerr(400, "請先匯入導演劇本。")
+            changed = director.switch_board(proj, target)
+            director.reconcile_scenes(proj)
+            saved = save_project_dict(proj, new_storyboard=changed)
+            return {"status": "ok", "project": saved}
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        except core.StoryboardConflict as exc:
+            return jerr(409, str(exc))
+        except ValueError as exc:
+            return jerr(400, str(exc))
+
     @r.post("/api/mv/director/import")
     async def api_director_import(request: Request):
         configure()
         body = await request.json()
         slug = str(body.get("slug") or "")
         try:
-            proj = load_project_dict(slug)
+            proj = client_project(body, slug)
+            if job_state() or ai_info(slug)["running"]:
+                return jerr(409, "請等目前的渲染或繪圖完成再匯入劇本。")
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
         raw = body.get("plan")
@@ -2257,11 +2377,15 @@ def router(ctx: Context) -> APIRouter:
                 return jerr(400, f"JSON 格式無效：{exc}")
         source_dir = str(body.get("source_dir") or "").strip() or None
         try:
-            plan = director.normalize_director_payload(raw, source_dir=source_dir, fallback_title=str(proj.get("title") or ""))
+            sync_timeline = bool(body.get("sync_timeline", True))
+            plan = director.normalize_director_payload(
+                raw, source_dir=source_dir, fallback_title=str(proj.get("title") or ""),
+                sync_timeline=sync_timeline,
+            )
             res = director.apply_director_plan(
                 proj, plan,
                 import_external_photos=bool(body.get("import_photos", True)),
-                sync_timeline=bool(body.get("sync_timeline", True)),
+                sync_timeline=sync_timeline,
                 import_credits=bool(body.get("import_credits", True)),
                 import_audio=bool(body.get("import_audio", True)),
             )
@@ -2306,11 +2430,15 @@ def router(ctx: Context) -> APIRouter:
         tone = str(body.get("tone") or (proj.get("director_plan") or {}).get("tone") or "fresh")
         if tone not in cards.TONES:
             tone = "fresh"
+        use_refs = bool(body.get("use_refs", False))
+        proj_refs = cloud_image.ref_paths_for(core.project_dir(slug)) if use_refs else []
+        for it in items:
+            it["ref_images"] = list(proj_refs) if (proj_refs and it.get("people") != "none") else []
         how = AI_WAYS["klein"]
         p = ai_paths()
         fake = os.environ.get("SIGN2MV_CARD_AI") == "fake"
         payload = {
-            "items": [{k: i[k] for k in ("slot", "prompt", "negative", "seed", "out")} for i in items],
+            "items": [{k: i[k] for k in ("slot", "prompt", "negative", "seed", "out", "ref_images")} for i in items],
             "negative": cardprompt.NEGATIVE,
             "width": 1280, "height": 720,
             "steps": int(how["steps"]), "guidance": how["guidance"],
@@ -2327,11 +2455,419 @@ def router(ctx: Context) -> APIRouter:
         )
         ai_run.update(
             job=job["id"], slug=slug, items=items, placed=[], skipped=[], total=len(items),
-            error="", tone=tone, dir=str(work), ended=0.0,
+            error="", tone=tone, dir=str(work), ended=0.0, way="local",
         )
         ai_run["task"] = threading.Thread(target=ai_watch, args=(job["id"],), name="ai-director-cards", daemon=True)
         ai_run["task"].start()
         return {"status": "ok", "total": len(items), "ai": ai_info(slug)}
+
+    # ------------------------------------------------------------------ Route A: Cloud API Keys & Generation
+    @r.get("/api/mv/ai/keys")
+    def api_ai_keys_get():
+        return {"status": "ok", "config": cloud_image.public_config(ctx.paths)}
+
+    @r.post("/api/mv/ai/keys")
+    async def api_ai_keys_save(request: Request):
+        body = await request.json()
+        try:
+            cfg = cloud_image.save_config(ctx.paths, body if isinstance(body, dict) else {})
+        except cloud_image.CloudImageError as exc:
+            return jerr(exc.status or 400, str(exc))
+        return {"status": "ok", "config": cfg}
+
+    @r.post("/api/mv/ai/test")
+    async def api_ai_keys_test(request: Request):
+        body = await request.json()
+        provider = str(body.get("provider") or "gemini").strip().lower()
+        model = str(body.get("model") or "").strip()
+        base_url = str(body.get("base_url") or "").strip()
+        api_key = str(body.get("api_key") or "").strip()
+        try:
+            res = await asyncio.to_thread(
+                cloud_image.test_connection,
+                ctx.paths,
+                provider=provider,
+                model=model,
+                base_url=base_url,
+                api_key_override=api_key,
+            )
+        except cloud_image.CloudImageError as exc:
+            return jerr(exc.status or 400, str(exc))
+        return {"status": "ok", **res}
+
+    # ------------------------------------------------------------------ Shared (Route A + B): Character Reference Photos
+    def _refs_payload(slug: str) -> List[Dict[str, Any]]:
+        pdir = core.project_dir(slug)
+        out = []
+        for item in cloud_image.list_refs(pdir):
+            out.append({
+                "name": item["name"],
+                "size": item["size"],
+                "mtime": item["mtime"],
+                "url": f"/api/mv/refs/file/{slug}/{item['name']}?t={item['mtime']}",
+            })
+        return out
+
+    @r.get("/api/mv/refs/{slug}")
+    def api_refs_list(slug: str):
+        configure()
+        try:
+            load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        return {"status": "ok", "max_refs": cloud_image.MAX_REFS, "refs": _refs_payload(slug)}
+
+    @r.get("/api/mv/refs/file/{slug}/{name}")
+    def api_refs_file(slug: str, name: str):
+        configure()
+        try:
+            load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        if not cloud_image._SAFE_REF_NAME.match(str(name or "")):
+            return jerr(400, "不正確的定妝照檔名")
+        fp = cloud_image.refs_dir_for(core.project_dir(slug)) / name
+        if not fp.is_file():
+            return jerr(404, "找不到定妝照")
+        return FileResponse(fp, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @r.post("/api/mv/refs/upload")
+    async def api_refs_upload(slug: str = Form(...), file: UploadFile = File(...), label: str = Form("")):
+        configure()
+        try:
+            load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        raw = await file.read()
+        if len(raw) > 25 * 1024 * 1024:
+            return jerr(400, "檔案太大（上限 25 MB）")
+        try:
+            saved = await asyncio.to_thread(cloud_image.save_ref_image, core.project_dir(slug), raw, label)
+        except cloud_image.CloudImageError as exc:
+            return jerr(exc.status or 400, str(exc))
+        return {"status": "ok", "saved": saved["name"], "max_refs": cloud_image.MAX_REFS, "refs": _refs_payload(slug)}
+
+    @r.delete("/api/mv/refs/{slug}/{name}")
+    def api_refs_delete(slug: str, name: str):
+        configure()
+        try:
+            load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        try:
+            ok = cloud_image.delete_ref_image(core.project_dir(slug), name)
+        except cloud_image.CloudImageError as exc:
+            return jerr(exc.status or 400, str(exc))
+        if not ok:
+            return jerr(404, "找不到定妝照")
+        return {"status": "ok", "max_refs": cloud_image.MAX_REFS, "refs": _refs_payload(slug)}
+
+    @r.post("/api/mv/refs/generate")
+    async def api_refs_generate(request: Request):
+        """Generate a 1:1 studio character casting reference photo via Cloud AI (Route A) or Local GPU (Route B)."""
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+
+        pdir = core.project_dir(slug)
+        if len(cloud_image.list_refs(pdir)) >= cloud_image.MAX_REFS:
+            return jerr(400, f"每個專案最多放 {cloud_image.MAX_REFS} 張定妝照，請先刪除一張再生成")
+
+        engine = str(body.get("engine") or "cloud").strip().lower()
+        role = str(body.get("role") or "female").strip().lower()
+        if role not in ("female", "male", "couple", "custom"):
+            role = "female"
+        look_style = str(body.get("look_style") or "cinema_real").strip().lower()
+        desc = str(body.get("desc") or "").strip()[:240]
+        prompt = cloud_image.build_casting_prompt(role=role, look_style=look_style, desc=desc)
+
+        if engine == "cloud":
+            cfg = cloud_image.load_raw_config(ctx.paths)
+            provider = str(body.get("provider") or cfg["default_provider"] or "gemini").strip().lower()
+            if provider not in ("gemini", "openai"):
+                return jerr(400, "不支援的雲端供應商")
+            api_key, _src = cloud_image.resolve_api_key(ctx.paths, provider)
+            if not api_key:
+                return jerr(401, f"尚未設定 {provider.upper()} API Key，請先填入並儲存 Key")
+            model = str(body.get("model") or cfg.get(f"{provider}_model") or "").strip()
+            base_url = cloud_image.resolve_base_url(ctx.paths, provider, str(body.get("base_url") or ""))
+            quality = str(body.get("quality") or "medium").strip().lower()
+            if quality not in ("low", "medium", "high"):
+                quality = "medium"
+            try:
+                img = await asyncio.to_thread(
+                    cloud_image.generate_image,
+                    provider=provider,
+                    api_key=api_key,
+                    model=model,
+                    prompt=prompt,
+                    ref_images=(),
+                    base_url=base_url,
+                    quality=quality,
+                    size=(1024, 1024),
+                    aspect_ratio="1:1",
+                    include_safe_zone=False,
+                )
+                buf = BytesIO()
+                img.save(buf, format="PNG")
+                saved = await asyncio.to_thread(cloud_image.save_ref_image, pdir, buf.getvalue(), role)
+            except cloud_image.CloudImageError as exc:
+                return jerr(exc.status or 400, str(exc))
+            except Exception as exc:  # noqa: BLE001
+                return jerr(500, f"雲端生成定妝照失敗：{exc}")
+            return {
+                "status": "ok",
+                "engine": "cloud",
+                "provider": provider,
+                "saved": saved["name"],
+                "max_refs": cloud_image.MAX_REFS,
+                "refs": _refs_payload(slug),
+            }
+
+        if engine == "local":
+            info = ai_info(slug)
+            if not info["available"]:
+                return jerr(409, info["reason"] or "這台電腦不能用本機 AI 繪圖")
+            if info["running"] or info["busy"]:
+                return jerr(409, "AI 繪圖正在畫另一批圖卡，等它畫完再試")
+            work = ctx.paths.tmp / f"ref_sana_{secrets.token_hex(6)}"
+            out_png = work / f"cast_{role}.png"
+            how = AI_WAYS["klein"]
+            p = ai_paths()
+            fake = os.environ.get("SIGN2MV_CARD_AI") == "fake"
+            seed = secrets.randbelow(2_000_000_000) + 1
+            payload = {
+                "items": [{
+                    "slot": f"ref:{role}",
+                    "prompt": prompt,
+                    "negative": cardprompt.NEGATIVE,
+                    "seed": seed,
+                    "out": str(out_png),
+                    "ref_images": [],
+                }],
+                "negative": cardprompt.NEGATIVE,
+                "width": 1024,
+                "height": 1024,
+                "steps": int(how["steps"]),
+                "guidance": how["guidance"],
+                "size": [1024, 1024],
+                "pkgs": str(p["pkgs"]),
+                "lock": str(p["lock"]),
+                "repo": AI_REPO,
+                "revision": AI_REVISION,
+                "fake": fake,
+                "fake_wait": float(os.environ.get("SIGN2MV_CARD_AI_WAIT", "0") or 0),
+            }
+            env = {"HF_HOME": str(p["home"]), "HF_HUB_DISABLE_SYMLINKS_WARNING": "1"}
+            job = ctx.submit(
+                kind="card_sana",
+                lane="gpu",
+                script="card_sana.py",
+                input=payload,
+                title=f"AI 定妝照 ({role}): {proj.get('title') or proj.get('name') or slug}",
+                song_id=proj["song_id"],
+                timeout_s=1800.0,
+                extra_env=env,
+                env_name="server" if fake else "engine",
+            )
+            try:
+                done = await wait_job(job["id"])
+                if done["status"] != "succeeded" or not out_png.is_file():
+                    return jerr(500, f"本機生成定妝照失敗：{done.get('error_message') or done.get('status')}")
+                saved = await asyncio.to_thread(cloud_image.save_ref_image, pdir, out_png.read_bytes(), role)
+            except cloud_image.CloudImageError as exc:
+                return jerr(exc.status or 400, str(exc))
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+            return {
+                "status": "ok",
+                "engine": "local",
+                "saved": saved["name"],
+                "max_refs": cloud_image.MAX_REFS,
+                "refs": _refs_payload(slug),
+            }
+
+        return jerr(400, f"不支援的定妝照生成引擎：{engine}")
+
+    # ------------------------------------------------------------------ Route A: Cloud Image Generation
+    @r.post("/api/mv/cards/cloud")
+    async def api_cards_cloud(request: Request):
+        """Draw storyboard scenes via user-configured cloud API (Gemini Nano Banana / OpenAI GPT-Image)."""
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        info = ai_info(slug)
+        if info["running"] or info["busy"]:
+            return jerr(409, "AI 繪圖正在畫另一批圖卡，等它畫完再試")
+
+        cfg = cloud_image.load_raw_config(ctx.paths)
+        provider = str(body.get("provider") or cfg["default_provider"] or "gemini").strip().lower()
+        if provider not in ("gemini", "openai"):
+            return jerr(400, "不支援的雲端供應商")
+        api_key, _src = cloud_image.resolve_api_key(ctx.paths, provider)
+        if not api_key:
+            return jerr(401, f"尚未設定 {provider.upper()} API Key，請先在「☁️ 雲端旗艦 AI」分頁填入並儲存 Key")
+
+        model = str(body.get("model") or cfg.get(f"{provider}_model") or "").strip()
+        base_url = str(body.get("base_url") or "").strip()
+        quality = str(body.get("quality") or "medium").strip().lower()
+        if quality not in ("low", "medium", "high"):
+            quality = "medium"
+        tone = str(body.get("tone") or "fresh")
+        if tone not in cards.TONES:
+            tone = "fresh"
+        look_style = str(body.get("look_style") or "cinema_real")
+        if look_style and look_style not in cardprompt.CINEMA_STYLES:
+            look_style = "cinema_real"
+        people = str(body.get("people") or "")
+        if people not in ("", "away", "none", "small"):
+            people = ""
+        use_refs = bool(body.get("use_refs", True))
+        source = str(body.get("source") or "auto").strip().lower()
+        one = str(body.get("slot") or "").strip()
+
+        proj_refs = cloud_image.ref_paths_for(core.project_dir(slug)) if use_refs else []
+        work = ctx.paths.tmp / f"cloud_{secrets.token_hex(6)}"
+        items: List[Dict[str, Any]] = []
+
+        dir_items_all = director.build_director_ai_items(proj, work)
+        state = await asyncio.to_thread(card_state, proj, "premium", card_follow(body))
+
+        if one:
+            def _norm_slot(s: str) -> str:
+                m = re.fullmatch(r"scene:0*(\d+)", str(s or ""))
+                return f"scene:{int(m.group(1))}" if m else str(s or "")
+
+            one_norm = _norm_slot(one)
+            hit_card = next((c for c in state["cards"] if _norm_slot(c["slot"]) == one_norm), None)
+            hit_empty = next((c for c in state["empty"] if _norm_slot(c["slot"]) == one_norm), None)
+            hit_dir = next((d for d in dir_items_all if _norm_slot(d["slot"]) == one_norm), None)
+            if hit_dir and source != "lyrics":
+                item = dict(hit_dir, way="cloud", provider=provider, model=model, redraw=True)
+                if people:
+                    item["people"] = people
+                item["ref_images"] = list(proj_refs) if (proj_refs and item.get("people") != "none") else []
+                items = [item]
+            elif hit_card or hit_empty:
+                target_c = hit_card or hit_empty
+                eff_people = people if "people" in body else str((hit_card or {}).get("aipeople") or "")
+                eff_look = look_style if "look_style" in body else str((hit_card or {}).get("ailook") or "cinema_real")
+                prompt = cardprompt.build(target_c["card"], state["world"], eff_people, tone, look_style=eff_look)
+                if not prompt:
+                    return jerr(409, "這首歌的圖卡是舊版的畫法，請先重新產生時間軸或匯入導演劇本")
+                items = [{
+                    "slot": target_c["slot"],
+                    "card": target_c["card"],
+                    "look": target_c.get("look", 0),
+                    "print": target_c.get("print", "") if hit_card else "",
+                    "redraw": bool(hit_card),
+                    "seed": int((hit_card or {}).get("aiseed", 0)) + 1,
+                    "prompt": prompt,
+                    "way": "cloud",
+                    "provider": provider,
+                    "model": model,
+                    "people": eff_people,
+                    "look_style": eff_look,
+                    "ref_images": list(proj_refs) if (proj_refs and eff_people != "none") else [],
+                    "follow": bool(state["world"] and state["world"].get("follow")),
+                    "out": str(work / (target_c["slot"].replace(":", "_") + ".png")),
+                }]
+            else:
+                return jerr(409, "找不到這個槽位的繪圖計畫")
+        elif source == "director" or (source == "auto" and dir_items_all):
+            if not dir_items_all:
+                return jerr(400, "目前的導演劇本內沒有任何英文分鏡 Prompt 可繪製")
+            for it in dir_items_all:
+                c_it = dict(it, way="cloud", provider=provider, model=model)
+                c_it["ref_images"] = list(proj_refs) if (proj_refs and c_it.get("people") != "none") else []
+                items.append(c_it)
+        else:
+            if not state["timeline"]:
+                return jerr(400, "還沒有時間軸：請先貼上歌詞對齊，或匯入導演劇本")
+            base = int(state["seed"] or 0) % 1000003
+            for i, c in enumerate(state["empty"]):
+                prompt = cardprompt.build(c["card"], state["world"], people, tone, look_style=look_style)
+                if not prompt:
+                    return jerr(409, "這首歌的圖卡是舊版的畫法，請先清除重抽後再試")
+                items.append({
+                    "slot": c["slot"],
+                    "card": c["card"],
+                    "look": c.get("look", 0),
+                    "print": "",
+                    "redraw": False,
+                    "seed": base * 1000 + i * 7 + 1,
+                    "prompt": prompt,
+                    "way": "cloud",
+                    "provider": provider,
+                    "model": model,
+                    "people": people,
+                    "look_style": look_style,
+                    "ref_images": list(proj_refs) if (proj_refs and people != "none") else [],
+                    "follow": bool(state["world"] and state["world"].get("follow")),
+                    "out": str(work / (c["slot"].replace(":", "_") + ".png")),
+                })
+
+        if not items:
+            return {"status": "ok", "total": 0, "ai": ai_info(slug)}
+
+        payload = {
+            "provider": provider,
+            "model": model,
+            "base_url": base_url,
+            "quality": quality,
+            "size": [1920, 1080],
+            "items": [{k: i[k] for k in ("slot", "prompt", "out", "ref_images")} for i in items],
+        }
+        job = ctx.submit(
+            kind="card_cloud",
+            lane="cpu",
+            script="card_cloud.py",
+            input=payload,
+            title=f"雲端 AI 生圖 ({provider}): {proj.get('title') or proj.get('name') or slug}",
+            song_id=proj["song_id"],
+            timeout_s=4 * 3600,
+            env_name="server",
+        )
+        ai_run.update(
+            job=job["id"], slug=slug, items=items, placed=[], skipped=[], total=len(items),
+            error="", tone=tone, dir=str(work), ended=0.0, way="cloud",
+        )
+        ai_run["task"] = threading.Thread(target=ai_watch, args=(job["id"],), name="ai-cloud-cards", daemon=True)
+        ai_run["task"].start()
+        return {"status": "ok", "total": len(items), "provider": provider, "model": model, "ai": ai_info(slug)}
+
+    # ------------------------------------------------------------------ Route C: External Photo Hot-Sync
+    @r.post("/api/mv/director/resync_photos")
+    async def api_director_resync_photos(request: Request):
+        configure()
+        body = await request.json()
+        slug = str(body.get("slug") or "")
+        try:
+            proj = load_project_dict(slug)
+        except ProjectNotFound as exc:
+            return jerr(404, str(exc))
+        source_dir = str(body.get("source_dir") or "").strip() or None
+        try:
+            res = await asyncio.to_thread(director.resync_external_photos, proj, source_dir)
+        except ValueError as exc:
+            return jerr(400, str(exc))
+        except Exception as exc:  # noqa: BLE001
+            return jerr(500, f"熱同步外部照片失敗：{exc}")
+        proj = load_project_dict(slug)
+        return {
+            "status": "ok",
+            **res,
+            "project": proj,
+            "scenes": core._scene_payload(proj),
+        }
 
     @r.post("/api/mv/director/clear")
     async def api_director_clear(request: Request):
@@ -2342,8 +2878,11 @@ def router(ctx: Context) -> APIRouter:
             proj = load_project_dict(slug)
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
+        if proj.get("director_plan") and proj.get("storyboard_other") is not None:
+            director.switch_board(proj, "simple")
+            proj["storyboard_other"].pop("director_plan", None)
         proj.pop("director_plan", None)
-        saved = save_project_dict(proj)
+        saved = save_project_dict(proj, new_storyboard=True)
         return {"status": "ok", "project": saved}
 
     return r

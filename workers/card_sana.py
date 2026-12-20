@@ -22,6 +22,7 @@ The model is not quantized: its three parts go to the graphics card one after th
 from __future__ import annotations
 
 import hashlib
+import inspect
 import os
 import shutil
 import subprocess
@@ -106,8 +107,27 @@ def fake_card(item: dict, size: tuple) -> None:
     img = Image.new("RGB", size, (60 + h % 120, 60 + (h >> 8) % 120, 60 + (h >> 16) % 120))
     pen = ImageDraw.Draw(img)
     pen.rectangle((80, 80, size[0] - 80, size[1] - 80), outline=(255, 255, 255), width=6)
-    pen.text((120, 120), f"{item['slot']}  seed {item['seed']}", fill=(255, 255, 255))
+    n_refs = len(item.get("ref_images") or [])
+    pen.text((120, 120), f"{item['slot']}  seed {item['seed']}  refs {n_refs}", fill=(255, 255, 255))
     save(img, item["out"])
+
+
+def _load_ref_images(paths, max_side: int = 768):
+    """Load up to 2 character reference images resized for 8 GB VRAM FLUX.2 klein conditioning."""
+    from PIL import Image
+    loaded = []
+    for rp in (paths or [])[:2]:
+        if not rp or not os.path.isfile(rp):
+            continue
+        try:
+            with Image.open(rp) as im:
+                rgb = im.convert("RGB")
+                if max(rgb.size) > max_side:
+                    rgb.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+                loaded.append(rgb)
+        except OSError:
+            continue
+    return loaded
 
 
 def save(img, out: str) -> None:
@@ -166,21 +186,35 @@ def main() -> None:
     from PIL import Image
     width, height = int(job.get("width") or 1280), int(job.get("height") or 720)
     steps, guidance = int(job.get("steps") or 4), float(job.get("guidance") or 1.0)
+    supports_image_cond = "image" in inspect.signature(pipe.__call__).parameters
     for i, item in enumerate(items, 1):
         t0 = time.time()
         progress(8 + 92 * (i - 1) / n, "draw", f"{i}/{n}")
+        ref_imgs = _load_ref_images(item.get("ref_images")) if supports_image_cond else []
         try:
             gen = torch.Generator(device="cpu").manual_seed(int(item.get("seed") or 0))
             # klein is distilled: it has no second guidance, so there is no negative prompt to give it
-            img = pipe(prompt=str(item["prompt"]), width=width, height=height,
-                       num_inference_steps=steps, guidance_scale=guidance, generator=gen).images[0]
+            kwargs = dict(prompt=str(item["prompt"]), width=width, height=height,
+                          num_inference_steps=steps, guidance_scale=guidance, generator=gen)
+            if ref_imgs:
+                try:
+                    img = pipe(image=ref_imgs, **kwargs).images[0]
+                except Exception as ref_exc:  # noqa: BLE001
+                    log(f"card {item.get('slot')}: reference conditioning fallback to text-only ({type(ref_exc).__name__}: {str(ref_exc)[:160]})")
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+                    gen = torch.Generator(device="cpu").manual_seed(int(item.get("seed") or 0))
+                    kwargs["generator"] = gen
+                    img = pipe(**kwargs).images[0]
+            else:
+                img = pipe(**kwargs).images[0]
         except Exception as exc:  # noqa: BLE001
             fail("sana_draw_failed", f"{item.get('slot')}: {type(exc).__name__}: {str(exc)[:400]}")
         if img.size != size:
             img = img.convert("RGB").resize(size, Image.LANCZOS)
         save(img, item["out"])
         seconds.append(round(time.time() - t0, 1))
-        log(f"card {item.get('slot')}: {seconds[-1]} s")
+        log(f"card {item.get('slot')} (refs={len(ref_imgs)}): {seconds[-1]} s")
         progress(8 + 92 * i / n, "draw", f"{i}/{n}")
     result({"drawn": n, "seconds": seconds,
             "peak_mb": round(torch.cuda.max_memory_allocated() / 2 ** 20)})

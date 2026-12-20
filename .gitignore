@@ -4,6 +4,8 @@
 # User data and settings
 /library/
 /config/settings.json
+/config/api_keys.json
+/local_data_dir.txt
 /logs/
 /docs_old/
 # Python

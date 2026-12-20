@@ -100,7 +100,7 @@ def test_sing_prepare_key_and_recordings(client, root, tmp_path):
     assert acc.status_code == 200 and acc.content[:4] == b"RIFF"
     assert len(client.get("/sr/library", headers=h).json()["songs"]) == 2
     # the key copies are shared: the library page asks for the same tracks at +2 -> nothing to do
-    from app.api_sing import SEP_MODELS
+    from app.api_sing import SEP_MODELS, clip_name
     lk = client.post(f"/api/songs/{sid}/key", json={"recipe": {"model": SEP_MODELS[kref["separationModel"]]},
                                                     "semitones": 2, "tracks": ["instrumental", "vocals"]}).json()
     assert lk["ready"] and lk["job"] is None
@@ -115,7 +115,9 @@ def test_sing_prepare_key_and_recordings(client, root, tmp_path):
     cref = client.get(f"/sr/jobs/{clip['id']}/reference", headers=h).json()
     assert cref["cacheId"] == f"{vid}_15_v1" and cref["rangeSeconds"] == 15 and cref["duration"] <= 15.2
     layers = [i for i in client.get(f"/api/songs/{sid}/stems").json()["items"] if i["type"] == "layer"]
-    assert any(l["input"] == "sing/clips/clip_15s.wav" for l in layers)
+    clip_15 = clip_name(song, 15)
+    assert (root / "library" / "songs" / sid / clip_15).is_file()
+    assert any(l["input"] == clip_15 for l in layers)
     assert any(l["input"] == "source/audio.wav" for l in layers)        # the whole-song stems are untouched
 
     # recordings archive: bundle import, metadata update, audio, mp3, delete
@@ -164,7 +166,8 @@ def test_sing_prepare_key_and_recordings(client, root, tmp_path):
     assert nstate["stage"] == "ready", nstate
     nref = client.get(f"/sr/library/{vid}_30_v1/reference", headers=h).json()
     assert nref["hasPreview"] is False
-    assert not any(i.get("input") == "sing/clips/clip_30s.wav"
+    clip_30 = clip_name(song, 30)
+    assert not any(i.get("input") == clip_30
                    for i in client.get(f"/api/songs/{sid}/stems").json()["items"])
     again = client.post("/sr/jobs", headers=h, json={"videoId": vid, "seconds": 30, "preview": False}).json()
     assert again.get("cached")                                             # reused without the tracks

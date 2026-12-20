@@ -5,10 +5,8 @@ Runs cleanly with either pytest or `python tests/test_gpu_mv_render.py` inside t
 """
 from __future__ import annotations
 
-import json
 import math
 import os
-import subprocess
 import sys
 import tempfile
 import wave
@@ -130,6 +128,98 @@ def test_depth_cinema_and_minimalist_safety() -> None:
     assert depth.is_flat_illustration(flat) is True
     assert micro_expr.analyze_portrait_faces(flat)["faces"] == []
     assert micro_expr.analyze_portrait_faces(img, is_minimalist=True)["skipped_reason"] == "minimalist_style"
+
+
+def test_focus_is_not_painted_on_the_subject() -> None:
+    """At the same depth, moving an eye marker must not move a patch of blur."""
+    from app.mvstudio import focus
+
+    affine = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))
+    z = np.full((depth.DEPTH_H, depth.DEPTH_W), 0.65, dtype=np.float32)
+    z[:, z.shape[1] // 2 :] = 0.15
+    # Repeat the same texture on both planes. The relative detail must reverse.
+    data = np.random.default_rng(47).integers(0, 256, (1080, 960, 3), dtype=np.uint8)
+    plate = Image.fromarray(np.tile(data, (1, 2, 1)))
+    with gpu_render.GpuFrameSession(1920, 1080) as session:
+        img = session.upload_plate("plane", plate)
+        dep = session.upload_depth("plane", z)
+
+        def frame(x, u):
+            actor = {"eyes": [x, 0.39], "center": [x, 0.43], "size": 0.16, "votes": 5}
+            plan = focus.plan([actor], 8, False, [affine], separation=0.5)
+            config = dict(
+                cinema_on=True,
+                bokeh_on=True,
+                light_on=False,
+                vignette=0.0,
+                focal_z=0.65,
+                other_z=0.15,
+                focus_xy=actor["eyes"],
+                auto_focus=plan,
+            )
+            session.render_scene_slot(0, img, dep, affine, cinema_cfg=config, u=u)
+            raw = session.fb_views[0].read(components=3, alignment=1)
+            return np.frombuffer(raw, np.uint8).reshape(1080, 1920, 3)
+
+        start, end = frame(0.16, 0.0), frame(0.16, 1.0)
+        assert np.array_equal(start, frame(0.39, 0.0))
+        assert np.array_equal(frame(0.16, 0.16), frame(0.39, 0.16))
+        assert np.array_equal(end, frame(0.39, 1.0))
+        assert focus.edge_energy(start[:, :800]) < 0.6 * focus.edge_energy(start[:, 1000:])
+        assert focus.edge_energy(end[:, :800]) > 1.5 * focus.edge_energy(end[:, 1000:])
+
+
+def test_scenery_manual_sweep_and_light() -> None:
+    from app.mvstudio import focus, scene_focus
+
+    full = ((0., 0.), (1., 0.), (0., 1.))
+    gray = np.random.default_rng(11).integers(30, 200, (360, 640), dtype=np.uint8)
+    photo = Image.fromarray(gray).resize((1920, 1080), Image.Resampling.BILINEAR).convert("RGB")
+    z = np.full((depth.DEPTH_H, depth.DEPTH_W), .18, np.float32)
+    z[:, :340] = .74
+    config = {
+        "cinema_on": True, "bokeh_on": True, "light_on": False, "parallax_on": False,
+        "focus_xy": [.26, .42], "other_xy": [.72, .47], "focal_z": .74, "other_z": .18,
+        "aperture": 5.8, "boost": 8.4, "focus_range": .48, "rays": .95, "waterline": .50,
+    }
+    with gpu_render.GpuFrameSession(1280, 720) as sess:
+        plate = sess.upload_plate("details", photo)
+        dep = sess.upload_depth("details", z)
+
+        def sample(frame, u, view, rects, cfg):
+            sess.render_scene_slot(0, plate, dep, view, cinema_cfg=cfg, u=u, t=frame/30)
+            return [focus.edge_energy(np.frombuffer(sess.fb_views[0].read(viewport=r, components=3,
+                    alignment=1), np.uint8).reshape(r[3], r[2], 3)) for r in rects]
+
+        def camera(_):
+            return full
+
+        pts = scene_focus.candidates(photo, z)
+        base = dict(config, auto_focus=focus.plan([], 7., False, [full]))
+        for kind in ("zoomin", "zoomout"):
+            cfg = scene_focus.choose(pts, [full], base, "verse", kind, .4, .4)
+            assert not scene_focus.tune(cfg, (0, 210), camera, sample)
+            report = scene_focus.inspect(cfg, (0, 210), camera, sample)
+            assert "warning" not in report and report["checks"] == 8
+
+        z[:, 460:] = .74
+        dep = sess.upload_depth("two_islands", z)
+        cue = dict(config, other_z=.74, rack={"on": .2, "off": .7, "reverse": False})
+        report = scene_focus.inspect(cue, (0, 210), camera, sample, manual=True)
+        assert report["warning"] == "weak_separation"
+        assert scene_focus.separate_targets(z, [full], cue, cue)
+        trial = dict(cue, authored_sweep=True)
+        assert "warning" not in scene_focus.inspect(trial, (0, 210), camera, sample, manual=True)
+        assert cue["rack"] == trial["rack"]
+
+        def read_image(**options):
+            sample(45, .5, full, [], dict(config, **options))
+            return np.frombuffer(sess.fb_views[0].read(components=3, alignment=1), np.uint8)
+
+        unlit = read_image()
+        for day in (False, True):
+            lit = read_image(light_on=True, day_style=day)
+            assert np.all(lit >= unlit) and np.any(lit > unlit)
 
 
 def test_cinema_defaults_and_cardprompt_styles() -> None:
@@ -290,6 +380,8 @@ if __name__ == "__main__":
         test_stage1_motions_and_transitions_parity,
         test_overlay_karaoke_spectrum_and_720p,
         test_depth_cinema_and_minimalist_safety,
+        test_focus_is_not_painted_on_the_subject,
+        test_scenery_manual_sweep_and_light,
         test_cinema_defaults_and_cardprompt_styles,
         test_director_json_import_and_my_song_adapter,
         test_end_to_end_gpu_vs_cpu_fallback_render,

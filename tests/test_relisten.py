@@ -168,6 +168,31 @@ def test_mv_page_uses_what_was_heard_again_only_with_anchors(client, root):
     assert max(abs(s["start"] - (t + lead)) for s, t in zip(lyric3[3:5], starts[3:5])) < 0.011
     assert lyric3[2]["start"] == lyric[1]["end"] and "聽得到歌聲" not in third["warning"]
 
+    # The director must be usable with a timed script and this audio alone.
+    # Returning to simple preserves anchors, gap fills and all word times.
+    from app.mvstudio import core
+    before = third["project"]
+    words = core.load_whisper_words(before, 0)
+    assert any(w["start"] == heard[0]["start"] for w in words)
+    plan = {"shots": [
+        {"scene": 1, "start": 0, "end": 3, "type": "intro"},
+        {"scene": 2, "start": 3, "end": secs, "type": "lyric", "text": "Test"}]}
+    r = client.post("/api/mv/director/import", json={"slug": proj["slug"], "plan": plan})
+    assert r.status_code == 200, r.text
+    direct = r.json()["project"]
+    for _ in range(3):
+        assert direct["audio_file"] == before["audio_file"]
+        assert direct["whisper_json"] != before["whisper_json"]
+        times = client.post("/api/mv/karaoke_times", json={"project": direct, "slug": proj["slug"]}).json()
+        assert not times["has_whisper"] and times["segments"][1]["times"]
+        simple = client.post("/api/mv/storyboard/switch", json={"slug": proj["slug"], "target": "simple"}).json()["project"]
+        assert simple["timeline"] == before["timeline"]
+        assert simple["whisper_json"] == str(w_json)
+        assert core.load_whisper_words(simple, 0) == words and relisten.done(w_json)
+        direct = client.post("/api/mv/storyboard/switch", json={"slug": proj["slug"], "target": "director"}).json()["project"]
+    assert client.post("/api/mv/storyboard/switch", json={"slug": proj["slug"], "target": "simple"}).status_code == 200
+    assert client.post("/api/mv/paste_lyrics", json=body).json()["whisper_source"] == "cache"
+
 
 def test_worker_listens_to_just_the_stretches(tmp_path, monkeypatch):
     """workers/mv_whisper.py with "windows": each stretch cut out of the voice, given to Whisper with its

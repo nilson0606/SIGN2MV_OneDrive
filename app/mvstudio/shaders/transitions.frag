@@ -140,7 +140,7 @@ void main() {
     // Dual-screen independent-motion echo overlay (cinema mode)
     if (echoStrength > 0.0001) {
         vec3 d = texture(texEcho, uv).rgb;
-        float cut = echoSeam + 0.017 * sin(echoProgress * 3.15) - echoSide * 0.035 * (uv.y - 0.41);
+        float cut = echoSeam - echoSide * 0.035 * (uv.y - 0.41);
         float seam = echoSide * (uv.x - cut);
         float mask = smoothstep(-echoFeather, echoFeather, seam);
         vec2 rel = (uv - echoAnchor) * vec2(1.0, 0.5625);
@@ -155,13 +155,9 @@ void main() {
             float transparency = mix(1.0, portrait, echoMist);
             float opacity = f * transparency;
             float face = exp(-sq(length(rel) / 0.179));
-            vec3 shadow = textureLod(texA, uv, 4.5).rgb;
-            vec3 field = mix(c, shadow * (0.54 - 0.235 * face), min(1.0, opacity * 1.45));
-            vec3 recolor = clamp((d - 0.025) * vec3(1.09, 1.055, 1.038), 0.0, 1.0);
             float gain = opacity * (1.0 - echoMist * (0.17 - 0.105 * face));
             gain = mix(gain, smoothstep(0.0, 0.63, opacity), face * 0.82);
-            vec3 matte = 1.0 - (1.0 - field * (1.0 - 0.46 * gain)) * (1.0 - recolor * gain);
-            pair = mix(matte, mix(field, recolor, gain), 0.59);
+            pair = mix(c, d, clamp(gain, 0., 1.));
             reflection *= transparency;
         }
         pair = pair + (1.0 - clamp(pair, 0.0, 1.0)) * reflection * f;

@@ -11,6 +11,8 @@ Supports two complementary creative workflows:
 """
 from __future__ import annotations
 
+import copy
+import math
 import os
 import re
 import shutil
@@ -21,7 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image
 
 from app.paths import get_paths
-from . import cardprompt, cards, cinema, core
+from . import cardprompt, cards, cinema, core, shot_effects
 
 DIRECTOR_SCHEMA = "sign2mv.director.v1"
 
@@ -158,8 +160,8 @@ def _build_candidate_dirs(
 ) -> List[Path]:
     """Collect candidate image directories in priority order.
 
-    Explicit `source_dir` is always tried first; sibling `My_song/<song>` folders
-    are appended as automatic fallback so stale UI paths never break auto-discovery.
+    A selected v1 external folder is a complete delivery. Keep sibling
+    auto-discovery for unbound scripts and legacy My_song exports.
     """
     dirs: List[Path] = []
     seen = set()
@@ -186,6 +188,8 @@ def _build_candidate_dirs(
         _add(base)
         for sub in sub_hints:
             _add(base / sub)
+        if payload.get("schema") == DIRECTOR_SCHEMA and payload.get("mode") == "external":
+            return dirs
 
     # Automatic sibling discovery under ../My_song/<song>
     titles = []
@@ -208,24 +212,27 @@ def _resolve_photo_in_dirs(
     raw_ref: str,
     cand_dirs: List[Path],
     scene_num: Optional[int] = None,
+    *,
+    prefer_dirs: bool = False,
 ) -> Tuple[str, Optional[Path]]:
     """Resolve an absolute/relative photo filename (or scene number prefix) across candidate dirs."""
     ref = str(raw_ref or "").strip()
-    if ref and os.path.isfile(ref):
+    if ref and not prefer_dirs and os.path.isfile(ref):
         p = Path(ref)
         return str(p), p.parent
 
     if ref:
         base_name = Path(ref).name
+        rel_cands = [base_name] if os.path.isabs(ref) else ([ref, base_name] if ref != base_name else [base_name])
         for d in cand_dirs:
-            for rel in (ref, base_name):
+            for rel in rel_cands:
                 cand = d / rel
                 if cand.is_file():
                     return str(cand), cand.parent
 
-    # Fallback for legacy edit.json without explicit filenames: match 2-digit prefix (e.g. 01_ / 01－)
-    if not ref and scene_num is not None and scene_num > 0:
-        pat = re.compile(rf"^0*{int(scene_num)}(?:[_\-－\s\.]|$)")
+    # Fallback: match 2-digit prefix (e.g. 01_ / 01－) or scene_01* prefix
+    if (not ref or prefer_dirs) and scene_num is not None and scene_num > 0:
+        pat = re.compile(rf"^(?:scene[_\-\s]*)?0*{int(scene_num)}(?:[_\-－\s\.]|$)", re.IGNORECASE)
         for d in cand_dirs:
             try:
                 entries = sorted(os.listdir(d))
@@ -376,6 +383,8 @@ def _normalize_shot(
         "index": int(raw.get("index", idx)),
         "scene": int(raw.get("scene", raw.get("id", idx + 1))),
     }
+    if "effects" in raw:
+        out["effects"] = shot_effects.validate(raw["effects"], f"第 {idx+1} 段 effects")
     if raw.get("prompt"):
         out["prompt"] = str(raw["prompt"]).strip()
     if raw.get("negative"):
@@ -392,7 +401,7 @@ def _normalize_shot(
 
     # Photo path: supports direct absolute path, relative filename, My_song `name`/`photo`/`file`, or legacy prefix
     raw_photo = str(raw.get("photo") or raw.get("photo_path") or "").strip()
-    raw_name = str(raw.get("name") or raw.get("file") or raw.get("image") or "").strip()
+    raw_name = str(raw.get("name") or raw.get("file") or raw.get("image") or raw.get("orig_name") or "").strip()
     orig_name = raw_name or (Path(raw_photo).name if raw_photo else "")
     if orig_name:
         out["orig_name"] = orig_name
@@ -427,7 +436,7 @@ def _normalize_shot(
             en_v = total_dur
         else:
             en_v = st_v + 5.0
-    if st_v is not None and en_v is not None and en_v > st_v:
+    if st_v is not None and en_v is not None and math.isfinite(st_v) and math.isfinite(en_v) and en_v > st_v:
         out["start"] = round(st_v, 3)
         out["end"] = round(en_v, 3)
 
@@ -633,6 +642,7 @@ def normalize_director_payload(
     source_dir: Optional[str] = None,
     *,
     fallback_title: str = "",
+    sync_timeline: bool = True,
 ) -> Dict[str, Any]:
     """Validate and normalize sign2mv.director.v1 or any generation of My_song edit*.json."""
     if not isinstance(payload, dict):
@@ -647,6 +657,28 @@ def normalize_director_payload(
         dict_shots = [s for s in raw_shots if isinstance(s, dict)]
     if not dict_shots:
         raise ValueError("director.json 的 shots 內沒有有效鏡頭設定")
+    if len(dict_shots) != len(raw_shots):
+        raise ValueError("shots 中有無法辨識的鏡頭，請逐項核對。")
+
+    # Check explicit v1 fields before the legacy adapter can infer a missing
+    # end, assign a photo by number or silently drop a malformed interval.
+    v1 = payload.get("schema") == DIRECTOR_SCHEMA
+    external = payload.get("mode") == "external"
+    has_clock = any(any(key in sh for key in ("start", "time", "end")) for sh in dict_shots)
+    for n, sh in enumerate(dict_shots, 1):
+        scene = sh.get("scene", sh.get("id", n))
+        if (not str(scene).isdecimal() or not 1 <= int(scene) <= core.MAX_SCENES
+                or (v1 and type(sh.get("scene")) is not int)):
+            raise ValueError(f"第 {n} 段的 scene 必須是 1 到 {core.MAX_SCENES} 的整數。")
+        if v1 and external and not str(sh.get("photo") or sh.get("orig_name") or "").strip():
+            raise ValueError(f"第 {n} 段（scene {scene}）缺少 photo，請填寫實際圖檔名。")
+        if sync_timeline and v1 and (has_clock or external):
+            if any(type(sh.get(key)) not in (float, int) for key in ("start", "end")):
+                raise ValueError(f"第 {n} 段需要以秒數填寫 start 和 end。")
+            if sh.get("type") == "lyric" and not str(sh.get("text") or "").strip():
+                raise ValueError(f"第 {n} 段標為 lyric，請填入歌詞 text，或改用器樂段落。")
+            if sh.get("type") in ("intro", "interlude", "outro") and str(sh.get("text") or "").strip():
+                raise ValueError(f"第 {n} 段標為器樂，請將 text 留空或改為 lyric。")
 
     cand_dirs = _build_candidate_dirs(payload, source_dir=source_dir, fallback_title=fallback_title)
     top_lyrics = _parse_top_lyrics(payload)
@@ -678,9 +710,17 @@ def normalize_director_payload(
             total_dur=total_dur,
             top_lyrics=top_lyrics,
         )
+        if sync_timeline and has_clock and "end" not in norm_s:
+            raise ValueError(f"第 {i+1} 段時間無效，請確認 start 和 end，結束必須晚於開始。")
         if rdir is not None and matched_dir is None:
             matched_dir = rdir
         shots.append(norm_s)
+
+    # Early My_song files only record the in-points. Their last 5/6 second
+    # fallback is provisional until the actual master can be measured.
+    if not v1 and has_clock and total_dur is None and (
+            isinstance(raw_shots[-1], (list, tuple)) or raw_shots[-1].get("end") is None):
+        shots[-1]["end_inferred"] = True
 
     _attach_top_level_echoes(shots, payload)
 
@@ -691,7 +731,7 @@ def normalize_director_payload(
     cin = payload.get("cinema") if isinstance(payload.get("cinema"), dict) else {}
     cin_clean: Dict[str, Any] = {}
     for k in (
-        "cinema_mode", "cinema_preset", "cinema_rack_focus", "cinema_light",
+        "cinema_mode", "cinema_preset", "cinema_rack_focus", "cinema_scene_focus", "cinema_light",
         "cinema_parallax", "cinema_dual_echo", "cinema_mood_auto",
         "cinema_micro_expr", "cinema_micro_strength",
     ):
@@ -703,10 +743,10 @@ def normalize_director_payload(
         cin_clean["cinema_micro_expr"] = bool(payload["face_animation"])
 
     resolved_dir_str = str(matched_dir or (cand_dirs[0] if cand_dirs else ""))
-    expected_photos = sum(1 for s in shots if s.get("photo") or s.get("orig_name"))
-    # Legacy list-style My_song JSONs without `images` still expect one photo per shot
+    expected_photos = len({s["scene"] for s in shots if s.get("photo") or s.get("orig_name")})
+    # Legacy list-style My_song JSONs without `images` still expect one photo per scene.
     if expected_photos == 0 and not has_prompts and any(isinstance(x, (list, tuple)) for x in raw_shots):
-        expected_photos = len(shots)
+        expected_photos = len({s["scene"] for s in shots})
 
     credits_clean = _parse_credits(payload)
     raw_audio_obj = payload.get("audio") or payload.get("master") or payload.get("source_audio") or ""
@@ -743,6 +783,16 @@ _INST_LABELS = frozenset({
 
 def _shot_segment_type(sh: Dict[str, Any], idx: int, total: int) -> Tuple[str, str]:
     lyric = str(sh.get("lyric") or "").strip()
+    # Some legacy scripts carry the last sung line through the instrumental.
+    # The first section token is the declared role, later tokens include filenames.
+    role = str(sh.get("type") or sh.get("section") or "").strip().lower().split()
+    role = role[0] if role else ""
+    if role in ("intro", "前奏"):
+        return ("intro" if idx == 0 else "interlude"), "～ 前奏 ～"
+    if role in ("outro", "尾奏", "片尾"):
+        return ("outro" if idx == total-1 else "interlude"), "～ 尾奏 ～"
+    if role in ("interlude", "solo") or re.fullmatch(r"(?:第[一二三四五六七八九十\d]+[段次遍]?)?間奏(?:[上下]半(?:段)?|[一二三四\d]+)?", role):
+        return "interlude", "～ 間奏 ～"
     if lyric and not lyric.startswith(("～", "~")) and lyric.lower() not in _INST_LABELS:
         return "lyric", lyric
     sec = f"{lyric} {sh.get('section') or ''}".lower()
@@ -756,6 +806,163 @@ def _shot_segment_type(sh: Dict[str, Any], idx: int, total: int) -> Tuple[str, s
     if "尾奏" in sec or "outro" in sec:
         return "interlude", "～ 尾奏 ～"
     return "interlude", "～ 間奏 ～"
+
+
+# Only storyboard-specific state travels with the photos. Song credits, audio,
+# subtitle styling and output options are shared. Never nest previous snapshots.
+_BOARD_FIELDS = (
+    "timeline", "scene_count", "slots_follow_lines", "early_lead_sec",
+    "early_lead_applied", "tail_extend_sec", "style_theme", "intro_desc",
+    "director_plan", "cards", "photo_motion", "storyboard_alt", "whisper_lead_only",
+    *(key for key in cinema.defaults() if key.startswith("cinema_")),
+)
+
+
+def _copy_cuts(timeline):
+    """Carry timing to another board without transferring the physical photo's effects."""
+    rows = copy.deepcopy(timeline)
+    for row in rows:
+        row.pop("fx_manual", None)
+        row.pop("fx_print", None)
+    return rows
+
+
+def switch_board(proj: Dict[str, Any], target: str) -> bool:
+    """Swap the active and parked boards in memory. Persist once after import."""
+    if target not in ("simple", "director"):
+        raise ValueError("未知的分鏡模式")
+    if bool(proj.get("director_plan")) == (target == "director"):
+        return False
+    current = {k: proj[k] for k in _BOARD_FIELDS if k in proj}
+    if proj.get("audio_file"):
+        current["audio_file"] = core._rel_audio(proj["song_id"], proj["audio_file"])
+        current["audio_duration"] = proj.get("audio_duration", 0)
+    other = proj.get("storyboard_other")
+    if not isinstance(other, dict) or (target == "simple" and not other.get("timeline")):
+        # First switch. Carry the song cues, never the other board's photo IDs,
+        # focus plan, director locks or per-image options.
+        other = {"timeline": _copy_cuts(current.get("timeline", [])),
+                 "storyboard_alt": not current.get("storyboard_alt", False)}
+        if target == "simple":
+            n = 0
+            for seg in other["timeline"]:
+                if seg.get("type", "lyric") == "lyric":
+                    n += 1
+                seg["scene"] = max(1, min(n, core.MAX_SCENES))
+                seg.pop("locked", None)
+                seg.pop("manual_scene", None)
+            other.update(scene_count=min(n, core.MAX_SCENES), slots_follow_lines=True,
+                         cinema_mode=False, early_lead_sec=0., early_lead_applied=0.)
+        else:
+            other["scene_count"] = current.get("scene_count", 0)
+    for key in _BOARD_FIELDS:
+        proj.pop(key, None)
+        if key in other:
+            proj[key] = other[key]
+    proj["storyboard_other"] = current
+    core._resolve(proj)
+    # First use inherits the selected audio. Restore a parked board's master
+    # with its timing if the director imported a different recording.
+    if other.get("audio_file"):
+        restored = core._abs_audio(proj["song_id"], other["audio_file"])
+        if os.path.isfile(restored):
+            proj["audio_file"] = restored
+            proj["audio_duration"] = other.get("audio_duration", 0)
+    return True
+
+
+def sync_shot_timeline(proj: Dict[str, Any], *, master_duration: float = 0.0) -> int:
+    """Use the script clock exactly once. Never renumber by lyric position."""
+    shots = (proj.get("director_plan") or {}).get("shots") or []
+    if not any("start" in sh or "end" in sh for sh in shots):
+        return 0
+    old = proj.get("timeline") or []
+    timeline = []
+    previous_end = 0.0
+    for idx, sh in enumerate(shots):
+        scene = int(sh.get("scene", idx+1))
+        if not 1 <= scene <= core.MAX_SCENES:
+            raise ValueError(f"第 {idx+1} 段的 scene 必須在 1 到 {core.MAX_SCENES} 之間。")
+        try:
+            start, end = float(sh["start"]), float(sh["end"])
+        except (KeyError, ValueError, TypeError, OverflowError):
+            raise ValueError(f"第 {idx+1} 段需要以秒數填寫 start 和 end。") from None
+        if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end):
+            raise ValueError(f"第 {idx+1} 段時間無效，需符合 0 ≤ start < end。")
+        if idx == 0 and start != 0:
+            raise ValueError(f"第 1 段從 {start:.3f} 秒開始，請從 0 秒起涵蓋完整音軌。")
+        # Compare the millisecond clock used by the importer. Never stretch
+        # a hold, shift a lyric or infer a new cut to hide a discontinuity.
+        delta = round(start, 3) - round(previous_end, 3)
+        if delta:
+            issue = "空隙" if delta > 0 else "重疊"
+            raise ValueError(f"第 {idx} 段結束於 {previous_end:.3f} 秒，第 {idx+1} 段從 {start:.3f} 秒開始，"
+                             f"有 {abs(delta):.3f} 秒{issue}。請核對分段時間，連續畫面可以沿用同一張圖。")
+        previous_end = end
+        tp, text = _shot_segment_type(sh, idx, len(shots))
+        seg = {"scene": scene, "start": start, "end": end,
+               "type": tp, "text": text, "locked": True}
+        if tp in ("intro", "outro"):
+            previous = next((s for s in old if s.get("type") == tp), {})
+            seg["display"] = previous.get("display") or ("photo_text" if tp == "intro" else "card")
+            if previous.get("custom_text"):
+                seg.update(custom_text=True, text=previous.get("text", text))
+        timeline.append(seg)
+    # Allow codec padding at the tail only. Internal cuts must still meet.
+    if master_duration > 0 and round(abs(previous_end - master_duration), 3) > 0.100:
+        raise ValueError(f"劇本結束於 {previous_end:.3f} 秒，音軌長 {master_duration:.3f} 秒。"
+                         "請確認音軌版本與最後一段的 end。")
+    core.normalize_instrumental_fields(timeline)
+    proj.update(timeline=timeline, early_lead_applied=0., early_lead_sec=0.,
+                scene_count=max(s["scene"] for s in timeline), slots_follow_lines=False)
+    return len(timeline)
+
+
+def reconcile_scenes(proj: Dict[str, Any]) -> int:
+    """Undo a lyric-only counter replacing the director's scene IDs.
+
+    Require a complete ordered lyric match and the signature of automatic
+    numbering. Never change cuts, partial matches, or hand-selected photos.
+    """
+    plan = proj.get("director_plan")
+    if not isinstance(plan, dict) or plan.get("sync_timeline") is False:
+        return 0
+    shots = plan.get("shots") or []
+    tl = proj.get("timeline") or []
+    if not shots or not tl or any(s.get("manual_scene") or s.get("user") for s in tl):
+        return 0
+    if any(not isinstance(s, dict) or not str(s.get("scene", "")).isdigit() for s in [*tl, *shots]):
+        return 0
+    roles = [_shot_segment_type(sh, i, len(shots)) for i, sh in enumerate(shots)]
+    lines = [s for s in tl if s.get("type", "lyric") == "lyric"]
+    cues = [(sh, text) for sh, (tp, text) in zip(shots, roles) if tp == "lyric"]
+    if not lines or len(lines) != len(cues):
+        return 0
+    # Intro + first lyric using scene 1 is valid when the director wants it.
+    if tl[0].get("type") != "intro" or roles[0][0] != "intro":
+        return 0
+    if int(tl[0].get("scene", 0)) != 1 or int(shots[0].get("scene", 0)) != 1:
+        return 0
+    if int(cues[0][0].get("scene", 0)) == 1:
+        return 0
+    if any(int(s.get("scene", 0)) != n for n, s in enumerate(lines, 1)):
+        return 0
+    def key(text):
+        return re.sub(r"[^\w]", "", str(text)).casefold()
+
+    changes = []
+    for seg, (cue, text) in zip(lines, cues):
+        if not key(text) or key(text) != key(seg.get("text", "")):
+            return 0
+        changes.append((seg, int(cue.get("scene", 0))))
+    if tl[-1].get("type") == roles[-1][0] == "outro" and tl[-1].get("scene") == lines[-1].get("scene"):
+        changes.append((tl[-1], int(shots[-1].get("scene", 0))))
+    if any(not 1 <= sc <= core.MAX_SCENES for _, sc in changes):
+        return 0
+    changed = sum(s.get("scene") != sc for s, sc in changes)
+    for s, sc in changes:
+        s["scene"] = sc
+    return changed
 
 
 def _copy_photo_fast(src: str, dst: str) -> None:
@@ -809,6 +1016,37 @@ def _clear_stale_minimalist_inst_cards(illust_dir: str) -> None:
                 pass
 
 
+def _check_director_photos(plan: Dict[str, Any], import_photos: bool) -> None:
+    """One image per scene slot, with arbitrary holds, returns and repeated files."""
+    slots: Dict[int, Tuple[int, str]] = {}
+    checked = set()
+    missing = []
+    for n, sh in enumerate(plan["shots"], 1):
+        scene = int(sh.get("scene", n))
+        src = sh.get("photo")
+        name = sh.get("orig_name") or (os.path.basename(src) if src else "")
+        if not name and plan.get("mode") != "external":
+            continue
+        key = os.path.normcase(os.path.abspath(src)) if src else os.path.normcase(name)
+        if import_photos and (not src or not os.path.isfile(src)):
+            missing.append(f"第 {n} 段（scene {scene}）{name or '缺少 photo'}")
+            continue
+        prev, original = slots.setdefault(scene, (n, key))
+        if key != original:
+            raise ValueError(f"第 {prev}、{n} 段的 scene {scene} 指向不同圖片，"
+                             "請為不同圖片分配不同的 scene，或指定同一檔案。")
+        if import_photos and key not in checked:
+            try:
+                with Image.open(src) as image:
+                    image.load()
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                raise ValueError(f"第 {n} 段圖片無法讀取，請檢查 {name}。") from exc
+            checked.add(key)
+    if missing:
+        examples = "、".join(missing[:3])
+        raise ValueError(f"有 {len(missing)} 段找不到分鏡圖，請核對資料夾及檔名。{examples}")
+
+
 def apply_director_plan(
     proj: Dict[str, Any],
     plan: Dict[str, Any],
@@ -823,7 +1061,8 @@ def apply_director_plan(
     shots = plan["shots"]
 
     # Second-chance sibling folder resolution using project title (for legacy edit.json with no title)
-    if import_external_photos and plan.get("photo_count", 0) == 0 and plan.get("expected_photo_count", 0) > 0:
+    if (import_external_photos and not plan.get("resolved_source_dir")
+            and plan.get("photo_count", 0) == 0 and plan.get("expected_photo_count", 0) > 0):
         proj_title = str(proj.get("title") or "").strip()
         if proj_title:
             fb_dirs = _build_candidate_dirs({"title": proj_title}, fallback_title=proj_title)
@@ -846,7 +1085,38 @@ def apply_director_plan(
             if not plan.get("audio") and plan.get("audio_name"):
                 plan["audio"] = _resolve_audio_in_dirs(plan["audio_name"], fb_dirs)
 
+    # When sync is off (or the script has no clock), keep the CURRENT cuts
+    # even if the other board has its own previously saved timeline.
+    # Stage the board swap in memory. Validate against the selected board's
+    # actual master before replacing any timeline, audio or registered image.
+    original_proj = proj
+    proj = proj.copy()
+    timed = sync_timeline and all("start" in sh and "end" in sh for sh in shots)
+    keep = {k: copy.deepcopy(proj[k]) for k in ("timeline", "early_lead_sec", "early_lead_applied",
+            "slots_follow_lines", "scene_count", "tail_extend_sec") if k in proj}
+    if not proj.get("director_plan") and proj.get("slug") and (
+            proj.get("storyboard_other") is not None or proj.get("timeline")
+            or core.count_existing_scene_images(proj.get("illust_dir", ""))):
+        switch_board(proj, "director")
+        if not timed:
+            if "timeline" in keep:
+                keep["timeline"] = _copy_cuts(keep["timeline"])
+            proj.update(keep)
+    plan["sync_timeline"] = bool(timed)
     proj["director_plan"] = plan
+    src_audio = str(plan.get("audio") or "").strip()
+    ext = os.path.splitext(src_audio)[1].lower()
+    use_master = bool(import_audio and src_audio and os.path.isfile(src_audio) and proj.get("slug")
+                      and ext in _AUDIO_EXTS)
+    master = src_audio if use_master else proj.get("audio_file")
+    probe = core.probe_media_file(str(master)) if master and (timed or use_master) else {}
+    duration = float(probe.get("duration") or 0)
+    if use_master and not probe.get("audio_codec"):
+        raise ValueError(f"無法讀取指定音軌，請確認 {os.path.basename(src_audio)}。")
+    if timed and duration > 0 and shots[-1].pop("end_inferred", False):
+        shots[-1]["end"] = duration
+    timeline_synced = sync_shot_timeline(proj, master_duration=duration) if sync_timeline else 0
+    _check_director_photos(plan, import_external_photos)
     cin = plan.get("cinema") or {}
     for k, v in cin.items():
         proj[k] = v
@@ -863,31 +1133,24 @@ def apply_director_plan(
 
     # Import master audio into <project>/audio/ when present and playable
     audio_imported = ""
-    src_audio = str(plan.get("audio") or "").strip()
-    if import_audio and src_audio and os.path.isfile(src_audio) and proj.get("slug"):
-        ext = os.path.splitext(src_audio)[1].lower()
-        if ext in _AUDIO_EXTS:
-            try:
-                pdir = Path(core.project_dir(str(proj["slug"])))
-                out_dir = pdir / "audio"
-                out_dir.mkdir(parents=True, exist_ok=True)
-                out_name = f"{core.safe_file_title(proj.get('title', ''), proj.get('name', 'song'))}_master{ext}"
-                out_path = out_dir / out_name
-                if os.path.abspath(src_audio) != os.path.abspath(str(out_path)):
-                    need_copy = True
-                    if out_path.is_file():
-                        st_s, st_d = os.stat(src_audio), os.stat(out_path)
-                        if st_s.st_size == st_d.st_size and int(st_s.st_mtime) == int(st_d.st_mtime):
-                            need_copy = False
-                    if need_copy:
-                        shutil.copy2(src_audio, out_path)
-                proj["audio_file"] = str(out_path)
-                probe = core.probe_media_file(str(out_path))
-                if probe.get("exists") and probe.get("duration"):
-                    proj["audio_duration"] = float(probe["duration"])
-                audio_imported = os.path.basename(src_audio)
-            except OSError:
-                audio_imported = ""
+    if use_master:
+        try:
+            out_dir = Path(proj["illust_dir"]).parent / "audio"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_name = f"{core.safe_file_title(proj.get('title', ''), proj.get('name', 'song'))}_master{ext}"
+            out_path = out_dir / out_name
+            if os.path.abspath(src_audio) != os.path.abspath(str(out_path)):
+                need_copy = True
+                if out_path.is_file():
+                    st_s, st_d = os.stat(src_audio), os.stat(out_path)
+                    need_copy = (st_s.st_size, st_s.st_mtime_ns) != (st_d.st_size, st_d.st_mtime_ns)
+                if need_copy:
+                    shutil.copy2(src_audio, out_path)
+            proj["audio_file"] = str(out_path)
+            proj["audio_duration"] = duration
+            audio_imported = os.path.basename(src_audio)
+        except OSError as exc:
+            raise ValueError(f"無法匯入音軌 {os.path.basename(src_audio)}，請確認檔案可讀寫。") from exc
 
     imported_photos = 0
     illust_dir = proj.get("illust_dir") or ""
@@ -899,7 +1162,7 @@ def apply_director_plan(
             src = sh.get("photo")
             if not src or not os.path.isfile(src):
                 continue
-            sc = max(1, min(core.MAX_SCENES, int(sh.get("scene", sh["index"] + 1))))
+            sc = max(1, min(core.MAX_SCENES, int(sh.get("scene", sh.get("index", 0) + 1))))
             dst = os.path.join(illust_dir, f"scene_{sc:02d}.png")
             if dst in seen_dsts:
                 continue
@@ -916,32 +1179,16 @@ def apply_director_plan(
             imported_photos += 1
         if imported_photos > 0:
             _clear_stale_minimalist_inst_cards(illust_dir)
+            _bind_photos(proj)
 
-    timeline_synced = 0
-    if sync_timeline and shots and all("start" in sh and "end" in sh for sh in shots):
-        new_tl: List[Dict[str, Any]] = []
-        n_sh = len(shots)
-        for idx, sh in enumerate(shots):
-            sc = max(1, min(core.MAX_SCENES, int(sh.get("scene", idx + 1))))
-            tp, txt = _shot_segment_type(sh, idx, n_sh)
-            seg: Dict[str, Any] = {
-                "scene": sc,
-                "start": float(sh["start"]),
-                "end": float(sh["end"]),
-                "type": tp,
-                "text": txt,
-                "locked": True,
-            }
-            if tp in ("intro", "outro"):
-                seg["display"] = "card"
-            new_tl.append(seg)
-        proj["timeline"] = new_tl
-        timeline_synced = len(new_tl)
+    if not timeline_synced:
+        proj["scene_count"] = min(core.MAX_SCENES, max(core.scene_count_of(proj),
+                                  max(int(sh.get("scene", 1)) for sh in shots)))
 
-    if len(shots) > core.scene_count_of(proj):
-        proj["scene_count"] = min(core.MAX_SCENES, len(shots))
-
-    saved = core.save_project_dict(proj)
+    saved = core.save_project_dict(proj, new_storyboard=True)
+    proj["storyboard_rev"] = saved["storyboard_rev"]
+    original_proj.clear()
+    original_proj.update(proj)
     return {
         "project": saved,
         "mode": plan["mode"],
@@ -959,29 +1206,34 @@ def apply_director_plan(
 def build_director_template(proj: Dict[str, Any]) -> Dict[str, Any]:
     """Export a clean sign2mv.director.v1 JSON template matching the project's timeline."""
     tl = proj.get("timeline") or []
+    # Minimal cards use scene slots for vocals and separate inst_* files for
+    # instrumentals. A director script has only one scene namespace.
+    ids = [int(s.get("scene", i+1)) for i, s in enumerate(tl)]
+    if not proj.get("director_plan") and len(tl) <= core.MAX_SCENES:
+        keys = [("inst", i) if s.get("type") in ("intro", "interlude", "solo", "outro")
+                and not s.get("manual_scene") else ("scene", sc)
+                for i, (s, sc) in enumerate(zip(tl, ids))]
+        if len(set(keys)) > len(set(ids)):
+            lookup = {key: i for i, key in enumerate(dict.fromkeys(keys), 1)}
+            ids = [lookup[k] for k in keys]
     shots: List[Dict[str, Any]] = []
     for idx, seg in enumerate(tl):
-        md = cinema.infer_segment_mood(proj, seg, idx, max(1, len(tl)))
         tp = str(seg.get("type") or "lyric")
-        sc = int(seg.get("scene", idx + 1))
+        sc = ids[idx]
         txt = str(seg.get("text") or "").strip()
         if tp in ("intro", "interlude", "solo", "outro") or txt.startswith(("～", "~")):
             txt = ""
         shots.append({
             "scene": sc,
-            "start": round(float(seg.get("start", 0.0)), 2),
-            "end": round(float(seg.get("end", 0.0)), 2),
+            "start": float(seg.get("start", 0.0)),
+            "end": float(seg.get("end", 0.0)),
             "type": "interlude" if tp == "solo" else tp,
             "text": txt,
             "prompt": "",
-            "people": "none" if tp in ("intro", "interlude", "solo", "outro") else "away",
-            "mood": md["mood"],
-            "light_tone": "warm" if md["warm"] >= 0.55 else "cool",
-            "camera_intent": "pan_right" if tp in ("interlude", "solo") else ("slow_pull" if md["mood"] == "sad" else "slow_push"),
-            "transition": "fade",
-            "rack": {"on": 0.14, "off": 0.54, "reverse": False},
-            "micro_expr": tp not in ("intro", "interlude", "solo", "outro"),
         })
+        artist = cinema.director_shot_override(proj, idx, seg)
+        if artist.get("effects"):
+            shots[-1]["effects"] = copy.deepcopy(artist["effects"])
     credits_out: Dict[str, str] = {}
     for ck in ("lyricist", "composer", "original_singer", "cover_singer", "studio"):
         val = str(proj.get(ck) or "").strip()
@@ -1035,7 +1287,8 @@ def build_director_ai_items(proj: Dict[str, Any], work_dir: Path) -> List[Dict[s
         st_name = str(sh.get("look_style") or default_style)
         suffix = cardprompt.CINEMA_STYLES.get(st_name, style_suffix)
         full_prompt = prompt if ("35mm" in prompt.lower() or "film still" in prompt.lower() or "photograph" in prompt.lower()) else f"{prompt}, {suffix}"
-        people = str(sh.get("people") or "away")
+        # Only suppress frontal faces when the director asks for it.
+        people = str(sh.get("people") or "")
         neg = str(sh.get("negative") or "").strip()
         if not neg:
             neg = cardprompt.NEGATIVE + {
@@ -1043,7 +1296,8 @@ def build_director_ai_items(proj: Dict[str, Any], work_dir: Path) -> List[Dict[s
                 "none": cardprompt.NEGATIVE_SCENERY,
                 "small": cardprompt.NEGATIVE_SCENERY,
             }.get(people, "")
-        slot = f"scene:{sc:02d}"
+        # API slot IDs are unpadded. Only the corresponding PNG is zero-padded.
+        slot = f"scene:{sc}"
         items.append({
             "slot": slot,
             "card": f"director:{idx}",
@@ -1055,7 +1309,132 @@ def build_director_ai_items(proj: Dict[str, Any], work_dir: Path) -> List[Dict[s
             "negative": neg,
             "way": "klein",
             "people": people,
+            "look_style": st_name,
             "follow": False,
             "out": str(work_dir / f"scene_{sc:02d}.png"),
         })
     return items
+
+
+def _bind_photos(proj: Dict[str, Any]) -> None:
+    """Record image identity so a later manual replacement cannot inherit its lens."""
+    folder = proj["illust_dir"]
+    for sh in proj["director_plan"]["shots"]:
+        if sh.get("photo"):
+            fp = os.path.join(folder, f"scene_{int(sh['scene']):02d}.png")
+            sh["photo_print"] = core._photo_print(fp) or ""
+    proj.pop("cards", None)
+
+
+def resync_external_photos(
+    proj: Dict[str, Any],
+    source_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Incrementally re-copy modified or newly added external storyboard photos into <project>/scenes/
+    without re-importing or overwriting the project's timeline or credits."""
+    plan = proj.get("director_plan")
+    if not isinstance(plan, dict) or not isinstance(plan.get("shots"), list) or not plan["shots"]:
+        raise ValueError("目前尚未匯入任何導演劇本，無法熱同步外部照片")
+    illust_dir = proj.get("illust_dir") or ""
+    if not illust_dir:
+        raise ValueError("專案尚未建立分鏡圖片目錄")
+    os.makedirs(illust_dir, exist_ok=True)
+
+    explicit_dir = (source_dir or "").strip()
+    if explicit_dir and not os.path.isdir(explicit_dir):
+        raise ValueError(f"找不到指定的圖庫資料夾：{explicit_dir}")
+
+    if explicit_dir:
+        base = Path(explicit_dir)
+        cand_dirs: List[Path] = []
+        seen_c: set[str] = set()
+        for c in (base, base / "分鏡"):
+            if c.is_dir():
+                key = os.path.normcase(os.path.abspath(str(c)))
+                if key not in seen_c:
+                    seen_c.add(key)
+                    cand_dirs.append(c)
+        prefer_dirs = True
+    else:
+        hint_dir = str(plan.get("resolved_source_dir") or "").strip() or None
+        cand_dirs = _build_candidate_dirs(
+            {"title": plan.get("title") or proj.get("title") or "", "source_folder": "分鏡"},
+            source_dir=hint_dir,
+            fallback_title=str(proj.get("title") or ""),
+        )
+        prefer_dirs = False
+
+    copy_jobs: List[Tuple[str, str]] = []
+    unchanged = 0
+    missing = 0
+    seen_dsts = set()
+    matched_dir: Optional[Path] = None
+
+    for sh in plan["shots"]:
+        if not isinstance(sh, dict):
+            continue
+        sc = max(1, min(core.MAX_SCENES, int(sh.get("scene", sh.get("index", 0) + 1))))
+        dst = os.path.join(illust_dir, f"scene_{sc:02d}.png")
+        if dst in seen_dsts:
+            continue
+        seen_dsts.add(dst)
+
+        ref = str(sh.get("orig_name") or sh.get("photo") or "").strip()
+        src, rdir = _resolve_photo_in_dirs(ref, cand_dirs, scene_num=sc, prefer_dirs=prefer_dirs)
+        if not src or not os.path.isfile(src):
+            missing += 1
+            continue
+        if rdir is not None and matched_dir is None:
+            matched_dir = rdir
+        prev_photo = str(sh.get("photo") or "")
+        switched_src = bool(
+            explicit_dir
+            and (
+                not prev_photo
+                or os.path.normcase(os.path.abspath(prev_photo)) != os.path.normcase(os.path.abspath(src))
+            )
+        )
+        sh["photo"] = src
+
+        # Skip copy only when destination already exists with identical size & mtime (and source folder wasn't switched)
+        if not switched_src and os.path.isfile(dst):
+            try:
+                st_s, st_d = os.stat(src), os.stat(dst)
+                if st_s.st_size == st_d.st_size and int(st_s.st_mtime) == int(st_d.st_mtime):
+                    unchanged += 1
+                    continue
+            except OSError:
+                pass
+        copy_jobs.append((src, dst))
+
+    if len(copy_jobs) > 2:
+        with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 4)) as pool:
+            list(pool.map(lambda pair: _copy_photo_fast(pair[0], pair[1]), copy_jobs))
+    else:
+        for src, dst in copy_jobs:
+            _copy_photo_fast(src, dst)
+
+    for _src, dst in copy_jobs:
+        core.accept_photo(illust_dir, dst)
+
+    if copy_jobs:
+        _clear_stale_minimalist_inst_cards(illust_dir)
+        _bind_photos(proj)
+
+    if explicit_dir:
+        used_dir: Optional[Path] = matched_dir or Path(explicit_dir)
+    else:
+        hint_prev = str(plan.get("resolved_source_dir") or "").strip()
+        used_dir = matched_dir or (Path(hint_prev) if hint_prev and os.path.isdir(hint_prev) else None)
+
+    if used_dir is not None:
+        plan["resolved_source_dir"] = str(used_dir)
+        core.save_project_dict(proj)
+
+    return {
+        "updated": len(copy_jobs),
+        "unchanged": unchanged,
+        "missing": missing,
+        "total": len(seen_dsts),
+        "source_dir": str(used_dir or ""),
+    }

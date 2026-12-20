@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+## v1.2.0 (2026-12-20)
+
+Run `install.bat` once after updating if you want the optional hair and clothing mask model (it is also offered by
+the MV page's model button). Nothing else needs reinstalling.
+
+### Added / Changed
+- MV, **storyboard picture studio** with three routes (`web/mv/index.html`, `app/api_mv.py`):
+  - **A, cloud AI (bring your own key)**: Google Gemini image models and the OpenAI Images API, with up to three
+    character reference photos (`app/mvstudio/cloud_image.py`, `workers/card_cloud.py`; standard library and
+    Pillow only, runs on the CPU lane). Keys are kept only in `config/api_keys.json` (git-ignored, shown masked;
+    `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `OPENAI_API_KEY` also work) and a free connection test is offered.
+  - **B, local and free**: the CPU styles, and FLUX.2 klein on the GPU, which can now take the reference photos
+    (`workers/card_sana.py`, scaled to 768 px for 8 GB cards, falls back to text only).
+  - **C, an outside AI**: download or copy the AI Rule (`GET /api/mv/director/rule`), import its director JSON,
+    pick or change the picture folder (Windows folder dialog) and re-sync changed pictures
+    (`POST /api/mv/director/resync_photos`).
+  - Per-project character / costume reference photos (`<project>/refs/`, up to 3), which can also be generated
+    (`POST /api/mv/refs/generate`, cloud or local).
+- MV, **simple and director boards**: one project keeps two storyboards and switches between them without losing
+  either one's timing or pictures (`director.switch_board`, second board under `alternate/`). With timeline sync
+  the director board takes its timing and text from the script, so no lyric import or Whisper pass is needed.
+- MV, **GPU per-shot effects** (`app/mvstudio/shot_effects.py`, `shaders/shot_effects.glsl`, `web/mv/shot-effects.js`):
+  moving light, bloom, lens breathing, rain, snow, petals, leaves, dust, water, mist, curtain, foliage,
+  foreground, spatial camera, breathing, hair and gaze; set by the director JSON (`shots[i].effects`), by hand per
+  picture, or suggested automatically. Optional MediaPipe Selfie Multiclass model (~16 MB) for hair and clothing.
+- MV, **scene and object focus pulls** for any song (`app/mvstudio/scene_focus.py`, `focus.py`): with GPU
+  Cinema Mode and rack focus on, focus can move between textured near and far details, not only faces; the
+  sharpness of intended targets is checked after rendering (`focus_checks` in `verify/verify_report.json`).
+- MV, **lyric colours** (`app/mvstudio/lyric_style.py`): fixed, unsung and sung colours, each solid or a two-colour
+  gradient (horizontal, vertical, diagonal), saved per project.
+- `DIRECTOR_JSON_SPEC.md`: rewritten AI Rule (delivery contract, focus intents, effects table); still
+  `sign2mv.director.v1`, old scripts keep working.
+- English interface strings and both manuals updated.
+- `installer/requirements/engine.lock.txt` now pins `moderngl`, `glcontext` and `mediapipe` (as installed by
+  v1.1.0's fallback), so a fresh install gets the GPU Cinema packages from the lock file.
+
 ## v1.1.0 (2026-12-19)
 
 Run `install.bat` once after updating: it adds `moderngl` and `mediapipe` to the engine environment and, inside

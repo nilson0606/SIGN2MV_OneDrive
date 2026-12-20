@@ -390,7 +390,20 @@
     .iv-detect .iv-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; border-bottom: 1px dashed rgba(255,255,255,0.08); }
     .iv-detect .iv-note { color: #fca5a5; font-size: 11.5px; }
     .iv-detect .iv-note.ok { color: var(--text-muted); }
-    .live-layer .lv-sub .kg { color: #ffcd50; }
+    .lyric-settings { flex:1 0 100%; max-width:100%; padding-block:9px; border-block:1px solid #344154; }
+    .lyric-settings [hidden] { display:none !important; }
+    .lyric-row, .lyric-stop { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+    .lyric-row { min-width:0; }
+    #lyricPaintRows .lyric-row { margin-top:8px; }
+    .lyric-head { color:var(--gold); font-weight:800; min-width:4.3em; }
+    .lyric-settings select { width:auto; padding:4px 6px; font-size:12px; }
+    .lyric-stop { gap:4px; }
+    .lyric-stop input[type=color] { width:32px; height:28px; padding:1px; background:none; cursor:pointer; }
+    .lyric-stop input[type=text] { width:78px; padding:4px; font:13px monospace; }
+    .lyric-sample { padding:4px 12px; font-size:17px; font-weight:800; background:#10131e; border:1px solid #917d50; border-radius:7px; }
+    .lyric-ink { display:inline-block; position:relative; line-height:1.25; white-space:pre; text-shadow:none; filter:drop-shadow(1px 1px 0 #000); }
+    .lyric-ink .sung-ink { position:absolute; inset:0; pointer-events:none; }
+    #lyricStyleNotice, #lyricTimingNotice { margin-top:6px; color:#b3c6dd; font-size:12px; }
     .inst-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 14px; }
     .inst-card .scene-time-inp { width: 84px; min-width: 84px; }
     .inst-card .inst-tag { position: absolute; top: 40px; left: 6px; background: rgba(9,13,22,0.88); border: 1px solid #38bdf8; color: #bae6fd;
@@ -879,11 +892,146 @@
     .btn:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 2px 5px rgba(0,0,0,0.55); }
     /* [SIGN2MV] 「播放成品 MV」 is off until a finished MV exists */
     #btnPlayMv:disabled { opacity: 0.4; cursor: not-allowed; }
+    /* [SIGN2MV A/B/C] Storyboard Studio 3-route tabs */
+    .sb-studio {
+      margin: 10px 0 10px 0;
+      border-radius: 12px;
+      border: 1px solid rgba(148,163,184,0.28);
+      background: linear-gradient(180deg, rgba(15,23,42,0.92), rgba(11,17,30,0.96));
+      overflow: hidden;
+    }
+    .board-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; scroll-margin-top:85px; }
+    .board-choice {
+      --tone:#f0abfc; --tint:#301e40;
+      display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px;
+      border:1px solid #334155; border-radius:10px; background:#111827;
+      font:inherit; color:#cbd5e1; text-align:left; padding:12px 16px; cursor:pointer;
+    }
+    .board-choice[data-mode="director"] { --tone:#6ee7b7; --tint:#102f32; }
+    .board-choice[aria-pressed="true"] { border-color:var(--tone); color:var(--tone); background:var(--tint); }
+    .board-choice:focus-visible, .board-choice:hover { outline:2px solid var(--tone); outline-offset:2px; }
+    .board-choice strong { font-size:17px; }
+    .board-choice span { font-size:13px; }
+    .board-choice small { flex-basis:100%; font-size:12.5px; color:#bac7db; }
+    .board-choice:disabled { cursor:wait; }
+    .board-note { color:#a7f3d0; font-size:13px; line-height:1.6; margin:10px 0; }
+    .board-edit .panel, .board-edit .sb-row > * { min-width:0; }
+    .board-edit #extLinkedDir { overflow-wrap:anywhere; }
+    .board-edit #sbPaneExternal { margin:12px 0; }
+    .board-edit #sbPaneExternal .sb-row { gap:6px; }
+    .board-edit #sbPaneExternal .btn { white-space:normal; }
+    .board-edit #selLyricExport { width:auto; }
+    .board-edit .sb-row select { width:auto; max-width:100%; }
+    .board-edit .simple-only .sb-row { row-gap:10px; }
+    .board-edit .simple-only .sb-row label { white-space:nowrap; }
+    body:not([data-board="director"]) .director-only,
+    body[data-board="director"] .simple-only,
+    body[data-board="director"] .lyrics-input { display:none !important; }
+    body[data-board="director"] .sb-tab[data-route="local"] .sb-tab-sub { display:none; }
+    @media (max-width:1200px) { .mid-grid.board-edit > .panel:last-child { order:-1; } }
+    @media (max-width:600px) { .board-choice { padding:10px; } .board-choice small { display:none; } }
+    .sb-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 8px 8px 0 8px;
+      background: rgba(2,6,23,0.45);
+      border-bottom: 1px solid rgba(148,163,184,0.2);
+    }
+    .sb-tab {
+      appearance: none;
+      border: 1px solid rgba(148,163,184,0.22);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      background: rgba(15,23,42,0.55);
+      color: #94a3b8;
+      padding: 8px 10px;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .sb-tab:hover { background: rgba(30,41,59,0.75); color: #e2e8f0; }
+    .sb-tab-title { font-size: 13px; font-weight: 800; line-height: 1.25; }
+    .sb-tab-sub { font-size: 11px; opacity: 0.85; line-height: 1.2; }
+    .sb-tab.active[data-route="cloud"] {
+      background: linear-gradient(135deg, rgba(14,165,233,0.24), rgba(59,130,246,0.16));
+      border-color: rgba(56,189,248,0.75);
+      color: #e0f2fe;
+    }
+    .sb-tab.active[data-route="local"] {
+      background: linear-gradient(135deg, rgba(168,85,247,0.25), rgba(236,72,153,0.16));
+      border-color: rgba(232,121,249,0.75);
+      color: #fae8ff;
+    }
+    .sb-tab.active[data-route="external"] {
+      background: linear-gradient(135deg, rgba(16,185,129,0.24), rgba(99,102,241,0.16));
+      border-color: rgba(52,211,153,0.75);
+      color: #d1fae5;
+    }
+    .sb-pane { display: none; padding: 11px 12px; gap: 9px; flex-direction: column; font-size: 12.5px; }
+    .sb-pane.active { display: flex; }
+    .sb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sb-subbox {
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(148,163,184,0.22);
+      background: rgba(2,6,23,0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .sb-subbox-head { font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+    .sb-ref-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sb-ref-item {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1.5px solid rgba(56,189,248,0.6);
+      background: #020617;
+      flex: 0 0 auto;
+    }
+    .sb-ref-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sb-ref-del {
+      position: absolute;
+      top: 1px;
+      right: 1px;
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: rgba(15,23,42,0.86);
+      color: #fca5a5;
+      font-size: 11px;
+      line-height: 18px;
+      padding: 0;
+      cursor: pointer;
+    }
+    .sb-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid rgba(148,163,184,0.35);
+      background: rgba(15,23,42,0.8);
+      color: #cbd5e1;
+    }
+    .sb-badge.ok { border-color: rgba(52,211,153,0.6); color: #6ee7b7; background: rgba(6,78,59,0.35); }
+    .sb-badge.warn { border-color: rgba(251,191,36,0.6); color: #fde68a; background: rgba(120,53,15,0.32); }
+    @media (max-width: 720px) { .sb-tabs { grid-template-columns: 1fr; } }
     @media (prefers-reduced-motion: reduce) {
       .panel, .btn { transition: none; }
       .panel:focus-within, .btn:not(:disabled):hover { transform: none; }
     }
   </style>
+  <link rel="stylesheet" href="shot-effects.css?v=2">
 </head>
 <body>
 
@@ -893,7 +1041,7 @@
       <span class="mv-badge">MV</span>
       <div>
         <div class="brand-title">MV 工作站 — 1080p 60fps 敘事分鏡 MV</div>
-        <div class="brand-sub">照片牆、Whisper 逐字對齊、20 種轉場；名牌卡的名字來自 SIGN2MV「設定」</div>
+        <div class="brand-sub" id="boardSubtitle"></div>
       </div>
     </div>
     <div class="rule-pills">
@@ -968,8 +1116,11 @@
             <input type="text" id="inpTitleSpaced" oninput="syncProjectFields(); scheduleAutoSave()" />
           </div>
           <div class="form-group">
-            <label>左上角紅底金框徽章</label>
-            <input type="text" id="inpBadge" value="" oninput="syncProjectFields(); scheduleAutoSave()" />
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="chkBadge" onchange="onBadgeChanged()" style="accent-color:var(--gold);" />
+              <span>顯示歌名旁的紅色徽章</span>
+            </label>
+            <input type="text" id="inpBadge" value="" aria-label="徽章文字" disabled oninput="onBadgeChanged()" />
           </div>
 
           <div class="form-group">
@@ -1047,6 +1198,9 @@
           <div class="player-actions">
             <button class="btn btn-sm" id="btnLiveSync" onclick="playPreview('live')" title="按下就開始播：播放音檔時即時顯示當下的分鏡圖與字幕（時間點照成品規則：換段前 0.4 秒淡入），不用出影片就能對字幕">🎵 即時對字幕</button>
             <button class="btn btn-sm btn-gold" id="btnPlayMv" disabled title="尚未渲染成品 MV" onclick="playPreview('video')">🎬 播放成品 MV (.mp4)</button>
+            <button type="button" class="btn btn-sm" id="btnFxStudio" aria-controls="fxStudio">
+              <span aria-hidden="true">✦</span> <span>GPU 情境特效</span>
+            </button>
             <button class="btn btn-sm" id="btnDownloadMvVideo" style="border-color:#22c55e; color:#86efac; display:none;" onclick="downloadRenderedMv()" title="將已渲染完成的 MV 影片（MP4）下載至本機">⬇️ 匯出/下載 MV 影片</button>
             <button class="btn btn-sm" id="btnOpenMvFolder" style="display:none;" onclick="openMvFolder()" title="在檔案總管顯示已輸出的 MV 檔案">📂 開啟資料夾</button>
             <!-- [SIGN2MV 2026-11-28] 使用者要求：可以選 720p、30fps（存在專案裡，預設 1080p 60fps） -->
@@ -1091,14 +1245,23 @@
         </div>
 
         <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--text-muted); flex-wrap:wrap; gap:6px;">
-          <span id="previewCaption">即時檢視左上角徽章、漸層暗角與底部金框字幕</span>
+          <span id="previewCaption">即時檢視左上角歌名、漸層暗角與底部金框字幕</span>
           <span id="mvFileStatus"></span>
         </div>
       </div>
     </div>
 
-    <!-- Step 2: Scene Image Gallery (Drag & Drop / Batch Upload) AND Paste Lyrics -->
-    <div class="mid-grid">
+    <div class="board-switch" role="group" aria-label="分鏡版本">
+      <button class="board-choice" data-mode="simple" aria-pressed="true" onclick="chooseBoard('simple')">
+        <strong>極簡版</strong><span id="simpleCount"></span>
+        <small>帶入歌詞、Whisper 對齊與空檔重聽、製作圖卡</small>
+      </button>
+      <button class="board-choice" data-mode="director" aria-pressed="false" onclick="chooseBoard('director')">
+        <strong>導演版</strong><span id="directorCount"></span>
+        <small>選擇音軌、匯入劇本與分鏡照片、檢查對焦</small>
+      </button>
+    </div>
+    <div class="mid-grid board-edit">
       <!-- Right on wide screens (CSS order): Visual Scene Gallery & Photo-to-Lyric Binding Workbench -->
       <div class="panel">
         <div class="panel-header">
@@ -1117,57 +1280,200 @@
             <button class="btn btn-sm btn-gold" id="btnBatchUploadScenes" onclick="document.getElementById('hiddenBatchSceneUpload').click()" title="依檔名順序，從最後一張照片的下一格接著放（不會蓋掉已有的照片；要整組換新請先按「全刪光」）。也可以把多張照片直接拖到某一格，從那一格開始依序放（會蓋掉那幾格）">📁 批次選取多張圖片依序放入</button>
             <button class="btn btn-sm" id="btnAddSinglePhoto" onclick="triggerUploadNextEmptyScene()" title="選取一張圖片直接放入下一個空白槽位">＋ 放入單張照片</button>
             <button class="btn btn-sm" id="btnAddSceneSlot" onclick="addNewSceneSlot()" title="在畫廊最後方新增一個空白照片槽位">＋ 新增照片槽位</button>
-            <!-- [SIGN2MV] simple picture cards: drawn by the app for the parts that have no photo -->
-            <span class="cards-tools" style="display:inline-flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border:1.5px solid rgba(232,121,249,0.75); border-radius:12px; white-space:nowrap; background:linear-gradient(135deg, rgba(168,85,247,0.22), rgba(236,72,153,0.16)); box-shadow:0 0 14px rgba(217,70,239,0.25);">
-              <button class="btn btn-sm" id="btnSimpleCards" style="border:none; color:#fff; font-weight:800; letter-spacing:0.5px; background:linear-gradient(135deg, #a855f7, #ec4899); box-shadow:0 2px 10px rgba(236,72,153,0.45); flex:0 0 auto;" onclick="makeSimpleCards()" title="沒有照片的畫面，由程式依歌詞抽一組簡單的圖卡補上。已經有圖卡時會先問你要不要清掉重抽。不需要網路，不會動你放的照片；畫好的圖卡跟一般照片一樣，可以再換成自己的照片">🎲 圖卡抽抽樂</button>
-              <label for="selCardFollow" style="font-size:12px; color:#f5d0fe; font-weight:600; flex:0 0 auto;">排法</label>
-              <select id="selCardFollow" onchange="cardFollowChanged()" title="照歌詞（預設）：歌詞提到的時段和場景就照它（副歌也是），沒提到的照故事線。故事線：整首歌從早走到晚、副歌固定一個地方。已經有圖卡的歌，要按「🎲 圖卡抽抽樂」重抽才會換排法" style="font-size:12px; padding:3px 6px; width:auto; min-width:0; flex:0 0 auto;">
-                <option value="lyrics">照歌詞</option>
-                <option value="story">故事線</option>
-              </select>
-              <span id="cardsFollowNote" style="display:none; font-size:12px; color:#fde68a; flex:0 1 auto; white-space:normal;"></span>
-              <label for="selCardStyle" style="font-size:12px; color:#f5d0fe; font-weight:600; flex:0 0 auto;">畫風</label>
-              <select id="selCardStyle" onchange="cardStyleChanged(); cardThemeFill(true)" title="十種免顯卡原創畫風，每台電腦都能快速繪製、共用十種色調：極簡_claude（平塗漫畫風）；極簡_claude・SVG（同樣的畫面，用向量畫：線條更平滑、柔和光影，夜景有燈光光暈；每張約 1 秒）；四種極簡_gemini（Pillow 繪製：現代／古風／可愛／科幻，含16種五官表情）；四種極簡_SVG（向量貝茲曲線＋漸層光暈＋resvg-py 渲染：現代／古風／可愛／科幻）。AI 繪圖：用這台電腦的顯示卡畫（每張約 9 秒），第一次會先下載約 15 GB 的模型；水彩質感，每張圖卡是同一對人物。AI 有四種：「一般」照圖卡的計畫畫、看得到臉；「不露臉」人物都畫成背影、側身或臉轉開；「純風景」只畫場景、光線、天氣和東西，沒有人；「小人物」是風景裡有遠遠的小小人影" style="font-size:12px; padding:3px 6px; width:auto; min-width:0; flex:0 0 auto; border-color:rgba(232,121,249,0.6);">
-                <option value="simple">極簡_claude</option>
-                <option value="claude_svg">極簡_claude・SVG</option>
-                <option value="gemini_svg_modern">極簡_SVG・現代（推薦）</option>
-                <option value="gemini_svg_ancient">極簡_SVG・古風（推薦）</option>
-                <option value="gemini_svg_cute">極簡_SVG・可愛（推薦）</option>
-                <option value="gemini_svg_scifi">極簡_SVG・科幻（推薦）</option>
-                <option value="gemini">極簡_gemini・現代</option>
-                <option value="gemini_ancient">極簡_gemini・古風</option>
-                <option value="gemini_cute">極簡_gemini・可愛</option>
-                <option value="gemini_scifi">極簡_gemini・科幻</option>
-                <option value="kplain">AI 繪圖・一般</option>
-                <option value="kaway">AI 繪圖・不露臉</option>
-                <option value="knone">AI 繪圖・純風景</option>
-                <option value="ksmall">AI 繪圖・小人物</option>
-                <option value="kcinema_away">AI 電影寫實・不露臉（推薦）</option>
-                <option value="kcinema_none">AI 電影寫實・純風景</option>
-                <option value="kcinema_small">AI 電影寫實・小人物</option>
-                <option value="kcinema_ancient">AI 古風電影・意境實拍</option>
-                <option value="kcinema_plain">AI 電影寫實・人物</option>
-              </select>
-              <label for="selCardTone" style="font-size:12px; color:#f5d0fe; font-weight:600; flex:0 0 auto;">色調</label>
-              <select id="selCardTone" onchange="cardThemeFill(true)" title="整首歌的圖卡用同一種色調，極簡和 AI 繪圖都會套用（已經畫好的圖卡要重畫才會換）" style="font-size:12px; padding:3px 6px; width:auto; min-width:0; flex:0 0 auto; border-color:rgba(232,121,249,0.6);">
-                <option value="fresh">清新</option>
-                <option value="warm">暖色復古</option>
-                <option value="night">夜藍</option>
-                <option value="manga">黑白漫畫</option>
-                <option value="sepia">老照片棕褐</option>
-                <option value="faded">褪色底片</option>
-                <option value="pastel">粉彩柔和</option>
-                <option value="vivid">鮮豔</option>
-                <option value="teal">青橘電影感</option>
-                <option value="dream">紫粉夢幻</option>
-              </select>
-              <span id="cardsRedrawHint" style="font-size:12px; color:#f5d0fe; flex:0 1 auto; white-space:normal;">💡 AI 畫的圖卡哪一張不滿意，用那一張圖下面的「🎨 重畫…」選單只重畫那一張（可選原模式、不露臉、純風景、小人物）</span>
-            </span>
           </div>
+        </div>
+        <!-- [SIGN2MV A/B/C] Storyboard Studio: 3 clearly separated image-generation & AI collaboration routes -->
+        <div id="storyboardStudio" class="sb-studio">
+          <div class="sb-tabs" role="tablist">
+            <button type="button" class="sb-tab" data-route="cloud" onclick="switchStoryboardTab('cloud')">
+              <span class="sb-tab-title">☁️ 雲端旗艦 AI（路線 A）</span>
+              <span class="sb-tab-sub">自帶 API Key・定妝照鎖臉・最高畫質・免顯卡</span>
+            </button>
+            <button type="button" class="sb-tab active" data-route="local" onclick="switchStoryboardTab('local')">
+              <span class="sb-tab-title">💻 本機免費生圖（路線 B）</span>
+              <span class="sb-tab-sub">0 元免 Key・極簡 10 畫風＋本機 GPU FLUX.2</span>
+            </button>
+          </div>
+
+          <!-- Route A: BYOK Cloud Flagship AI -->
+          <div id="sbPaneCloud" class="sb-pane">
+            <div class="sb-subbox" style="border-color:rgba(56,189,248,0.35);">
+              <div class="sb-subbox-head" style="color:#7dd3fc;">
+                <span>🔑 雲端 API 設定（Key 只存在本機 config，不寫入專案也不進 git）</span>
+                <span id="cloudKeyBadge" class="sb-badge warn">⚠️ 尚未設定 API Key</span>
+              </div>
+              <div class="sb-row">
+                <label style="color:#bae6fd; font-weight:700;">供應商</label>
+                <select id="selCloudProvider" onchange="onCloudProviderChanged()" style="font-size:12px; padding:4px 6px;">
+                  <option value="gemini">Google Gemini（Nano Banana 推薦）</option>
+                  <option value="openai">OpenAI（GPT-Image 2.6）</option>
+                </select>
+                <label style="color:#bae6fd; font-weight:700;">模型</label>
+                <select id="selCloudModel" onchange="onCloudModelSelectChanged()" style="font-size:12px; padding:4px 6px; max-width:290px;"></select>
+                <input type="text" id="inpCloudModelCustom" placeholder="自訂 Model ID..." style="display:none; width:190px; font-size:12px; padding:4px 7px;" />
+                <span id="cloudQualityWrap" style="display:none; align-items:center; gap:5px;">
+                  <label style="color:#bae6fd; font-weight:700;">畫質</label>
+                  <select id="selCloudQuality" style="font-size:12px; padding:4px 6px;">
+                    <option value="medium">標準 (medium)</option>
+                    <option value="high">高畫質 (high)</option>
+                  </select>
+                </span>
+              </div>
+              <div class="sb-row">
+                <input type="password" id="inpCloudApiKey" autocomplete="off" placeholder="輸入你的 API Key（儲存後只顯示遮罩）" style="flex:1; min-width:210px; font-size:12px; padding:5px 8px;" />
+                <input type="text" id="inpCloudBaseUrl" placeholder="（選填）自訂 API 端點 URL" style="width:210px; font-size:12px; padding:5px 8px;" title="使用官方 API 時請留空；使用相容代理端點時可填入 https://..." />
+                <button type="button" class="btn btn-sm" id="btnSaveCloudKey" onclick="saveCloudApiConfig()" style="border-color:rgba(56,189,248,0.65); color:#bae6fd;">💾 儲存設定</button>
+                <button type="button" class="btn btn-sm" id="btnTestCloudKey" onclick="testCloudApiConfig()">🔌 測試連線</button>
+                <button type="button" class="btn btn-sm" id="btnClearCloudKey" onclick="clearCloudApiKey()" style="border-color:rgba(248,113,113,0.5); color:#fca5a5;">🗑️ 清除 Key</button>
+              </div>
+            </div>
+
+            <div class="sb-subbox" style="border-color:rgba(56,189,248,0.28);">
+              <div class="sb-subbox-head" style="color:#bae6fd;">
+                <span>👤 給 AI 參考的人物／定妝照（選填，<span id="cloudRefCount">0</span>/3 張）</span>
+                <label style="display:inline-flex; align-items:center; gap:5px; font-weight:600; cursor:pointer; color:#e0f2fe;">
+                  <input type="checkbox" id="chkCloudUseRefs" checked style="width:14px; height:14px; accent-color:#38bdf8;" />
+                  <span>生圖時帶入定妝照（純風景鏡自動略過）</span>
+                </label>
+              </div>
+              <div class="sb-ref-strip">
+                <div id="cloudRefList" class="sb-ref-strip"></div>
+                <label class="btn btn-sm" style="cursor:pointer; border-color:rgba(56,189,248,0.6); color:#bae6fd;">
+                  ＋ 上傳定妝照
+                  <input type="file" id="inpRefPhotoUpload" accept="image/*" style="display:none;" onchange="uploadRefPhotoFile(this)" />
+                </label>
+                <span style="font-size:11.5px; color:#94a3b8;">可自己上傳或下方一鍵讓 AI 先試鏡生定妝照（1～2 張最穩）；沒放也不影響生圖。</span>
+              </div>
+              <div class="sb-row" style="padding-top:4px; border-top:1px dashed rgba(56,189,248,0.22);">
+                <select id="selCloudCastRole" style="font-size:12px; padding:4px 6px;">
+                  <option value="female">女主角</option>
+                  <option value="male">男主角</option>
+                  <option value="couple">情侶雙人</option>
+                  <option value="custom">自訂描述</option>
+                </select>
+                <input type="text" id="inpCloudCastDesc" placeholder="（選填）描述外貌／服裝，例如：長髮溫柔氣質女生、白毛衣" style="flex:1; min-width:190px; font-size:12px; padding:4px 8px;" />
+                <button type="button" class="btn btn-sm" id="btnCloudGenRef" onclick="generateRefPhoto('cloud')" style="border-color:rgba(56,189,248,0.75); color:#e0f2fe; background:rgba(14,165,233,0.22); font-weight:700;">✨ AI 生成定妝照</button>
+              </div>
+            </div>
+
+            <div class="sb-row">
+              <button type="button" class="btn btn-sm" id="btnCloudGenerate" onclick="startCloudCards()" style="border:none; color:#fff; font-weight:800; background:linear-gradient(135deg, #0284c7, #6366f1); box-shadow:0 2px 10px rgba(56,189,248,0.35);">☁️ 雲端 AI 批次生圖</button>
+              <label style="color:#bae6fd; font-weight:600;">來源</label>
+              <select id="selCloudSource" style="font-size:12px; padding:4px 6px;">
+                <option value="auto">自動（有導演劇本優先）</option>
+                <option value="director">依導演劇本 Prompt</option>
+                <option value="lyrics">依歌詞自動電影分鏡</option>
+              </select>
+              <label style="color:#bae6fd; font-weight:600;">畫風</label>
+              <select id="selCloudLook" style="font-size:12px; padding:4px 6px;">
+                <option value="cinema_real">電影寫實</option>
+                <option value="cinema_film">台式膠片</option>
+                <option value="cinema_ancient">古風電影</option>
+              </select>
+              <label style="color:#bae6fd; font-weight:600;">人物</label>
+              <select id="selCloudPeople" style="font-size:12px; padding:4px 6px;">
+                <option value="">自然露臉（搭定妝照推薦）</option>
+                <option value="away">背影／不露臉</option>
+                <option value="none">純風景</option>
+                <option value="small">遠景小人物</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Route B: Local Free Generation (Minimalist + Local GPU FLUX.2 klein 4B) -->
+          <div id="sbPaneLocal" class="sb-pane active">
+            <!-- B1: Zero-GPU Minimalist 10 styles -->
+            <div class="sb-subbox simple-only" style="border-color:rgba(232,121,249,0.45); background:linear-gradient(135deg, rgba(168,85,247,0.12), rgba(236,72,153,0.08));">
+              <div class="sb-subbox-head" style="color:#f5d0fe;">
+                <span>極簡圖卡</span><span id="simpleCardCount" style="color:#e9d5ff" role="status"></span>
+                <span id="cardsFollowNote" style="display:none; font-size:11.5px; color:#fde68a; font-weight:600;"></span>
+              </div>
+              <div class="sb-row">
+                <button class="btn btn-sm" id="btnSimpleCards" style="border:none; color:#fff; font-weight:800; letter-spacing:0.4px; background:linear-gradient(135deg, #a855f7, #ec4899); box-shadow:0 2px 10px rgba(236,72,153,0.38);" onclick="makeSimpleCards()" title="沒有照片的畫面，由程式依歌詞抽一組簡單的圖卡補上。已經有圖卡時會先問你要不要清掉重抽。不需要網路，不會動你放的照片；畫好的圖卡跟一般照片一樣，可以再換成自己的照片">🎲 極簡圖卡抽抽樂</button>
+                <label for="selCardFollow" style="font-size:12px; color:#f5d0fe; font-weight:600;">排法</label>
+                <select id="selCardFollow" onchange="cardFollowChanged()" title="照歌詞（預設）：歌詞提到的時段和場景就照它（副歌也是），沒提到的照故事線。故事線：整首歌從早走到晚、副歌固定一個地方。已經有圖卡的歌，要按「🎲 圖卡抽抽樂」重抽才會換排法" style="font-size:12px; padding:3px 6px;">
+                  <option value="lyrics">照歌詞</option>
+                  <option value="story">故事線</option>
+                </select>
+                <label for="selCardStyle" style="font-size:12px; color:#f5d0fe; font-weight:600;">極簡畫風</label>
+                <select id="selCardStyle" onchange="cardStyleChanged(); cardThemeFill(true)" title="十種免顯卡原創畫風，每台電腦都能快速繪製、共用十種色調" style="font-size:12px; padding:3px 6px; border-color:rgba(232,121,249,0.55);">
+                  <option value="simple">極簡_claude</option>
+                  <option value="claude_svg">極簡_claude・SVG</option>
+                  <option value="gemini_svg_modern">極簡_SVG・現代（推薦）</option>
+                  <option value="gemini_svg_ancient">極簡_SVG・古風（推薦）</option>
+                  <option value="gemini_svg_cute">極簡_SVG・可愛（推薦）</option>
+                  <option value="gemini_svg_scifi">極簡_SVG・科幻（推薦）</option>
+                  <option value="gemini">極簡_gemini・現代</option>
+                  <option value="gemini_ancient">極簡_gemini・古風</option>
+                  <option value="gemini_cute">極簡_gemini・可愛</option>
+                  <option value="gemini_scifi">極簡_gemini・科幻</option>
+                </select>
+                <label for="selCardTone" style="font-size:12px; color:#f5d0fe; font-weight:600;">共用色調</label>
+                <select id="selCardTone" onchange="cardThemeFill(true)" title="整首歌的圖卡用同一種色調，極簡和本機 AI 繪圖都會套用（已經畫好的圖卡要重畫才會換）" style="font-size:12px; padding:3px 6px; border-color:rgba(232,121,249,0.55);">
+                  <option value="fresh">清新</option>
+                  <option value="warm">暖色復古</option>
+                  <option value="night">夜藍</option>
+                  <option value="manga">黑白漫畫</option>
+                  <option value="sepia">老照片棕褐</option>
+                  <option value="faded">褪色底片</option>
+                  <option value="pastel">粉彩柔和</option>
+                  <option value="vivid">鮮豔</option>
+                  <option value="teal">青橘電影感</option>
+                  <option value="dream">紫粉夢幻</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- B2: Local NVIDIA GPU FLUX.2 klein 4B (Free Offline + Character Ref Conditioning) -->
+            <div class="sb-subbox" style="border-color:rgba(192,132,252,0.4);">
+              <div class="sb-subbox-head" style="color:#ddd6fe;">
+                <span>🖥️ NVIDIA 顯卡・本機 FLUX.2 klein 4B（0 元離線・約 9 秒／張）</span>
+                <span id="localGpuBadge" class="sb-badge">偵測顯卡中…</span>
+              </div>
+              <div class="sb-row">
+                <button type="button" class="btn btn-sm" id="btnLocalGpuCards" onclick="startLocalGpuCards()" style="border-color:#c084fc; color:#f3e8ff; font-weight:800; background:rgba(126,34,206,0.35);">🎨 本機 GPU 生圖</button>
+                <label for="selLocalAiSource" style="font-size:12px; color:#ddd6fe; font-weight:600;">來源</label>
+                <select id="selLocalAiSource" style="font-size:12px; padding:3px 6px;">
+                  <option value="lyrics">依歌詞自動分鏡</option>
+                  <option value="director">依導演劇本 Prompt</option>
+                </select>
+                <label for="selLocalAiStyle" style="font-size:12px; color:#ddd6fe; font-weight:600;">AI 畫風</label>
+                <select id="selLocalAiStyle" onchange="localAiStyleChanged()" style="font-size:12px; padding:3px 6px; border-color:rgba(192,132,252,0.55);">
+                  <option value="kcinema_away">AI 電影寫實・不露臉（推薦）</option>
+                  <option value="kcinema_none">AI 電影寫實・純風景</option>
+                  <option value="kcinema_small">AI 電影寫實・小人物</option>
+                  <option value="kcinema_ancient">AI 古風電影・意境實拍</option>
+                  <option value="kcinema_plain">AI 電影寫實・人物</option>
+                  <option value="kplain">AI 水彩動畫・一般</option>
+                  <option value="kaway">AI 水彩動畫・不露臉</option>
+                  <option value="knone">AI 水彩動畫・純風景</option>
+                  <option value="ksmall">AI 水彩動畫・小人物</option>
+                </select>
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; color:#e9d5ff;" title="把角色定妝照送給 FLUX.2 klein 4B 當參考圖（純風景鏡自動略過）">
+                  <input type="checkbox" id="chkLocalUseRefs" onchange="this.dataset.touched='1'" style="width:14px; height:14px; accent-color:#c084fc;" />
+                  <span>🔗 套用定妝照（<span id="localRefCount">0</span> 張）</span>
+                </label>
+                <button type="button" class="btn btn-sm" onclick="document.getElementById('inpRefPhotoUpload').click()" title="上傳角色定妝照（路線 A 與 B 共用）">👤 上傳定妝照</button>
+              </div>
+              <div class="sb-row" style="padding-top:4px; border-top:1px dashed rgba(192,132,252,0.22);">
+                <div id="localRefList" class="sb-ref-strip"></div>
+                <select id="selLocalCastRole" style="font-size:12px; padding:4px 6px;">
+                  <option value="female">女主角</option>
+                  <option value="male">男主角</option>
+                  <option value="couple">情侶雙人</option>
+                  <option value="custom">自訂描述</option>
+                </select>
+                <input type="text" id="inpLocalCastDesc" placeholder="（選填）描述主角外貌／服裝（本機離線免費試鏡）" style="flex:1; min-width:170px; font-size:12px; padding:4px 8px;" />
+                <button type="button" class="btn btn-sm" id="btnLocalGenRef" onclick="generateRefPhoto('local')" style="border-color:rgba(192,132,252,0.75); color:#f3e8ff; background:rgba(126,34,206,0.28); font-weight:700;">✨ 本機 AI 生成定妝照</button>
+              </div>
+              <div id="cardsRedrawHint" style="font-size:11.5px; color:#c4b5fd;">💡 AI 畫的圖卡哪一張不滿意，用那一張圖下面的「🎨 重畫…」選單只重畫那一張（雲端畫的會用雲端重畫、本機畫的會用本機重畫）。</div>
+            </div>
+          </div>
+
         </div>
         <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">
           💡 每張照片卡片可直接<strong>拖曳/點擊換圖</strong>（支援一次拖曳或批次選取<strong>多張分鏡圖</strong>依序自動填入），並在卡片下方<strong>調整起迄時間（改一張前後張自動連動銜接）</strong>或修改歌詞！
-          <br>🎼 卡片下拉可選 <strong>🌟 前奏／🎻 間奏／🎬 尾奏</strong>：畫面字幕會變成「～ 前奏 ～」這類字樣，左側歌詞也會跟著加上 <strong>[Scene NN] ～ X奏 ～</strong>。
+          <span class="simple-only"><br>🎼 抽圖卡時，前奏、間奏與片尾各有專屬圖片，優先於歌詞框裡的 Scene 編號。</span>
         </div>
         <div id="step2StatusBox" class="inline-status-box" style="display:none; margin-bottom:10px;"></div>
         <div class="scene-gallery-grid" id="sceneGalleryGrid">
@@ -1178,10 +1484,12 @@
           <div class="inst-head">
             <div class="panel-title" style="font-size:15px;">🎼 前奏／間奏／尾奏</div>
             <span style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <span class="simple-only" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span style="font-size:12px; color:var(--text-muted);" title="Whisper 偵測到人聲停這麼久以上，才算間奏">人聲停</span>
               <input type="number" id="inpIvMinGap" value="8" min="2" max="60" step="1" style="width:56px; padding:3px 6px;" />
               <span style="font-size:12px; color:var(--text-muted);">秒以上</span>
               <button class="btn btn-sm" id="btnDetectInterludes" onclick="detectInterludes()" title="用 Whisper 辨識到的每個字的時間，找出人聲停很久的地方">🔍 自動找間奏</button>
+              </span>
               <button class="btn btn-sm btn-gold" id="btnAddInterlude" onclick="addInterlude()" title="從目前播放位置加一段 8 秒間奏（可再改時間）">＋ 新增間奏</button>
             </span>
           </div>
@@ -1195,14 +1503,44 @@
 
       <!-- Left on wide screens (CSS order): Paste Full Lyrics / Subtitles Panel -->
       <div class="panel">
+        <div class="director-only">
+          <div class="panel-header">
+            <div class="panel-title">導演分鏡</div>
+            <button type="button" class="btn btn-sm" id="directorTimeline" onclick="toggleTimelineDrawer(true); document.getElementById('btnToggleTimeline').scrollIntoView({block:'center'})">微調分鏡時間</button>
+          </div>
+          <div class="board-note" id="boardLyricsHint"></div>
+        </div>
+          <div id="sbPaneExternal" class="director-only">
+            <div class="sb-subbox" style="border-color:rgba(52,211,153,0.4); background:linear-gradient(135deg, rgba(16,185,129,0.10), rgba(59,130,246,0.08));">
+              <div class="sb-subbox-head" style="color:#a7f3d0;">
+                <span>劇本與外部照片</span>
+                <span id="extStatusSummary" class="sb-badge">尚未匯入導演劇本</span>
+              </div>
+              <div class="sb-row">
+                <button type="button" class="btn btn-sm" id="btnDirectorRule" onclick="downloadDirectorRule()" style="border-color:rgba(52,211,153,0.6); color:#a7f3d0;">📜 下載 AI Rule (.md)</button>
+                <button type="button" class="btn btn-sm" onclick="copyDirectorRule()">📋 複製 AI Rule</button>
+                <button type="button" class="btn btn-sm" onclick="copyDirectorPromptForAI()" style="border-color:rgba(56,189,248,0.6); color:#bae6fd;">🪄 複製單曲指示詞</button>
+                <button type="button" class="btn btn-sm" id="btnDirectorTemplate" onclick="downloadDirectorTemplate()">📋 匯出範本</button>
+              </div>
+              <div class="sb-row">
+                <button type="button" class="btn btn-sm" id="btnDirectorImport" onclick="openDirectorModal()" style="border-color:rgba(129,140,248,0.7); color:#c7d2fe; font-weight:700;">🎬 匯入導演 JSON</button>
+                <button type="button" class="btn btn-sm" id="btnPickExtFolder" onclick="pickAndBindExternalFolder()" style="border-color:rgba(250,204,21,0.65); color:#fef08a;" title="開啟 Windows 資料夾選擇視窗，指定或更換外部 AI 分鏡圖所在的資料夾，選完立即同步">📂 選擇／更換資料夾</button>
+                <button type="button" class="btn btn-sm" id="btnResyncExtPhotos" onclick="resyncExternalPhotos()" style="border-color:rgba(52,211,153,0.65); color:#d1fae5;" title="在外部資料夾微調或重畫了幾張分鏡圖後，按一下直接增量同步新圖進分鏡牆，不必重貼 JSON">🔄 熱同步外部照片</button>
+                <span id="extLinkedDir" onclick="pickAndBindExternalFolder()" style="font-size:11.5px; color:#94a3b8; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px;" title="點擊更換外部圖庫資料夾">尚未綁定外部圖庫資料夾</span>
+              </div>
+            </div>
+          </div>
+        <div id="directorLens" class="director-only"></div>
         <div class="panel-header">
-          <div class="panel-title">📝 一鍵貼上整首歌詞 / 字幕區</div>
+          <div class="panel-title lyrics-input">歌詞與字幕</div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <div class="lyrics-input" style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm" onclick="document.getElementById('inpPasteLyrics').value=''; setInlineStatus('step3StatusBox', 'ok', '🧹 已清空歌詞輸入框，請貼入新歌詞或直接點下方 Whisper 按鈕。');" title="清空下方文字框以便重新貼上歌詞">🧹 清空</button>
             <button class="btn btn-sm" onclick="pasteLyricsFromClipboard()" title="把剪貼簿裡的歌詞貼進下方文字框（取代原本的內容）">📋 貼上剪貼簿</button>
             <button class="btn btn-sm" onclick="exportLyricsToBox('plain'); setInlineStatus('step3StatusBox', 'ok', '📋 已載入目前時間軸的純歌詞。');" title="將目前時間軸的純歌詞載入下方文字框">📋 純歌詞</button>
             <button class="btn btn-sm" onclick="exportLyricsToBox('scene_tag'); setInlineStatus('step3StatusBox', 'ok', '🖼️ 已載入含 [Scene XX] 照片編號的歌詞。');" title="匯出 [Scene 01] 歌詞 對照格式">🖼️ 含照片編號</button>
             <button class="btn btn-sm" onclick="exportLyricsToBox('lrc'); setInlineStatus('step3StatusBox', 'ok', '⏱️ 已載入含 [MM:SS.xx] 時間碼的 LRC 歌詞。');" title="將目前時間軸匯出為 [MM:SS.xx] LRC 格式">⏱️ 含時間碼</button>
+            </div>
             <span style="display:inline-flex; gap:4px; align-items:center;" title="把目前時間軸（每段的起迄時間、字幕、照片）存成檔案，之後生影片可以用">
               <select id="selLyricExport" style="padding:3px 6px; font-size:12px;">
                 <option value="csv">CSV 分鏡表（Excel）</option>
@@ -1214,10 +1552,11 @@
             </span>
           </div>
         </div>
+        <div class="lyrics-input">
         <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">
           💡 一行一句歌詞貼在下方（支援純文字、`[Scene 05] 歌詞` 指定照片格式、或 `[00:23.22] 歌詞` 時間碼格式）：
           <br>🎼 前奏／間奏／尾奏請寫成 <strong style="color:var(--gold);">[Scene 01] ～ 前奏 ～</strong>、<strong style="color:var(--gold);">[Scene 07] ～ 間奏 ～</strong>、<strong style="color:var(--gold);">[Scene 20] ～ 尾奏 ～</strong>（前後一定要加 ～，半形 ~ 也可以；Scene 編號＝用哪張照片）。
-          <br>👉 也可以在右邊照片卡的下拉選「🌟 前奏／🎻 間奏／🎬 尾奏」，這裡會自動加上那一行。前奏、尾奏沒寫的話，程式會自動做，照片用第一句／最後一句的。
+          <br>👉 前奏和尾奏可自動補上。抽圖卡後會各用專屬圖片，未放圖時才沿用相鄰歌詞的照片。
           <br>🔢 沒寫 [Scene NN] 的行照「第幾行」對照片（前奏／間奏／尾奏行也算一張）：第 1 行＝Scene 01、第 2 行＝Scene 02……
         </div>
         <!-- [Claude 2026-11-15] 使用者要求：帶入歌曲庫時間、LRC 全部定錨放在歌詞框正上方 -->
@@ -1232,6 +1571,8 @@
         </div>
         <textarea id="inpPasteLyrics" class="lyrics-textarea" placeholder="在此貼上整首歌詞（一行一句）...&#10;例如：&#10;是幸福是不幸 環境來造成&#10;恩恩怨怨分未清 何必抱不平"></textarea>
 
+        </div>
+        <div class="simple-only" id="simpleAlignment"></div>
         <!-- Golden Rule #3 & #4 Parameter Bar: 0.40s Cosine Crossfade + -0.70s Early Lead -->
         <div style="margin-top:10px; padding:9px 12px; background:#0b111e; border:1px solid rgba(245,215,135,0.35); border-radius:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12.5px;">
           <div style="display:flex; align-items:center; gap:6px;">
@@ -1278,6 +1619,7 @@
             <span style="color:var(--gold); font-weight:800;">🎚️ 唱歌時顯示頻譜跳動</span>
           </label>
           <span style="display:inline-flex; align-items:center; gap:4px;" title="頻譜柱的顏色">
+            <label for="selSpectrumColor">頻譜顏色</label>
             <select id="selSpectrumColor" onchange="onSpectrumColorPreset()" style="padding:3px 6px; font-size:12px;">
               <option value="#f5d787">金色</option>
               <option value="#34d399">翠綠</option>
@@ -1288,26 +1630,32 @@
             </select>
             <input type="color" id="inpSpectrumColor" value="#f5d787" oninput="onSpectrumColorPicked()" style="width:30px; height:24px; padding:0; border:none; background:none; cursor:pointer;" />
           </span>
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" title="唱到哪個字，那個字就變金色（用 Whisper 辨識到的每個字的時間）">
-            <input type="checkbox" id="chkKaraoke" checked onchange="onKaraokeToggle()" style="width:16px; height:16px; accent-color:var(--gold);" />
-            <span style="color:var(--gold); font-weight:800;">✨ 字幕逐字變金</span>
-          </label>
-          <select id="selKaraokeTiming" onchange="onKaraokeTimingChange()" style="padding:3px 6px; font-size:12px;" title="跟著人聲：歌詞第幾個字對到唱出來的第幾個音（台語被聽成國語同音字也照位置配）。平均分散：第一個字在開口時亮、最後一個字在最後一個音時亮，中間平均">
-            <option value="voice">🎤 跟著人聲</option>
-            <option value="even">📏 平均分散（頭尾對人聲）</option>
-          </select>
-          <span style="display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="金色比人聲早一點亮，看的人有反應時間（0～1 秒，預設 0.30）">
-            <span style="color:var(--gold); font-weight:800;">金色提前</span>
-            <input type="number" id="inpKaraokeAdvance" value="0.30" step="0.05" min="0" max="1" style="width:58px; padding:3px 5px;" onchange="onKaraokeAdvanceChange()" />
-            <span style="color:var(--text-muted);">秒</span>
-          </span>
-          <div style="display:flex; align-items:center; gap:6px;">
+          <section class="lyric-settings" aria-label="歌詞顏色">
+            <div class="lyric-row">
+              <label for="selKaraokeTiming" class="lyric-head">歌詞顯示</label>
+              <select id="selKaraokeTiming" onchange="onKaraokeTimingChange()">
+                <option value="fixed">固定字色</option>
+                <option value="voice">🎤 跟著人聲</option>
+                <option value="even">📏 平均分散（頭尾對人聲）</option>
+              </select>
+              <label id="karaokeLead" class="lyric-row">
+                <span>變色提前</span>
+                <input type="number" id="inpKaraokeAdvance" value="0.30" step="0.05" min="0" max="1" style="width:62px; padding:3px 5px;" onchange="onKaraokeAdvanceChange()" />
+                <span>秒</span>
+              </label>
+              <span class="lyric-sample" id="lyricSample"></span>
+            </div>
+            <div id="lyricPaintRows"></div>
+            <div id="lyricTimingNotice" hidden>這個專案沒有逐字時間，會依每句長度平均變色。</div>
+            <div id="lyricStyleNotice" hidden>可用「即時對字幕」查看新字色，成品 MV 需重新渲染。</div>
+          </section>
+          <div class="lyrics-input" style="display:flex; align-items:center; gap:6px;">
             <span style="color:#86efac; font-weight:800;">⏪ 字幕提前進字：</span>
             <input type="number" id="inpEarlyLead" value="-0.70" step="0.05" max="0.00" min="-2.00" style="width:72px; padding:4px 6px;" onchange="syncProjectFields()" />
             <span style="color:var(--text-muted);">秒</span>
             <button type="button" class="btn btn-sm" id="btnApplyEarlyLeadNow" onclick="triggerApplyEarlyLead()">套用提前</button>
           </div>
-          <div style="display:flex; align-items:center; gap:6px;">
+          <div class="lyrics-input" style="display:flex; align-items:center; gap:6px;">
             <span style="color:#38bdf8; font-weight:800;">⏩ 間奏/片尾延展：</span>
             <input type="number" id="inpTailExtend" value="2.50" step="0.25" min="0.50" max="8.00" style="width:66px; padding:4px 6px;" onchange="syncProjectFields()" />
             <span style="color:var(--text-muted);">秒</span>
@@ -1333,10 +1681,7 @@
               </select>
             </div>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm" id="btnDirectorImport" onclick="openDirectorModal()" style="border-color:rgba(129,140,248,0.65); color:#c7d2fe;" title="匯入由外部 AI 寫好的 director.json（或 My_song 剪輯設定），支援本機 AI 依劇本繪圖或外部照片精準運鏡">🎬 導演 JSON</button>
-              <button type="button" class="btn btn-sm" id="btnDirectorTemplate" onclick="downloadDirectorTemplate()" title="依目前時間軸匯出一份標準 director.json 範本，交給任意 AI 填寫分鏡與意境後再匯入">📋 匯出範本</button>
-              <button type="button" class="btn btn-sm" id="btnDirectorRule" onclick="downloadDirectorRule()" style="border-color:rgba(56,189,248,0.55); color:#bae6fd;" title="下載給 AI 看的通用生圖與導演 JSON 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給 Codex / Gemini / Claude / ChatGPT 或存成 AGENTS.md">📜 下載 AI Rule</button>
-              <button type="button" class="btn btn-sm" id="btnCinemaDownloadModels" onclick="downloadCinemaModels()" style="display:none; border-color:#fbbf24; color:#fde68a;" title="下載選用的深度估計與人臉關鍵點模型（共約 103 MB，存於 SIGN2MV/models）">⬇️ 下載電影模型</button>
+              <button type="button" class="btn btn-sm" id="btnCinemaDownloadModels" onclick="downloadCinemaModels()" style="display:none; border-color:#fbbf24; color:#fde68a;" title="下載選用的深度、人臉與人物分割模型（共約 119 MB，存於本機模型資料夾）">⬇️ 下載電影模型</button>
             </div>
           </div>
           <div id="cinemaOpts" style="display:none; align-items:center; gap:10px; flex-wrap:wrap; padding-top:4px; border-top:1px solid rgba(148,163,184,0.18);">
@@ -1346,20 +1691,76 @@
               <option value="cinematic" selected>電影感（推薦）</option>
               <option value="dramatic">濃烈戲劇</option>
             </select>
-            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaRack" checked onchange="onCinemaSettingChanged()" /><span>景深轉焦</span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="自動對焦會跟隨運鏡檢查眼周清晰度。雙人可同時清楚或輪流入焦，導演指定的焦點優先。"><input type="checkbox" id="chkCinemaRack" checked onchange="onCinemaSettingChanged()" /><span>景深轉焦</span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="依照片的景深、紋理與樂句，選擇從道具轉到人物或在前後景之間換焦。關閉時仍保留人臉對焦與導演設定。"><input type="checkbox" id="chkCinemaSceneFocus" checked onchange="onCinemaSettingChanged()" /><span>物件與空景轉焦</span></label>
             <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaLight" checked onchange="onCinemaSettingChanged()" /><span>動態體積光</span></label>
             <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaParallax" checked onchange="onCinemaSettingChanged()" /><span>微 2.5D 視差</span></label>
             <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chkCinemaDualEcho" checked onchange="onCinemaSettingChanged()" /><span>雙畫面回憶疊映</span></label>
             <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="自動依歌詞段落與情緒決定緩推／緩拉／橫移"><input type="checkbox" id="chkCinemaMoodAuto" checked onchange="onCinemaSettingChanged()" /><span>情緒自動運鏡</span></label>
           </div>
+          <details id="fxStudio" open>
+            <summary>
+              <svg class="fx-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                <path d="M9.5 3 12 10l6.5 2.5L12 15l-2.5 7L7 15 .5 12.5 7 10zM18.5.5l1.2 3.3L23 5l-3.3 1.2-1.2 3.3-1.2-3.3L14 5l3.3-1.2zM19 16l1 2.5 2.5 1L20 20.5 19 23l-1-2.5-2.5-1 2.5-1z"/>
+              </svg>
+              <span class="fx-heading">
+                <span class="fx-title"><span>GPU 情境特效</span> <span class="fx-count">17 種</span></span>
+                <span id="fxStatus"></span>
+              </span>
+              <span class="fx-toggle"><span class="fx-expand">展開設定</span><span class="fx-collapse">收合設定</span></span>
+            </summary>
+            <div class="fx-body">
+              <div class="fx-grid">
+                <label><span>套用方式</span><select id="fxMode"></select></label>
+                <label><span>編輯範圍</span><select id="fxTarget"></select></label>
+              </div>
+              <div id="fxEdit">
+                <div id="fxChips"></div>
+                <div class="fx-grid">
+                  <label><span>選擇特效</span><select id="fxChoice"></select></label>
+                  <label><span>手動設定</span><select id="fxPolicy">
+                    <option value="follow">沿用原設定</option><option value="set">自訂強度</option><option value="off">停用這項</option>
+                  </select></label>
+                </div>
+                <div id="fxParams" hidden>
+                  <div class="fx-grid">
+                    <label><span><span>強度</span> <output id="fxLevel"></output></span><input type="range" id="fxAmp" min="1" max="100" value="50"></label>
+                    <label id="fxDirBox"><span>方向</span><select id="fxDir"><option value="1">向右</option><option value="-1">向左</option></select></label>
+                    <label id="fxRateBox"><span><span>速度</span> <output id="fxRateValue"></output></span><input type="range" id="fxRate" min="25" max="200" step="1" value="100"></label>
+                    <div class="fx-times">
+                      <label><span>起點 %</span><input type="number" min="0" max="99" id="fxOn" value="0"></label>
+                      <label><span>終點 %</span><input type="number" min="1" max="100" id="fxOff" value="100"></label>
+                    </div>
+                  </div>
+                  <div id="fxCrop" hidden>
+                    <span>在原圖拖曳框選作用區域</span>
+                    <button class="btn btn-sm" type="button" id="fxClearBox">清除範圍</button>
+                    <div id="fxImage"><img alt="" draggable="false"><div hidden></div></div>
+                  </div>
+                </div>
+                <div class="fx-actions">
+                  <button type="button" class="btn btn-gold btn-sm" id="fxSave">套用這項</button>
+                  <button type="button" class="btn btn-sm" id="fxReset">還原此範圍的手動設定</button>
+                </div>
+                <div id="fxHint" role="status"></div>
+              </div>
+              <div id="fxReport" role="status"></div>
+            </div>
+          </details>
           <div id="cinemaStatusNote" style="font-size:11.5px; color:#94a3b8; line-height:1.45;">
             ⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。
           </div>
+          <div id="focusCheckSummary" hidden style="font-size:12px; color:#a7f3d0; margin-top:6px;" role="status"></div>
         </div>
 
+        <details class="simple-only" style="margin-top:12px;">
+          <summary style="cursor:pointer;color:#cbd5e1">進階相片光影設定</summary>
+          <div id="simpleLens"></div>
+        </details>
+        <div class="lyrics-input" id="alignmentControls">
         <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
           <button class="btn btn-gold" id="btnPasteWhisperAlign" onclick="applyPastedLyrics('whisper_align', false)">
-            ⚡ 貼上並依 Whisper 自動對齊 (-0.7s提前＋0.4s轉場＋尾韻延展)
+            ⚡ Whisper 對齊歌詞
           </button>
           <button class="btn" id="btnForceWhisperAlign" onclick="applyPastedLyrics('whisper_align', true)" title="忽略快取，強制重新跑一次 Whisper 語音辨識並對齊（已定錨段落依然保留不動）">
             🔄 強制重跑 Whisper 辨識並對齊
@@ -1379,9 +1780,11 @@
           </button>
         </div>
 
+        <div style="margin-top:8px;font-size:12px;color:#a7f3d0">先定錨唱準的句子，再按對齊。兩個錨點之間若有漏聽，Whisper 會自動重聽空檔。</div>
         <!-- Inline Status & Live Progress Box right below Whisper buttons -->
         <div id="step3StatusBox" class="inline-status-box" style="display:block;">
           💡 <strong>操作狀態待命</strong>：請在上方貼入歌詞（一行一句），再點擊 <strong>「⚡ 貼上並依 Whisper 自動對齊」</strong>，系統會分析音頻並自動填入右側每張照片的時間與歌詞。
+        </div>
         </div>
       </div>
     </div>
@@ -1407,14 +1810,14 @@
             💡 ▶ 只播這一句（唱到結束自動停），🎧 從前 0.5 秒開始聽並預覽畫面；−0.5／+0.5 移動開始或結束（照片之間不留空，相鄰那句的交界會跟著動），📍 設為目前播放位置，+2s 拉長間奏前或片尾的字幕餘韻。
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-sm" onclick="loadOrRunWhisper(false)">⚡ 檢視 Whisper 逐字聲學時間戳</button>
+            <button class="btn btn-sm simple-only" onclick="loadOrRunWhisper(false)">⚡ 檢視 Whisper 逐字聲學時間戳</button>
             <button class="btn btn-sm" onclick="extendPreInterludeAndOutro(2.50)">⏩ 間奏前＆片尾字幕自動延展 +2.5s</button>
             <button class="btn btn-sm" onclick="unlockAllSegments()" title="解除所有段落的定錨鎖定">🔓 全部解除定錨</button>
             <button class="btn btn-sm btn-gold" onclick="addTimelineRow()">＋ 新增時間軸段落</button>
           </div>
         </div>
 
-        <div id="whisperDrawer" style="display:none; margin-bottom:14px;">
+        <div id="whisperDrawer" class="simple-only" style="display:none; margin-bottom:14px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span style="font-size:13px; color:var(--gold); font-weight:700;">🎙️ Whisper 逐字聲學定位紀錄（點擊任一句可跳轉音檔試聽）：</span>
             <button class="btn btn-sm" onclick="document.getElementById('whisperDrawer').style.display='none'">收起</button>
@@ -1511,6 +1914,7 @@
   <input type="file" id="hiddenProjectJsonImport" accept=".json,application/json" style="display:none;" onchange="onProjectJsonFileSelected(event)" />
 
   <script src="sign2mv-mv.js"></script>
+  <script src="shot-effects.js?v=3"></script>
   <script>
     let allProjects = [];
     let availableAudios = [];
@@ -1755,11 +2159,22 @@
           throw new Error(`找不到專案 "${slug}" (HTTP ${res.status})`);
         }
         const data = await res.json();
+        const previousBoard = currentProject?.storyboard_rev;
         currentProject = data.project;
+        if (previousBoard !== currentProject.storyboard_rev) {
+          liveLayerKeys = ['', ''];
+          document.getElementById('step3StatusBox').style.display = 'none';
+        }
+        updateBoardControls();
+        const report = data.verification || {};
+        const sameBoard = report.storyboard ? report.storyboard === document.body.dataset.board
+          : !currentProject.storyboard_other && report.focus_checks?.length === currentProject.timeline?.length;
+        showFocusChecks(sameBoard ? report.focus_checks : []);
+        shotFX.report(sameBoard ? report.effect_checks : []);
         if (data.brand) window.MV_BRAND = data.brand;
         sign2mvFillAudioSelect();
         instrumentPhotos = data.instrument_photos || {};
-        liveKara = []; liveRefreshKaraoke(50);
+        liveKara = []; liveCameraHints = {}; liveRefreshKaraoke(50);
 
         currentScenesList = data.scenes || [];
         // [SIGN2MV] photos come in through this page only: image files that something else wrote into the
@@ -1775,6 +2190,8 @@
         document.getElementById('inpTitle').value = currentProject.title || '';
         document.getElementById('inpTitleSpaced').value = currentProject.title_spaced || '';
         document.getElementById('inpBadge').value = currentProject.badge || (MV_BRAND.badge || '');
+        document.getElementById('chkBadge').checked = currentProject.badge_enabled !== false;
+        document.getElementById('inpBadge').disabled = !document.getElementById('chkBadge').checked;
         document.getElementById('inpLyricist').value = currentProject.lyricist || '';
         document.getElementById('inpComposer').value = currentProject.composer || '';
         document.getElementById('inpOrigSinger').value = currentProject.original_singer || '';
@@ -1817,7 +2234,9 @@
         renderTimelineTable();
         previewSegmentFrame(0);
 
-        showToast(`✔ 已載入《${currentProject.title}》(${currentProject.timeline.length} 個時間軸段落，共 ${currentScenesList.length} 個照片槽位)`);
+        if (data.scene_corrections) {
+          showToast(`已依導演劇本校正 ${data.scene_corrections} 段配圖，保留字幕時間。`);
+        } else showToast(`✔ 已載入《${currentProject.title}》(${currentProject.timeline.length} 個時間軸段落，共 ${currentScenesList.length} 個照片槽位)`);
       } catch (e) {
         updateAudioProbeUI(null, '');
         showToast(`❌ 載入專案失敗：${e.message}`, true);
@@ -1954,7 +2373,7 @@
             </div>
             ` : `
             <div style="font-size:11.5px; color:#9ca9be; background:#090d16; padding:5px 8px; border-radius:6px; border:1px dashed var(--border);">
-              尚未分配歌詞時間（請在左側貼上歌詞並點擊「⚡ 貼上並依 Whisper 自動對齊」）
+              ${currentProject.director_plan ? '尚未指定劇本段落' : '可從左側帶入歌詞，再用 Whisper 對齊。'}
             </div>
             `}
             <select class="scene-lyric-select" onchange="onSceneSelect(${sc.scene_id}, this.value)" title="選擇這張照片要顯示在哪一句歌詞，或當前奏／間奏／尾奏">
@@ -2102,7 +2521,7 @@
             ${isIv ? '' : `
             <div class="inst-row" style="margin:4px 0;">
               <span>顯示：</span>
-              <select class="inst-display" onchange="onInstDisplayChange(${idx}, this.value)" title="名牌卡＝畫面中間的歌名＋作詞作曲卡；照片＋字＝只有照片和下方字幕">
+              <select class="inst-display" onchange="onInstDisplayChange(${idx}, this.value)" title="照片＋字保留左上角署名和下方字幕。選擇名牌卡會在畫面中央加上歌名和署名。">
                 <option value="card" ${seg.display !== 'photo_text' ? 'selected' : ''}>🪪 名牌卡</option>
                 <option value="photo_text" ${seg.display === 'photo_text' ? 'selected' : ''}>🖼️ 照片＋字</option>
               </select>
@@ -2352,6 +2771,7 @@
           });
           // [Claude 2026-10-26] 伺服器會幫間奏補 id（專屬照片用）：帶回畫面上的時間軸
           const data = await res.json().catch(() => null);
+          if (res.status === 409 && sent === currentProject) showToast(data?.detail || '請重新載入分鏡', true);
           const stl = data && data.project && data.project.timeline;
           if (stl && sent === currentProject && stl.length === currentProject.timeline.length) {
             let changed = false;
@@ -2515,8 +2935,9 @@
       if (role === 'intro' || role === 'outro') {
         const seg = role === 'intro' ? tl.find(s => s.type === 'intro') : [...tl].reverse().find(s => s.type === 'outro');
         const name = role === 'intro' ? '前奏' : '尾奏';
-        if (!seg) { showToast(`還沒有${name}卡：請先在左側貼歌詞對齊，程式會自動做出${name}卡`, true); renderSceneGallery(); return; }
+        if (!seg) { showToast(currentProject.director_plan ? '請先在分鏡時間軸加上' + name : '帶入歌詞後會自動建立' + name, true); renderSceneGallery(); return; }
         seg.scene = sid;
+        seg.manual_scene = true;
         const own = instrumentPhotos[instKey(seg)];
         exportLyricsToBox('scene_tag');
         renderSceneGallery(); renderTimelineTable(); liveLayerKeys = ['', '', ''];
@@ -2541,6 +2962,11 @@
         return;
       }
       // 這張照片還沒配到任何一段：在歌詞框依照片順序插入一行
+      if (currentProject.director_plan) {
+        showToast('請先在分鏡時間軸新增間奏，再指定這張照片。', true);
+        renderSceneGallery();
+        return;
+      }
       const box = document.getElementById('inpPasteLyrics');
       const lines = box.value.split(/\r?\n/).filter((x, i, arr) => !(i === arr.length - 1 && x === ''));
       const line = `[${tag}] ～ 間奏 ～`;
@@ -2556,6 +2982,7 @@
       if (!currentProject || !currentProject.timeline) return;
       if (segIdx >= 0 && segIdx < currentProject.timeline.length) {
         currentProject.timeline[segIdx].scene = parseInt(sceneId);
+        currentProject.timeline[segIdx].manual_scene = true;
         renderSceneGallery();
         renderTimelineTable();
         previewSegmentFrame(segIdx);
@@ -2836,8 +3263,9 @@
       const step = (outroStart - introEnd) / Math.max(1, nScenes);
       const titleStr = currentProject.title || '精選金曲';
 
+      const introDisplay = currentProject.timeline?.find(s => s.type === 'intro')?.display || 'photo_text';
       const newTl = [
-        { scene: 1, start: 0.00, end: introEnd, text: `～ 前奏 · ${titleStr} ～`, type: 'intro', note: '開場榮譽名牌卡' }
+        { scene: 1, start: 0.00, end: introEnd, text: `～ 前奏 · ${titleStr} ～`, type: 'intro', display: introDisplay, note: '前奏' }
       ];
       for (let i = 0; i < nScenes; i++) {
         const scNum = i + 1;
@@ -2902,7 +3330,9 @@
       }
     }
 
-    async function applyPastedLyrics(mode, forceWhisper = false) {
+    async function applyPastedLyrics(mode, forceWhisper = false, confirmed = false) {
+      if (!confirmed && mode !== 'replace_text_only' && syncedDirector() &&
+          !confirm('導演劇本已有歌詞和時間。繼續會重新對齊目前的導演版，可能改變間奏和配圖。要繼續嗎？')) return false;
       if (!currentProject) {
         await initStudio();
       }
@@ -3085,6 +3515,7 @@
       const nLocked = lines.filter(x => x.locked).length;
       const mvLocked = tl.filter(s => s.locked).length;
       let msg = `要用歌曲庫調好的 ${lines.length} 句時間，取代目前的字幕和時間嗎？`;
+      if (syncedDirector()) msg += '\n這會更動導演版時間軸，劇本裡的間奏可能被合併。要編輯極簡版可先切換分鏡。';
       if (mvLocked) msg += `\nMV 這邊的 ${mvLocked} 個定錨會先解除。`;
       if (nLocked) msg += `\n歌曲庫錨住的 ${nLocked} 句，在這裡也會是定錨。`;
       msg += '\n你放的照片和自己加的間奏都會留著。';
@@ -3096,7 +3527,7 @@
       document.getElementById('inpPasteLyrics').value = lines
         .map((x, i) => `${stamp(x.start)} ${scenes ? `[Scene ${String(scenes[i]).padStart(2, '0')}] ` : ''}${x.text}`).join('\n');
       tl.forEach(s => { s.locked = false; });
-      if (!(await applyPastedLyrics('lrc_or_even', false))) return;   // 失敗時那邊已經說明了
+      if (!(await applyPastedLyrics('lrc_or_even', false, true))) return;
       const now = (currentProject && currentProject.timeline) || [];
       const segs = now.filter(s => s.type === 'lyric' || s.type === 'interlude');
       let anchored = 0;
@@ -3113,7 +3544,8 @@
       // nothing could be typed there; elsewhere (number boxes, menus, buttons) the focus goes as before
       const act = document.activeElement;
       const typing = act && ((act.tagName === 'INPUT' && /^(text|search|url|email|)$/i.test(act.type || '')) || act.tagName === 'TEXTAREA');
-      if (act && !typing && typeof act.blur === 'function') {
+      // A pending autosave must not dismiss a newly focused effect menu.
+      if (act && !typing && !act.closest('#fxStudio') && typeof act.blur === 'function') {
         act.blur();
       }
       if (!currentProject) return;
@@ -3121,6 +3553,7 @@
       currentProject.title = stripAI(document.getElementById('inpTitle').value);
       currentProject.title_spaced = stripAI(document.getElementById('inpTitleSpaced').value);
       currentProject.badge = stripAI(document.getElementById('inpBadge').value) || (MV_BRAND.badge || '');
+      currentProject.badge_enabled = document.getElementById('chkBadge').checked;
       currentProject.lyricist = stripAI(document.getElementById('inpLyricist').value);
       currentProject.composer = stripAI(document.getElementById('inpComposer').value);
       currentProject.original_singer = stripAI(document.getElementById('inpOrigSinger').value);
@@ -3149,6 +3582,7 @@
         currentProject.cinema_mode = chkCin.checked;
         currentProject.cinema_preset = document.getElementById('selCinemaPreset').value || 'cinematic';
         currentProject.cinema_rack_focus = document.getElementById('chkCinemaRack').checked;
+        currentProject.cinema_scene_focus = document.getElementById('chkCinemaSceneFocus').checked;
         currentProject.cinema_light = document.getElementById('chkCinemaLight').checked;
         currentProject.cinema_parallax = document.getElementById('chkCinemaParallax').checked;
         currentProject.cinema_dual_echo = document.getElementById('chkCinemaDualEcho').checked;
@@ -3324,7 +3758,9 @@
       const st = cinemaStatusCache;
       const dlBtn = document.getElementById('btnCinemaDownloadModels');
       const note = document.getElementById('cinemaStatusNote');
-      const needModel = (cinOn && st && !st.depth_model_ready) || (microOn && st && !st.face_model_ready);
+      document.getElementById('chkCinemaSceneFocus').disabled = !cinOn || !document.getElementById('chkCinemaRack').checked;
+      const needFaces = microOn || (cinOn && document.getElementById('chkCinemaRack').checked);
+      const needModel = st && ((cinOn && (!st.depth_model_ready || !st.person_model_ready || !st.face_model_ready)) || (needFaces && !st.face_model_ready));
       if (dlBtn) dlBtn.style.display = needModel ? '' : 'none';
       const dp = currentProject && currentProject.director_plan;
       const dirTag = dp && dp.shots ? ` · 🎬 已載入導演劇本（${dp.shots.length} 鏡，${dp.prompt_count || 0} 句 Prompt）` : '';
@@ -3332,7 +3768,7 @@
       const minWarn = (cinOn || microOn) && hasMin ? ' ⚠️ 偵測到極簡風圖卡：輸出時將自動對極簡圖卡略過深度與微表情，保留 16-bit GPU 加速防色帶。' : '';
       if (note) {
         if (needModel) {
-          note.innerHTML = `<span style="color:#fde68a;">⚠️ 尚未下載選用電影／人臉模型（共約 103 MB），請點右側「⬇️ 下載電影模型」。</span>${dirTag}`;
+          note.innerHTML = `<span style="color:#fde68a;">⚠️ 尚未下載選用電影與人物模型（共約 119 MB），請點右側「⬇️ 下載電影模型」。</span>${dirTag}`;
         } else if (cinOn || microOn) {
           note.textContent = `🎞️ 已啟用${cinOn ? ' GPU 電影光影' : ''}${cinOn && microOn ? '＋' : ''}${microOn ? '全自動安全微表情' : ''}（即時預覽維持輕量，完整光影／轉焦／微表情於輸出 MV 時由 GPU 渲染）。${dirTag}${minWarn}`;
         } else {
@@ -3347,6 +3783,7 @@
       chkCin.checked = !!p.cinema_mode;
       document.getElementById('selCinemaPreset').value = ['subtle', 'cinematic', 'dramatic'].includes(p.cinema_preset) ? p.cinema_preset : 'cinematic';
       document.getElementById('chkCinemaRack').checked = p.cinema_rack_focus !== false;
+      document.getElementById('chkCinemaSceneFocus').checked = p.cinema_scene_focus !== false;
       document.getElementById('chkCinemaLight').checked = p.cinema_light !== false;
       document.getElementById('chkCinemaParallax').checked = p.cinema_parallax !== false;
       document.getElementById('chkCinemaDualEcho').checked = p.cinema_dual_echo !== false;
@@ -3357,11 +3794,14 @@
       selMs.value = ['0.6', '0.85', '1.1'].includes(ms) ? ms : '0.85';
       updateCinemaControlsUI();
       if (!cinemaStatusCache) refreshCinemaStatus();
+      if (typeof refreshStoryboardStudio === 'function') refreshStoryboardStudio();
     }
     function onCinemaSettingChanged() {
       if (!currentProject) return;
       syncProjectFields();
       updateCinemaControlsUI();
+      shotFX.refresh();
+      liveRefreshKaraoke(100);
       scheduleAutoSave();
     }
     async function downloadCinemaModels() {
@@ -3373,7 +3813,7 @@
         if (!res.ok) throw new Error(data.detail || '下載失敗');
         cinemaStatusCache = data;
         updateCinemaControlsUI();
-        showToast('✅ 電影深度與人臉微表情模型已下載完成！');
+        showToast('✅ 景深、人臉與人物分割模型已下載完成！');
       } catch (e) {
         showToast(`❌ 下載模型失敗：${e.message}`, true);
       } finally {
@@ -3400,7 +3840,7 @@
     }
     async function downloadDirectorRule() {
       try {
-        const res = await fetch('/api/mv/director/rule');
+        const res = await fetch('/api/mv/director/rule', {cache: 'no-store'});
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || '匯出失敗');
         const blob = new Blob([data.rule || ''], { type: 'text/markdown;charset=utf-8' });
@@ -3416,7 +3856,7 @@
     }
     async function copyDirectorRule() {
       try {
-        const res = await fetch('/api/mv/director/rule');
+        const res = await fetch('/api/mv/director/rule', {cache: 'no-store'});
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || '讀取失敗');
         const txt = String(data.rule || '');
@@ -3445,6 +3885,8 @@
       const ta = document.getElementById('inpDirectorJson');
       const dirInp = document.getElementById('inpDirectorSourceDir');
       const info = document.getElementById('directorModalInfo');
+      document.getElementById('directorImportIssue').textContent = '';
+      document.getElementById('chkDirectorPhotos').checked = true;
       const dp = currentProject && currentProject.director_plan;
       const switched = ta.dataset.slug !== currentSlug;
       if (switched) {
@@ -3480,30 +3922,140 @@
     }
     async function pickDirectorSourceFolder() {
       try {
-        const res = await fetch('/api/mv/director/pick_folder', { method: 'POST' });
+        const dirInp = document.getElementById('inpDirectorSourceDir');
+        const dp = currentProject && currentProject.director_plan;
+        const initDir = (dirInp && dirInp.value.trim()) || (dp && dp.resolved_source_dir) || '';
+        const res = await fetch('/api/mv/director/pick_folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ initial_dir: initDir })
+        });
         const data = await res.json();
-        if (data && data.path) {
-          document.getElementById('inpDirectorSourceDir').value = data.path;
+        if (data && data.path && dirInp) {
+          dirInp.value = data.path;
         }
       } catch (e) {
         showToast(`❌ 開啟資料夾選取視窗失敗：${e.message}`, true);
       }
     }
+    let boardBusy = false;
+    const pendingSimpleLyrics = new Map();
+    function syncedDirector() {
+      const dp = currentProject?.director_plan;
+      return !!(dp?.shots?.length && dp.sync_timeline !== false && dp.shots.every(s => s.start != null && s.end != null));
+    }
+    function updateBoardControls() {
+      const p = currentProject, dir = !!p?.director_plan, other = p?.storyboard_other;
+      const active = dir ? 'director' : 'simple';
+      const tl = p?.timeline || [];
+      if (document.body.dataset.board !== active) {
+        document.body.dataset.board = active;
+        document.getElementById('boardSubtitle').textContent = dir
+          ? '導演版 · 音軌與劇本時間' : '極簡版 · 歌詞對齊與圖卡';
+        document.getElementById('whisperDrawer').style.display = 'none';
+        document.getElementById('ivDetectBox').style.display = 'none';
+        document.getElementById('step2StatusBox').style.display = 'none';
+        document.getElementById('simpleAlignment').append(document.getElementById('alignmentControls'));
+        const lens = document.getElementById(dir ? 'directorLens' : 'simpleLens');
+        lens.append(document.getElementById('cinemaPanel'));
+        // Keep the effects editor visible independently of the simple board's advanced settings.
+        const studio = document.getElementById('fxStudio');
+        if (dir) lens.append(studio);
+        else lens.closest('details').after(studio);
+      }
+      // An external script already supplies its own images. A script with
+      // generation prompts can still use either local or cloud generation.
+      document.getElementById('storyboardStudio').hidden = dir && !p.director_plan.prompt_count;
+      for (const id of ['selLocalAiSource','selCloudSource']) {
+        const select = document.getElementById(id);
+        select.value = dir ? 'director' : 'lyrics';
+        select.disabled = true;
+      }
+      document.querySelectorAll('.board-choice').forEach(btn => {
+        const mode = btn.dataset.mode, selected = active === mode;
+        const saved = mode === 'director' ? other?.director_plan : other?.timeline?.length;
+        const text = selected ? '✓ 使用中 · ' + tl.length + ' 段'
+          : saved ? '切回 · ' + (other?.timeline?.length || 0) + ' 段'
+          : mode === 'simple' ? '沿用 ' + tl.length + ' 段時間' : '匯入劇本';
+        btn.setAttribute('aria-pressed', String(selected));
+        btn.disabled = boardBusy;
+        document.getElementById(mode+'Count').textContent = text;
+      });
+      if (dir) {
+        const lines = tl.filter(s => (s.type || 'lyric') === 'lyric').length;
+        const exact = syncedDirector() && tl.length === p.director_plan.shots.length &&
+          tl.every((s,i) => ['scene','start','end'].every(k => Number(s[k]) === Number(p.director_plan.shots[i][k])));
+        document.getElementById('boardLyricsHint').textContent =
+          (exact ? '已套用劇本時間。' : tl.length ? '目前使用自訂時間。' : '請匯入含起訖時間的劇本。') +
+          (tl.length ? '共 ' + tl.length + ' 段，含 ' + lines + ' 句歌詞及 ' + (tl.length-lines) + ' 段器樂。' : '') +
+          (p.audio_file ? '' : '請在上方選擇母帶音軌。');
+      }
+    }
+    async function chooseBoard(target) {
+      if (!currentProject || boardBusy || cardsBusy || isRenderingInProgress) return;
+      if (target === document.body.dataset.board) return;
+      if (target === 'director' && !currentProject.storyboard_other?.director_plan) return openDirectorModal();
+      if (await switchBoard(target)) {
+        switchStoryboardTab('local');
+        showToast(target === 'director' ? '已切回導演版，沿用上次的劇本和配圖。' :
+          '已切換到極簡版。可選擇畫風並製作圖卡。');
+      }
+    }
+    function startBoardChange() {
+      if (!currentProject.director_plan) pendingSimpleLyrics.set(currentSlug, document.getElementById('inpPasteLyrics').value);
+      syncProjectFields();
+      clearTimeout(autoSaveTimer);
+      clearTimeout(liveKaraTimer);
+      ++karaokeRequest;
+      boardBusy = true;
+      updateBoardControls();
+    }
+    async function switchBoard(target) {
+      if (boardBusy || cardsBusy || isRenderingInProgress) return false;
+      const slug = currentSlug;
+      try {
+        startBoardChange();
+        const res = await fetch('/api/mv/storyboard/switch', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({slug, target, project:currentProject})
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '切換失敗');
+        if (slug !== currentSlug) return false;
+        await loadProject(slug, false);
+        if (currentProject.storyboard_rev !== data.project.storyboard_rev) return false;
+        if (target === 'simple' && pendingSimpleLyrics.has(slug)) {
+          const draft = pendingSimpleLyrics.get(slug);
+          if (draft.trim()) document.getElementById('inpPasteLyrics').value = draft;
+          pendingSimpleLyrics.delete(slug);
+        }
+        await refreshCardsUi();
+        return true;
+      } catch (e) {
+        showToast(e.message, true);
+        return false;
+      } finally { boardBusy = false; updateBoardControls(); liveRefreshKaraoke(50); }
+    }
     async function submitDirectorImport() {
+      if (boardBusy || cardsBusy || isRenderingInProgress) return;
       const raw = document.getElementById('inpDirectorJson').value.trim();
       if (!raw) { showToast('請先貼上或載入 JSON 內容', true); return; }
       const sourceDir = (document.getElementById('inpDirectorSourceDir').value || '').trim();
       const syncTl = document.getElementById('chkDirectorSyncTimeline') ? document.getElementById('chkDirectorSyncTimeline').checked : true;
       const impMeta = document.getElementById('chkDirectorImportMeta') ? document.getElementById('chkDirectorImportMeta').checked : true;
       const btn = document.getElementById('btnDirectorApply');
+      const impPhotos = document.getElementById('chkDirectorPhotos').checked;
+      const issue = document.getElementById('directorImportIssue');
+      issue.textContent = '';
+      startBoardChange();
       if (btn) { btn.disabled = true; btn.textContent = '⏳ 匯入中…'; }
       try {
         const res = await fetch('/api/mv/director/import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            slug: currentSlug, plan: raw, source_dir: sourceDir,
-            import_photos: true, sync_timeline: syncTl,
+            slug: currentSlug, plan: raw, source_dir: sourceDir, project: currentProject,
+            import_photos: impPhotos, sync_timeline: syncTl,
             import_credits: impMeta, import_audio: impMeta
           })
         });
@@ -3512,24 +4064,24 @@
         if (data.resolved_source_dir) {
           document.getElementById('inpDirectorSourceDir').value = data.resolved_source_dir;
         }
-        await loadProject(currentSlug, true);
+        await loadProject(currentSlug, !data.timeline_synced);
         if (typeof refreshCardsUi === 'function') await refreshCardsUi();
-        if (data.expected_photo_count > 0 && data.imported_photos === 0) {
-          showToast(`⚠️ 已載入 ${data.shot_count} 鏡設定，但找不到分鏡照片！請按「📁 選資料夾」指定照片所在資料夾後再套用一次。`, true);
-          openDirectorModal();
-        } else {
-          const extras = [];
-          if (data.timeline_synced) extras.push(`時間軸 ${data.timeline_synced} 段`);
-          if (data.credits_applied) extras.push(`署名 ${data.credits_applied} 欄`);
-          if (data.audio_imported) extras.push(`音檔 ${data.audio_imported}`);
-          const exMsg = extras.length ? `、${extras.join('、')}` : '';
-          showToast(`🎬 已匯入導演劇本：${data.shot_count} 鏡（匯入照片 ${data.imported_photos} 張${exMsg}，Prompt ${data.prompt_count} 句）`);
-          if (data.prompt_count > 0 && data.imported_photos === 0) openDirectorModal();
-          else closeDirectorModal();
-        }
+        const extras = [];
+        if (data.timeline_synced) extras.push(`時間軸 ${data.timeline_synced} 段`);
+        if (data.credits_applied) extras.push(`署名 ${data.credits_applied} 欄`);
+        if (data.audio_imported) extras.push(`音檔 ${data.audio_imported}`);
+        const exMsg = extras.length ? `、${extras.join('、')}` : '';
+        showToast(`🎬 已匯入導演劇本：${data.shot_count} 鏡（匯入照片 ${data.imported_photos} 張${exMsg}，Prompt ${data.prompt_count} 句）`);
+        if (data.prompt_count > 0 && data.imported_photos === 0) openDirectorModal();
+        else closeDirectorModal();
       } catch (e) {
+        issue.textContent = e.message;
+        issue.scrollIntoView({block: 'nearest'});
         showToast(`❌ 匯入失敗：${e.message}`, true);
       } finally {
+        boardBusy = false;
+        updateBoardControls();
+        liveRefreshKaraoke(50);
         if (btn) { btn.disabled = false; btn.textContent = '✅ 套用導演劇本'; }
       }
     }
@@ -3542,15 +4094,15 @@
       closeDirectorModal();
       try {
         const tone = document.getElementById('selCardTone').value || 'fresh';
+        const useRefs = document.getElementById('chkLocalUseRefs') ? document.getElementById('chkLocalUseRefs').checked : false;
         const res = await fetch('/api/mv/director/draw_ai', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: currentSlug, tone })
+          body: JSON.stringify({ slug: currentSlug, tone, use_refs: useRefs })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || '啟動失敗');
-        setInlineStatus('step2StatusBox', 'work', `🎨 正在依導演劇本用本機 AI 繪圖（共 ${data.total} 張）…`);
-        if (typeof aiPoll === 'function') aiPoll();
+        await aiFollow(currentSlug, data.total || cnt, false);
       } catch (e) {
         showToast(`❌ 啟動劇本生圖失敗：${e.message}`, true);
       }
@@ -3558,37 +4110,30 @@
     async function copyDirectorPromptForAI() {
       if (!currentSlug) { showToast('請先選擇專案', true); return; }
       try {
-        const res = await fetch(`/api/mv/director/template/${encodeURIComponent(currentSlug)}`);
-        const data = await res.json();
+        const slug = currentSlug;
+        const [res, ruleRes] = await Promise.all([
+          fetch(`/api/mv/director/template/${encodeURIComponent(slug)}`, {cache: 'no-store'}),
+          fetch('/api/mv/director/rule', {cache: 'no-store'})
+        ]);
+        const [data, spec] = await Promise.all([res.json(), ruleRes.json()]);
         if (!res.ok) throw new Error(data.detail || '讀取範本失敗');
-        const tpl = data.template || {};
-        const tl = (currentProject && currentProject.timeline) || [];
-        const linesText = tl.map((seg, i) => {
-          const st = Number(seg.start || 0).toFixed(2);
-          const en = Number(seg.end || 0).toFixed(2);
-          return `  #${i} [Scene ${seg.scene || (i + 1)}] ${st}s–${en}s (${seg.type || 'lyric'}): ${seg.text || ''}`;
-        }).join('\n');
+        if (!ruleRes.ok || !spec.rule) throw new Error(spec.detail || '讀取失敗');
+        if (slug !== currentSlug) return;
+        // Send song facts only. The prompt-mode template's creative defaults
+        // and the simple board's image slots do not direct an external film.
+        const {title, audio, credits, shots = []} = data.template || {};
+        const cues = shots.map(({start, end, type, text}) => ({start, end, type, text}));
         const guide = [
-          `請扮演電影 MV 導演與攝影指導，為歌曲《${(currentProject && currentProject.title) || tpl.title || ''}》設計一整套連貫有意境的分鏡劇本，並**只輸出一個合法的 JSON**（格式固定為 "schema": "sign2mv.director.v1"，不要額外前後廢話）。`,
+          '請擔任本曲的 AI 導演，先讀完下方 Rule，再依實際音軌自由創作。除非另有指定，請交付完成的分鏡圖檔和可匯入 SIGN2MV 的 external 模式 director.json。',
+          '故事、畫風、鏡頭數、節奏、運鏡和特效由你決定。成圖後請逐張檢視，再決定焦點與構圖。請在交付前核對全曲時間、歌詞、鏡號與檔案。',
+          '逐鏡評估第 2.3 節的 17 種 GPU 技巧，適合時主動寫進 shots[i].effects，依實際畫面指定範圍及時間。可自由疊加，也可留白，勿只因歌詞提到天氣就加雨雪。',
           '',
-          '【劇本設計原則】',
-          '1. 全曲要有明確的故事起承轉合、統一地點氛圍與光色演進（例如：冷藍雨夜 → 晨光 → 暖金黃昏）。',
-          '2. 前奏、間奏、尾奏與情緒停頓處多安排「空鏡留白／物件特寫」（people 設 "none"），不要每鏡都硬塞人物。',
-          '3. 若由 SIGN2MV 本機 FLUX.2 klein 4B 畫圖，人物鏡頭優先用 "away"（背影／側影）或 "small"（遠景小人物），意境最強且不換臉。',
-          '4. 依歌詞情緒安排運鏡呼吸：寂寞低落用 "slow_pull"、副歌高潮用 "slow_push"、過場留白用 "pan_right" / "pan_left"。',
-          '5. 副歌重唱可挑 2～4 處長句加雙畫面回憶疊映 "echo": {"donor_idx": 前段鏡號, "side": -1 或 1, "seam": 0.46, "start_rel": 0.8, "fade": 0.72}（避開置中特寫）。',
+          spec.rule,
           '',
-          '【欄位規範（嚴格遵守 sign2mv.director.v1，禁止自創欄位）】',
-          '- 頂層：schema 固定 "sign2mv.director.v1"、title、mode（"prompt"|"external"|"hybrid"）、shots[]；選填 source_folder、audio（音檔檔名）、credits（lyricist/composer/arranger/original_singer/cover_singer/studio，缺少不臆填）、ai_style（"cinema_real"|"cinema_film"|"cinema_ancient"）、cinema',
-          '- 每鏡必填：scene（1..99）、start / end（秒）、type（"intro"|"lyric"|"interlude"|"outro"）、text（繁體歌詞，非歌詞固定 ""）、prompt（英文電影靜照描述，不要出現字幕）或 photo（外部圖檔名）',
-          '- 每鏡選填：people（"none"|"away"|"small"|""）、camera_intent（"slow_push"|"slow_pull"|"pan_left"|"pan_right"|"tilt_push"|"static"）或 movement（2×4）、light_tone（"warm"|"cool"|"auto"）、mood（"sad"|"warm"|"hopeful"|"tense"|"calm"|"neutral"）、transition（字串名："fade"|"warmfade"|"softwipe"|"blur"|"fadeblack"，不用數字）、rack（{"on":0.14,"off":0.54,"reverse":false} 或 false）、micro_expr（近景人像 true／空鏡背影 false）、echo（掛在主鏡，0-based donor_idx）',
-          '- 嚴格禁止：不可自創欄位名；歌詞只放 shots[i].text（禁用 cue/board/外層 lyrics[]）；運鏡禁用 A/B/move；疊映禁用外層 echoes[]；沒把握的座標省略交給 GPU 自動算。',
-          '',
-          '【本曲時間軸對照】',
-          linesText || '  （尚未建立時間軸）',
-          '',
-          '【請依下列 JSON 結構完整填寫每一鏡的 prompt 與參數並回傳】',
-          JSON.stringify(tpl, null, 2),
+          '【本曲資料】',
+          JSON.stringify({title, audio, credits}, null, 2),
+          cues.length ? '【現有時間與歌詞供核對，保留使用者確認的時間點，畫面可跨句延續】' : '請從實際音軌建立全曲時間軸。若無法聆聽，請索取已核對的時間與歌詞及音軌總長。',
+          ...cues.map(cue => JSON.stringify(cue)),
         ].join('\n');
         let copied = false;
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -3604,7 +4149,7 @@
           document.execCommand('copy');
           document.body.removeChild(tmp);
         }
-        showToast('🪄 已複製「給任意 AI 的導演指示詞＋時間軸範本」！直接貼到任何 AI 對話視窗，再把 AI 產出的 JSON 貼回來即可。');
+        showToast('🪄 已複製通用 Rule 和本曲資料。請一併提供實際音軌，完成後匯入分鏡圖和 director.json。');
       } catch (e) {
         showToast(`❌ 複製指示詞失敗：${e.message}`, true);
       }
@@ -3619,7 +4164,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || '清除失敗');
-        currentProject = data.project;
+        await loadProject(currentSlug, false);
         document.getElementById('inpDirectorJson').value = '';
         loadCinemaControls();
         closeDirectorModal();
@@ -3650,6 +4195,7 @@
       if (!currentProject) { loadRenderSpecControls(); return; }
       syncProjectFields();
       loadRenderSpecControls();
+      liveRefreshKaraoke(100);
       scheduleAutoSave();
       showToast(`🎬 成品改成 ${renderSpecLabel()}，下次渲染生效`);
     }
@@ -3659,9 +4205,34 @@
       onMotionSettingChanged();
     }
     // 即時對字幕：這一刻每段照片的視窗（跟成品一樣：一張照片從轉進來開始動到轉出去為止）
+    let liveCameraHints = {}, checkedCameras = [];
+    function directorCorners(move, u) {
+      const m = .34*u + .66*u*u*(3-2*u);
+      let [z, x, y, deg] = move[0].map((v, i) => v + m*(move[1][i]-v));
+      z = Math.max(1, z);
+      const ar = 9/16, roll = Math.asin(Math.min(1, (z-1)*ar));
+      const a = Math.max(-roll, Math.min(roll, deg*Math.PI/180));
+      const offset = (k, pad) => (.5 + Math.min(Math.max((z-1)*k, pad), Math.max(pad, z-1-pad))) / z;
+      const cx = 1920*offset(x, Math.abs(Math.sin(a))*ar/2), cy = 1080*offset(y, Math.abs(Math.sin(a))/ar/2);
+      const cs = Math.cos(a)/z, sn = Math.sin(a)/z;
+      return [[-960,-540],[960,-540],[-960,540],[960,540]].flatMap(([dx,dy]) => [cx+cs*dx-sn*dy, cy+sn*dx+cs*dy]);
+    }
+    function boundDirectorShots(p, tl) {
+      const source = p?.gpu_render !== false && p?.director_plan?.shots || [];
+      return source.length ? tl.map((seg, i) => {
+        if (instPhotoUrl(seg)) return null;
+        const matches = source.filter((s, j) => Number(s.scene ?? j+1) === Number(seg.scene));
+        const times = matches.filter(s => s.start != null && s.start === seg.start);
+        const words = matches.filter(s => s.lyric && s.lyric === seg.text);
+        const shot = matches.length === 1 ? matches[0] : times.length === 1 ? times[0]
+          : words.length === 1 ? words[0] : seg.start == null && matches.includes(source[i]) ? source[i] : null;
+        return shot?.photo_print != null && shot.photo_print !== segPhotoPrint(seg) ? null : shot;
+      }) : [];
+    }
     function liveMotionPoses(out, t) {
       const p = currentProject, tl = (p && p.timeline) || [];
-      if (!p || !p.motion_enabled || !tl.length) return null;
+      const shots = boundDirectorShots(p, tl);
+      if (!p || (!p.motion_enabled && !shots.length) || !tl.length) return null;
       const runOf = [], first = [];
       tl.forEach((seg, i) => {
         let same = false;
@@ -3669,15 +4240,31 @@
         if (!same) first.push(i);
         runOf.push(first.length - 1);
       });
-      const plan = motionPlan(p, first.map(i => (segPhotoUrl(tl[i]) ? segPhotoPrint(tl[i]) : '')));
-      const amt = motionAmount(p);
+      const prints = first.map(i => (segPhotoUrl(tl[i]) ? segPhotoPrint(tl[i]) : ''));
+      const plan = motionPlan(p, prints);
       return (i) => {
         if (i < 0 || i >= tl.length || !out[i]) return null;
-        const r = runOf[i], [kind, variant] = plan[r];
-        if (kind === 'none') return null;
+        const r = runOf[i];
+        let [kind, variant] = plan[r], amt = motionAmount(p), turn = null;
         const i0 = first[r], i1 = (r + 1 < first.length ? first[r + 1] : tl.length) - 1;
         const a = i0 > 0 ? out[i0 - 1].holdEnd : 0, b = out[i1].to;
-        return Object.assign(motionCorners(kind, variant, amt, (t - a) / Math.max(1e-6, b - a), !!p.motion_ease), { kind });
+        const fps = p.render_fps || 60, f0 = Math.round(a*fps), len = Math.max(1, Math.round(b*fps)-f0-1);
+        const u = Math.max(0, Math.min(1, (Math.floor(t*fps)-f0)/len));
+        if (shots[i]?.movement?.length === 2) return Object.assign(directorCorners(shots[i].movement, u), {kind:'director'});
+        if (kind === 'none') return null;
+        if (p.gpu_render !== false && p.cinema_mode && p.cinema_mood_auto !== false && p.motion_mode !== 'fixed'
+            && !p.photo_motion?.[prints[r]] && liveCameraHints[i0] && !shots.slice(i0,i1+1).some(s => s?.movement)) {
+          [[kind, variant], turn] = liveCameraHints[i0];
+          const checked = checkedCameras.find(c => c.shot === i0+1 && c.photo === prints[r] && c.through === i1+1
+            && c.requested_amount === amt && c.camera?.[0] === kind && c.camera?.[1] === variant && c.turn === turn);
+          if (checked && p.cinema_rack_focus !== false) amt = checked.amount;
+          if (len+1 < 3*fps) amt = Math.min(amt,.06);
+        }
+        if (turn) {
+          const q = u <= turn ? u/turn : (1-u)/(1-turn);
+          return Object.assign(motionCorners('zoomin', 0, amt, q*q*(3-2*q), false), {kind});
+        }
+        return Object.assign(motionCorners(kind, variant, amt, u, !!p.motion_ease), {kind});
       };
     }
     function loadTransitionControls() {
@@ -3690,8 +4277,7 @@
       sel.value = TRANSITION_KEYS.includes(p.transition_style) ? p.transition_style : 'fade';
       updateTransitionControlsUI();
       document.getElementById('chkSpectrum').checked = p.spectrum_enabled !== false;
-      document.getElementById('chkKaraoke').checked = p.karaoke_enabled !== false;
-      document.getElementById('selKaraokeTiming').value = p.karaoke_timing === 'even' ? 'even' : 'voice';
+      loadLyricPaint(p);
       { const ka = parseFloat(p.karaoke_advance); document.getElementById('inpKaraokeAdvance').value = (Number.isFinite(ka) ? ka : 0.30).toFixed(2); }
       document.getElementById('chkLeadOnly').checked = !!p.whisper_lead_only;
       const col = /^#[0-9a-fA-F]{6}$/.test(p.spectrum_color || '') ? p.spectrum_color.toLowerCase() : '#f5d787';
@@ -3734,32 +4320,171 @@
       el.value = v.toFixed(2);
       currentProject.karaoke_advance = +v.toFixed(2);
       scheduleAutoSave(); liveRefreshKaraoke(50);
-      showToast(`✔ 金色比人聲提前 ${v.toFixed(2)} 秒亮`);
+      showToast(`✔ 逐字變色比人聲提前 ${v.toFixed(2)} 秒`);
+    }
+    const lyricPaintDefaults = {
+      lyric: ['#ffffff', '#ffcd50'], unsung: ['#ffffff', '#69d9ff'], karaoke: ['#ffcd50', '#ff748f']
+    };
+    const lyricDirections = {horizontal:'to right', vertical:'to bottom', diagonal:'to bottom right'};
+    const lyricSwatches = {'#ffffff':'白色', '#ffcd50':'金色', '#34d399':'翠綠', '#38bdf8':'天藍',
+      '#f472b6':'粉紅', '#c4b5fd':'淡紫', '#ff748f':'珊瑚紅'};
+    function lyricColor(p, role, end) {
+      const c = String(p[role + (end ? '_color_end' : '_color')] || '').trim().toLowerCase();
+      return /^#[0-9a-f]{6}$/.test(c) ? c : lyricPaintDefaults[role][end ? 1 : 0];
+    }
+    function lyricDirection(p, role) {
+      const key = p[role + '_gradient'];
+      return ['horizontal', 'vertical', 'diagonal'].includes(key) ? key : 'solid';
+    }
+    function lyricPaintCss(p, role) {
+      const from = lyricColor(p, role, false), direction = lyricDirection(p,role);
+      if (direction === 'solid') return 'color:' + from;
+      return 'background:linear-gradient(' + lyricDirections[direction] + ',' + from + ',' +
+        lyricColor(p, role, true) + ');-webkit-background-clip:text;background-clip:text;color:transparent';
+    }
+    function lyricInk(p, text, highlight, sample = false) {
+      const base = p.karaoke_enabled === false ? 'lyric' : 'unsung';
+      const top = highlight ? '<span aria-hidden="true" class="sung-ink" style="' + lyricPaintCss(p,'karaoke') +
+        ';clip-path:inset(0 ' + (sample ? 50 : 100) + '% 0 0)">' + text + '</span>' : '';
+      return '<span class="lyric-ink"><span class="base-ink" style="' + lyricPaintCss(p,base) + '">' +
+        text + '</span>' + top + '</span>';
+    }
+    function buildLyricPaintRows() {
+      const rows = document.getElementById('lyricPaintRows');
+      if (rows.children.length) return;
+      const presets = Object.entries(lyricSwatches).map(([hex, label]) =>
+        '<option value="' + hex + '">' + label + '</option>').join('') + '<option value="custom">自訂…</option>';
+      const stop = (role, end) => {
+        const key = role + (end ? '_color_end' : '_color');
+        return `<span class="lyric-stop" id="${key}Group">
+          <label for="${key}Pick">${end ? '終點' : '起點'}</label>
+          <select id="${key}Preset" aria-label="常用色" onchange="setLyricColor('${role}',${end},this)">${presets}</select>
+          <input id="${key}Pick" type="color" aria-label="選色盤" oninput="setLyricColor('${role}',${end},this)">
+          <input id="${key}Hex" type="text" maxlength="7" aria-label="HEX" spellcheck="false" placeholder="#RRGGBB"
+            onchange="setLyricColor('${role}',${end},this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}">
+        </span>`;
+      };
+      rows.innerHTML = Object.entries({lyric:'固定字色', unsung:'未唱字色', karaoke:'已唱字色'}).map(([role,label]) =>
+        `<div class="lyric-row" id="${role}PaintRow">
+          <label class="lyric-head" for="${role}Direction">${label}</label>
+          <select id="${role}Direction" onchange="setLyricDirection('${role}',this.value)">
+            <option value="solid">純色</option>
+            <option value="horizontal">漸層 → 左到右</option>
+            <option value="vertical">漸層 ↓ 上到下</option>
+            <option value="diagonal">漸層 ↘ 對角</option>
+          </select>
+          ${stop(role,false)}${stop(role,true)}
+          <button type="button" class="btn btn-sm" id="${role}Swap" onclick="swapLyricColors('${role}')">互換</button>
+        </div>`).join('');
+    }
+    function loadLyricPaint(p) {
+      buildLyricPaintRows();
+      activeLyricFrame = null;
+      document.getElementById('lyricStyleNotice').hidden = true;
+      document.getElementById('lyricTimingNotice').hidden = true;
+      updateLyricPaint(p);
+    }
+    function updateLyricPaint(p) {
+      const follow = p.karaoke_enabled !== false;
+      document.getElementById('selKaraokeTiming').value = follow ? (p.karaoke_timing === 'even' ? 'even' : 'voice') : 'fixed';
+      document.getElementById('karaokeLead').hidden = !follow;
+      if (!follow) document.getElementById('lyricTimingNotice').hidden = true;
+      for (const role of Object.keys(lyricPaintDefaults)) {
+        document.getElementById(role+'PaintRow').hidden = (role === 'lyric') === follow;
+        const dir = lyricDirection(p,role);
+        document.getElementById(role+'Direction').value = dir;
+        document.getElementById(role+'_color_endGroup').hidden = dir === 'solid';
+        document.getElementById(role+'Swap').hidden = dir === 'solid';
+        document.querySelector('#'+role+'_colorGroup label').hidden = dir === 'solid';
+        for (const end of [false,true]) {
+          const key = role + (end ? '_color_end' : '_color'), c = lyricColor(p,role,end);
+          document.getElementById(key+'Pick').value = c;
+          document.getElementById(key+'Hex').value = c.toUpperCase();
+          document.getElementById(key+'Preset').value = lyricSwatches[c] ? c : 'custom';
+        }
+      }
+      const label = document.documentElement.lang === 'en' ? 'Lyric preview' : '歌詞顏色預覽';
+      document.getElementById('lyricSample').innerHTML = lyricInk(p,label,follow,true);
+    }
+    function onBadgeChanged() {
+      if (!currentProject) return;
+      document.getElementById('inpBadge').disabled = !document.getElementById('chkBadge').checked;
+      syncProjectFields();
+      refreshTextOverlay();
+    }
+    function lyricPaintChanged() {
+      updateLyricPaint(currentProject);
+      document.getElementById('lyricStyleNotice').hidden = false;
+      refreshTextOverlay();
+    }
+    function refreshTextOverlay() {
+      liveLayerKeys = ['', '', ''];
+      if (liveMode) liveRenderAt(audioEl.currentTime || 0);
+      if (activeLyricFrame !== null) {
+        clearTimeout(lyricFrameTimer);
+        const idx = activeLyricFrame, project = currentProject;
+        lyricFrameTimer = setTimeout(() => {
+          if (project === currentProject && activeLyricFrame === idx) previewSegmentFrame(idx, true);
+        }, 260);
+      }
+      scheduleAutoSave();
+    }
+    function setLyricDirection(role, dir) {
+      if (!currentProject) return;
+      currentProject[role+'_gradient'] = dir;
+      lyricPaintChanged();
+    }
+    function setLyricColor(role, end, el) {
+      if (!currentProject) return;
+      const key = role + (end ? '_color_end' : '_color');
+      if (el.value === 'custom') {
+        updateLyricPaint(currentProject);
+        document.getElementById(key+'Pick').click();
+        return;
+      }
+      const hex = el.value.trim().replace(/^#/, '').toLowerCase();
+      if (!/^[0-9a-f]{6}$/.test(hex)) {
+        updateLyricPaint(currentProject);
+        showToast('請輸入六位色碼，例如 #FFCD50',true);
+        return;
+      }
+      currentProject[key] = '#' + hex;
+      lyricPaintChanged();
+    }
+    function swapLyricColors(role) {
+      if (!currentProject) return;
+      const start = lyricColor(currentProject,role,false);
+      currentProject[role+'_color'] = lyricColor(currentProject,role,true);
+      currentProject[role+'_color_end'] = start;
+      lyricPaintChanged();
     }
     function onKaraokeTimingChange() {
       if (!currentProject) return;
-      currentProject.karaoke_timing = document.getElementById('selKaraokeTiming').value === 'even' ? 'even' : 'voice';
-      scheduleAutoSave(); liveRefreshKaraoke(50);
-      showToast(currentProject.karaoke_timing === 'even' ? '✔ 逐字變金改成平均分散：開口時第一個字亮、最後一個音時最後一個字亮' : '✔ 逐字變金改成跟著人聲：每個字對到唱出來的那個音');
-    }
-    function onKaraokeToggle() {
-      if (!currentProject) return;
-      currentProject.karaoke_enabled = document.getElementById('chkKaraoke').checked;
-      liveLayerKeys = ['', '', ''];
-      scheduleAutoSave();
-      showToast(currentProject.karaoke_enabled ? '✔ 字幕會唱到哪個字、那個字變金色' : '✔ 已關閉逐字變金');
+      const mode = document.getElementById('selKaraokeTiming').value;
+      currentProject.karaoke_enabled = mode !== 'fixed';
+      if (mode !== 'fixed') currentProject.karaoke_timing = mode;
+      lyricPaintChanged();
+      liveRefreshKaraoke(50);
     }
     // 即時對字幕的逐字時間：跟合成同一套（伺服器算），時間軸一改就重抓
-    let liveKara = [], liveKaraTimer = null;
+    let liveKara = [], liveKaraTimer = null, karaokeRequest = 0;
     function liveRefreshKaraoke(delay = 500) {
       if (liveKaraTimer) clearTimeout(liveKaraTimer);
+      const request = ++karaokeRequest;
       liveKaraTimer = setTimeout(async () => {
-        if (!currentProject) return;
+        if (!currentProject || boardBusy) return;
         try {
+          const requestedProject = currentProject;
           const res = await fetch('/api/mv/karaoke_times', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ slug: currentSlug, project: currentProject }) });
           const data = await res.json();
-          if (res.ok) { liveKara = data.segments || []; liveLayerKeys = ['', '', '']; }
+          if (res.ok && request === karaokeRequest && requestedProject === currentProject) {
+            liveKara = data.segments || [];
+            liveCameraHints = data.camera_hints || {};
+            liveLayerKeys = ['', '', ''];
+            document.getElementById('lyricTimingNotice').hidden = currentProject.karaoke_enabled === false || data.has_whisper !== false;
+            if (liveMode) liveRenderAt(audioEl.currentTime || 0);
+          }
         } catch (e) {}
       }, delay);
     }
@@ -3800,7 +4525,19 @@
       if (lastOn >= 0) { n = lastOn + 1; while (n < kd.times.length && kd.times[n] === null) n++; }
       if (sub.dataset.n === String(n)) return;
       sub.dataset.n = String(n);
-      sub.querySelectorAll('span').forEach((sp, i) => sp.classList.toggle('kg', i < n));
+      // Reveal a prefix of one full-width paint layer. Never stretch a
+      // gradient to the number of letters that have already been sung.
+      const sung = sub.querySelector('.sung-ink');
+      if (!sung) return;
+      const chars = [...kd.text];
+      let fraction = n >= chars.length ? 1 : 0;
+      if (n > 0 && n < chars.length) {
+        const range = document.createRange();
+        range.setStart(sung.firstChild, 0);
+        range.setEnd(sung.firstChild, chars.slice(0,n).join('').length);
+        fraction = Math.min(1, range.getBoundingClientRect().width / Math.max(1,sung.getBoundingClientRect().width));
+      }
+      sung.style.clipPath = 'inset(0 ' + ((1-fraction)*100) + '% 0 0)';
     }
     function liveDrawSpectrum(seg) {
       const cv = document.getElementById('liveSpec'); if (!cv) return;
@@ -3837,6 +4574,7 @@
     function onTransitionSettingChanged() {
       syncProjectFields();
       updateTransitionControlsUI();
+      liveRefreshKaraoke(100);
       liveLayerKeys = ['', '', ''];
       scheduleAutoSave();
       const n = Math.max(0, ((currentProject && currentProject.timeline) || []).length - 1);
@@ -3912,6 +4650,7 @@
         if (res.ok && data.status === 'ok') {
           currentProject = data.project;
           updateAudioProbeUI(data.audio_probe, currentProject.audio_file);
+          liveRefreshKaraoke(50);
           if (currentProject.audio_file !== path) {   // [SIGN2MV] a copy is used: the path field and the menu show it
             document.getElementById('inpAudioFile').value = currentProject.audio_file;
             await sign2mvRefreshAudios().catch(() => {});
@@ -3939,6 +4678,8 @@
     }
 
     function renderTimelineTable() {
+      updateBoardControls();
+      shotFX.refresh();
       const tbody = document.getElementById('timelineTbody');
       tbody.innerHTML = '';
       if (!currentProject || !currentProject.timeline) return;
@@ -3949,10 +4690,8 @@
         const tr = document.createElement('tr');
         const lockedInput = 'opacity:0.75; cursor:not-allowed; border-color:rgba(34,197,94,0.5); ';
         const lockedBtn = seg.locked ? 'disabled style="opacity:0.3; cursor:not-allowed;"' : '';
-        const scInfo = currentScenesMap[seg.scene];
-        const thumbUrl = scInfo && scInfo.exists
-          ? `/api/mv/media?path=${encodeURIComponent(scInfo.path)}&t=${scInfo.mtime || Date.now()}&thumb=480`
-          : '';
+        const dedicated = !!instPhotoUrl(seg);
+        const thumbUrl = segPhotoUrl(seg) && (segPhotoUrl(seg) + '&thumb=480');
 
         tr.innerHTML = `
           <td><div class="tl-idx">${idx + 1}<button class="btn btn-sm" title="只播這一句（唱到結束自動停）" onclick="playSegmentOnly(${idx})">▶</button></div></td>
@@ -3967,12 +4706,12 @@
           <td>
             <div style="display:flex; align-items:center; gap:8px;">
               ${thumbUrl
-                ? `<img class="scene-thumb" data-scene-thumb="${seg.scene}" loading="lazy" decoding="async" src="${thumbUrl}" title="點擊更換 Scene ${seg.scene} 分鏡圖" onclick="triggerUploadScene(${seg.scene})" />`
+                ? `<img class="scene-thumb" data-scene-thumb="${dedicated ? instKey(seg) : seg.scene}" loading="lazy" decoding="async" src="${thumbUrl}" title="${dedicated ? '更換專屬圖片' : '更換分鏡圖'}" onclick="${dedicated ? 'triggerUploadInst('+idx+')' : 'triggerUploadScene('+seg.scene+')'}" />`
                 : `<div class="scene-thumb" data-scene-thumb="${seg.scene}" style="display:flex;align-items:center;justify-content:center;font-size:11px;color:#9ca9be;" onclick="triggerUploadScene(${seg.scene})">上傳圖</div>`
               }
               <div>
                 <div style="font-size:11px; color:var(--text-muted);">幕次</div>
-                <input type="number" min="1" max="50" value="${seg.scene}" style="width:54px;" onchange="updateSeg(${idx}, 'scene', parseInt(this.value)||1)" />
+                <input type="number" min="1" max="99" value="${seg.scene}" style="width:54px;" onchange="updateSeg(${idx}, 'scene', parseInt(this.value)||1)" />
               </div>
             </div>
           </td>
@@ -4019,15 +4758,70 @@
       renderInstrumentalPanel();
     }
 
+    function showFocusChecks(rows) {
+      checkedCameras = Array.isArray(rows) ? rows : [];
+      const box = document.getElementById('focusCheckSummary');
+      box.hidden = !Array.isArray(rows) || !rows.length;
+      if (box.hidden) return;
+      const checked = rows.filter(r => r.checks > 0).length;
+      const dual = rows.filter(r => r.faces === 2).length;
+      const safe = rows.filter(r => r.mode === 'safe').length;
+      const scenery = rows.filter(r => r.mode === 'scenery').map(r => r.shot);
+      const props = rows.filter(r => r.mode === 'prop').map(r => r.shot);
+      const manual = rows.filter(r => r.mode === 'manual');
+      const fallback = rows.filter(r => r.fallback).map(r => r.shot);
+      const pulls = rows.filter(r => !r.fallback && ['intro','arrive'].includes(r.mode) && r.soft_checks > 0).length;
+      const swaps = rows.filter(r => !r.fallback && r.mode === 'handoff' && r.soft_checks > 0);
+      const steady = rows.filter(r => r.retry_from && !r.fallback).map(r => r.shot);
+      const retimed = rows.filter(r => r.retimed && !r.fallback).map(r => r.shot);
+      const en = document.documentElement.lang === 'en';
+      box.textContent = en
+        ? `Last export · Focus checked in ${checked} shots · Two faces in ${dual} · Conservative depth in ${safe}`
+        : `上次輸出 · 已檢查 ${checked} 鏡的對焦 · 偵測到雙人 ${dual} 鏡 · 保守景深 ${safe} 鏡`;
+      if (scenery.length) box.textContent += en ? ' · Scene pulls in ' + scenery.join(', ') : ' · 前後景轉焦第 ' + scenery.join('、') + ' 鏡';
+      if (props.length) box.textContent += en ? ' · Detail to face in ' + props.join(', ') : ' · 景物轉人物第 ' + props.join('、') + ' 鏡';
+      if (manual.length) box.textContent += en ? ' · Director cues kept in ' + manual.length + ' shots' : ' · 保留導演設定 ' + manual.length + ' 鏡';
+      const protectedIds = rows.filter(r => r.protected).map(r => r.shot);
+      if (protectedIds.length) box.textContent += en ? ' · Depth of field adjusted and checked again in ' + protectedIds.join(', ') : ' · 自動修正景深並複檢第 ' + protectedIds.join('、') + ' 鏡';
+      const reasons = {
+        bad_window: ['轉焦時段無效', 'invalid focus timing'], offscreen: ['焦點超出畫面', 'target outside frame'],
+        edge_or_overlay: ['焦點靠近邊緣或字幕區', 'target near edge or text'],
+        low_detail: ['細節不足', 'insufficient detail'], target_soft: ['主體偏糊', 'soft target'],
+        weak_separation: ['前後景分離不足', 'weak separation'], abrupt: ['轉焦過快', 'abrupt change']
+      };
+      for (const [key, labels] of Object.entries(reasons)) {
+        const ids = rows.filter(r => r.warning === key || r.reason === key).map(r => r.shot);
+        if (ids.length) box.textContent += en ? ' · ' + labels[1] + ' in ' + ids.join(', ') : ' · 第 ' + ids.join('、') + ' 鏡' + labels[0];
+      }
+      if (pulls || swaps.length) box.textContent += en
+        ? ` · Focused on arrival in ${pulls} · Focus handoffs in ${swaps.length}`
+        : ` · 開場拉到人物 ${pulls} 鏡 · 雙人轉焦 ${swaps.length} 鏡`;
+      if (retimed.length) box.textContent += en
+        ? ' · Focus timing adjusted in shots ' + retimed.join(', ')
+        : ' · 自動調整轉焦節奏的鏡頭 ' + retimed.join('、');
+      if (steady.length) box.textContent += en
+        ? ' · Retried with steady focus in shots ' + steady.join(', ')
+        : ' · 改為穩定對焦的鏡頭 ' + steady.join('、');
+      if (fallback.length) box.textContent += en
+        ? ' · Blur disabled for shots ' + fallback.join(', ')
+        : ' · 自動取消散景的鏡頭 ' + fallback.join('、');
+    }
+
     function updateSeg(idx, field, val) {
       if (!currentProject || !currentProject.timeline[idx]) return;
       if (field === 'text') {
         val = sign2mvNoAI(val);
       }
-      currentProject.timeline[idx][field] = val;
+      const seg = currentProject.timeline[idx];
+      if (field === 'type' && seg.type !== val) {
+        if (val === 'intro') seg.display = 'photo_text';
+        else delete seg.display;
+      }
+      seg[field] = val;
+      if (field === 'scene') seg.manual_scene = true;
       if (field === 'scene' || field === 'type') {
         renderTimelineTable();
-        if (field === 'type') scheduleAutoSave();
+        scheduleAutoSave();
       }
     }
 
@@ -4215,6 +5009,7 @@
       if (p && p.catch) p.catch(() => {});                // nothing to play yet: the player says so itself
     }
     function switchPreviewMode(mode) {
+      if (mode !== 'frame') activeLyricFrame = null;
       const img = document.getElementById('framePreviewImg');
       const vid = document.getElementById('mvVideoPlayer');
       const live = document.getElementById('liveStage');
@@ -4265,8 +5060,9 @@
     function liveEsc(t) { return String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
     function liveFillHeader(el) {
       const p = currentProject, title = p.title || '未命名歌曲';
+      const badge = p.badge_enabled === false ? '' : `<span class="lv-badge">${liveEsc(p.badge || MV_BRAND.badge || '')}</span>`;
       el.innerHTML = `<div class="lv-top"></div><div class="lv-bot"></div>
-        <div class="lv-title">${liveEsc(title)}<span class="lv-badge">${liveEsc(p.badge || MV_BRAND.badge || '')}</span></div>
+        <div class="lv-title">${liveEsc(title)}${badge}</div>
         <div class="lv-credit">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}</div>`;
     }
     function liveFillLayer(el, idx) {
@@ -4283,9 +5079,12 @@
           <div class="c2">${sign2mvLabel(p, 'original')}${liveEsc(p.original_singer || '')}${(p.cover_singer || MV_BRAND.singer) ? '　　' + sign2mvLabel(p, 'cover') + liveEsc(p.cover_singer || MV_BRAND.singer) : ''}</div></div>`;
       }
       const kd = (p.karaoke_enabled !== false && !inst) ? liveKara[idx] : null;
-      if (text.trim() && kd && kd.text) {
-        html += `<div class="lv-sub" data-kara="${idx}">${[...kd.text].map((ch, i) => `<span data-i="${i}">${liveEsc(ch)}</span>`).join('')}</div>`;
-      } else if (text.trim()) html += `<div class="lv-sub${inst ? ' inst' : ''}">${liveEsc(text)}</div>`;
+      if (text.trim() && inst) html += `<div class="lv-sub inst">${liveEsc(text)}</div>`;
+      else if (text.trim()) {
+        const follow = !!(kd && kd.text);
+        const ink = lyricInk(p,liveEsc(follow ? kd.text : text),follow);
+        html += `<div class="lv-sub"${follow ? ' data-kara="' + idx + '"' : ''}>${ink}</div>`;
+      }
       el.innerHTML = html;
     }
     // 照片層：畫一張（跟合成一樣直接拉滿 16:9），沒照片或還沒載入就畫深色底＋場景名
@@ -4373,7 +5172,7 @@
         sm = 0.5 - 0.5 * Math.cos((step / STEPS) * Math.PI);
       }
       const tl = currentProject.timeline, seg = tl[segIdx], nseg = nextIdx >= 0 ? tl[nextIdx] : null;
-      const hk = [currentProject.title, currentProject.badge, currentProject.lyricist, currentProject.composer].join('|');
+      const hk = [currentProject.title, currentProject.badge_enabled, currentProject.badge, currentProject.lyricist, currentProject.composer].join('|');
       if (liveLayerKeys[0] !== hk) { liveFillHeader(Hd); liveLayerKeys[0] = hk; }
       const keyA = segIdx + '|' + JSON.stringify(seg), keyB = nseg ? nextIdx + '|' + JSON.stringify(nseg) : '';
       if (liveLayerKeys[1] !== keyA) { liveFillLayer(A, segIdx); liveLayerKeys[1] = keyA; }
@@ -4443,17 +5242,22 @@
       if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return previewSegmentFrame(idx);
     }
-    async function previewSegmentFrame(idx) {
+    let activeLyricFrame = null, lyricFrameTimer = null, frameRequest = 0;
+    async function previewSegmentFrame(idx, refresh = false) {
       if (!currentProject) return;
-      syncProjectFields();
-      switchPreviewMode('frame');
+      if (!refresh) {
+        syncProjectFields();
+        switchPreviewMode('frame');
+      }
+      activeLyricFrame = idx;
+      const request = ++frameRequest, slug = currentSlug;
       const res = await fetch('/api/mv/preview_frame', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug: currentSlug, seg_idx: idx, project: currentProject })
       });
       const data = await res.json();
-      if (data.status === 'ok') {
+      if (data.status === 'ok' && request === frameRequest && slug === currentSlug && activeLyricFrame === idx) {
         document.getElementById('framePreviewImg').src = `/api/mv/media?path=${encodeURIComponent(data.preview_path)}`;
         const seg = data.segment;
         document.getElementById('previewCaption').textContent =
@@ -4763,8 +5567,16 @@
           showToast(`🎉 渲染與抽幀驗收完成！耗時 ${data.elapsed_sec}s (${data.encoder})，輸出路徑：${data.output_mv}`);
           if (currentProject) {
             currentProject.output_mv = data.output_mv;
+            if (data.scene_corrections && data.timeline) {
+              currentProject.timeline = data.timeline;
+              exportLyricsToBox('scene_tag');
+              renderTimelineTable();
+              renderSceneGallery();
+            }
           }
           updateMvDownloadButtons(true);
+          showFocusChecks(data.gpu_stats?.focus_checks);
+          shotFX.report(data.gpu_stats?.effect_checks);
           const mvVideo = document.getElementById('mvVideoPlayer');
           mvVideo.src = `/api/mv/media?path=${encodeURIComponent(data.output_mv)}&t=${Date.now()}`;
           switchPreviewMode('video');
@@ -5043,7 +5855,7 @@
           const placed = (data.scenes || []).map(x => parseInt(x.scene_id));
           const endSc = placed.length ? Math.max(...placed) : startScene + data.count - 1;
           if (data.skipped && data.skipped.length) showToast(`⚠️ 照片最多 99 張，有 ${data.skipped.length} 張沒放：${data.skipped.slice(0, 3).join('、')}${data.skipped.length > 3 ? '…' : ''}`, true);
-          const msg = `✅ 已依檔名順序成功放入 <strong>${data.count} 張分鏡圖</strong>（<strong>Scene ${String(startScene).padStart(2, '0')} ~ Scene ${String(endSc).padStart(2, '0')}</strong>）！接下來請在左側貼上歌詞並點擊「⚡ 貼上並依 Whisper 自動對齊」。`;
+          const msg = `✅ 已依檔名順序放入 <strong>${data.count} 張分鏡圖</strong>（Scene ${String(startScene).padStart(2, '0')} ~ Scene ${String(endSc).padStart(2, '0')}）。`;
           setInlineStatus('step2StatusBox', 'ok', msg);
           showToast(`✔ 已依序放入 ${data.count} 張分鏡圖 (Scene ${String(startScene).padStart(2, '0')} ~ ${String(endSc).padStart(2, '0')})！`);
         } else {
@@ -5101,7 +5913,7 @@
     async function cardsCall(path, body) {
       const res = await fetch('/api/mv/cards/' + path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ slug: currentSlug, grade: cardGrade(), follow: cardFollow() }, body || {}))
+        body: JSON.stringify(Object.assign({ slug: currentSlug, storyboard_rev: currentProject?.storyboard_rev || null, grade: cardGrade(), follow: cardFollow() }, body || {}))
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.status !== 'ok') throw new Error(data.detail || `HTTP ${res.status}`);
@@ -5216,6 +6028,7 @@
         (['極簡_claude', '極簡_gemini', '極簡_SVG', '極簡', 'AI 繪圖', 'Simple', 'AI drawing'].some(h => text.startsWith(h)) && tones.some(x => x && text.endsWith(x)));
     }
     function cardThemeFill(force) {
+      if (currentProject?.director_plan && !force) return;
       const inp = document.getElementById('inpStyleTheme');
       if (!inp || !currentProject) return;
       cardIntroFill();
@@ -5247,24 +6060,50 @@
             opt.disabled = !svg.available;
             opt.textContent = svg.available ? opt.dataset.baseLabel : (SIMPLE_STYLES[opt.value] + '（請重跑 install.bat 啟用）');
             opt.title = svg.available ? '' : (svg.reason || '');
-            return;
           }
-          if (!AI_STYLES[opt.value]) return;
-          opt.disabled = !ai.available;
-          opt.textContent = ai.available ? AI_STYLES[opt.value] : AI_STYLES[opt.value] + '（這台電腦不能用）';
-          opt.title = ai.available ? '' : (ai.reason || '');
         });
         if (!style.dataset.ready) {
           style.dataset.ready = '1';
           let want = 'simple';
           try { want = localStorage.getItem('sign2mv.cardStyle') || 'simple'; } catch (e) { /* private mode */ }
-          want = ({ ai: 'kplain', pag: 'kplain', steps: 'kplain', away: 'kaway', none: 'knone', small: 'ksmall',
-                    gemini_geo: 'gemini', gemini_mist: 'gemini_ancient', gemini_line: 'gemini_scifi' })[want] || want;   // 舊版記住的畫風對到現在的選項
-          const ok = (AI_STYLES[want] && ai.available) || (isSvgStyle(want) ? svg.available : !!SIMPLE_STYLES[want]);
+          want = ({ gemini_geo: 'gemini', gemini_mist: 'gemini_ancient', gemini_line: 'gemini_scifi' })[want] || want;
+          const ok = isSvgStyle(want) ? svg.available : !!SIMPLE_STYLES[want];
           style.value = ok ? want : 'simple';
           cardStyleChanged();
         }
-        if ((!ai.available && AI_STYLES[style.value]) || (!svg.available && isSvgStyle(style.value))) style.value = 'simple';
+        if (!svg.available && isSvgStyle(style.value)) style.value = 'simple';
+      }
+      const locSel = document.getElementById('selLocalAiStyle');
+      const locBtn = document.getElementById('btnLocalGpuCards');
+      const locBadge = document.getElementById('localGpuBadge');
+      if (locSel && !locSel.dataset.ready) {
+        locSel.dataset.ready = '1';
+        let savedLoc = 'kcinema_away';
+        try { savedLoc = localStorage.getItem('sign2mv.localAiStyle') || 'kcinema_away'; } catch (e) {}
+        if (AI_MODES[savedLoc]) locSel.value = savedLoc;
+      }
+      if (locBtn) {
+        locBtn.disabled = !ai.available;
+        locBtn.title = ai.available ? '使用本機 NVIDIA 顯示卡免費生成圖卡' : (ai.reason || '這台電腦不能用本機 AI 繪圖');
+      }
+      const locGenRefBtn = document.getElementById('btnLocalGenRef');
+      if (locGenRefBtn) {
+        locGenRefBtn.disabled = !ai.available;
+        locGenRefBtn.title = ai.available ? '使用本機 NVIDIA 顯示卡免費生成 1 張試鏡定妝照' : (ai.reason || '這台電腦不能用本機 AI 繪圖');
+      }
+      if (locBadge) {
+        if (ai.available) {
+          locBadge.className = 'sb-badge ok';
+          locBadge.textContent = ai.installed ? `✔ GPU 就緒（${ai.gpu || 'NVIDIA'}）` : `⚡ GPU 可用（首次使用會下載模型）`;
+        } else {
+          locBadge.className = 'sb-badge warn';
+          locBadge.textContent = `⚠️ ${ai.reason || '無 6GB+ NVIDIA 顯卡（可改用路線 A 雲端或極簡圖卡）'}`;
+        }
+      }
+      if (!currentProject?.director_plan) {
+        const empty = state.empty?.length || 0, made = state.cards?.length || 0;
+        document.getElementById('simpleCardCount').textContent = state.timeline
+          ? '已有 ' + made + ' 張圖卡 · 可補 ' + empty + ' 張' : '請先帶入歌詞';
       }
       cardThemeFill(false);
       // an AI card can be drawn again on its own (another picture of the same plan)
@@ -5294,10 +6133,10 @@
 
     async function refreshCardsUi() {
       if (!currentSlug) return;
-      const slug = currentSlug;
+      const slug = currentSlug, rev = currentProject?.storyboard_rev;
       try {
         const state = await cardsCall('plan');
-        if (slug === currentSlug) cardsShow(state);
+        if (slug === currentSlug && rev === currentProject?.storyboard_rev) cardsShow(state);
       } catch (e) { /* the button itself reports problems */ }
     }
 
@@ -5345,6 +6184,7 @@
     function aiProgressText(ai, total) {
       if (ai.queued) return `⏳ AI 繪圖在排隊${ai.waiting_for ? `（等「${aiEsc(ai.waiting_for)}」做完）` : ''}…`;
       if (ai.stage === 'install' || ai.stage === 'download' || ai.stage === 'load') return `⏳ ${aiEsc(ai.message || '準備 AI 繪圖…')}`;
+      if (ai.way === 'cloud') return `☁️ 雲端 AI 生圖中… ${ai.done || 0}／${total}`;
       return `🎨 AI 繪圖中… ${ai.done || 0}／${total}`;
     }
     async function aiFollow(slug, total, one) {
@@ -5389,17 +6229,477 @@
       if (!currentSlug || cardsBusy) return;
       if (isRenderingInProgress) { showToast('正在輸出 MV，等它完成再重畫', true); return; }
       const sel = document.getElementById('selCardTone');
-      await aiStart(Object.assign({ slot, tone: sel ? sel.value : 'fresh' }, how === 'away' || how === 'none' || how === 'small' ? { people: how } : {}), 1, true);
+      const tone = sel ? sel.value : 'fresh';
+      const cardMeta = cardsState && (cardsState.cards || []).find(c => c.slot === slot);
+      if (cardMeta && cardMeta.aiway === 'cloud') {
+        const useRefs = document.getElementById('chkCloudUseRefs') ? document.getElementById('chkCloudUseRefs').checked : true;
+        const body = Object.assign(
+          { slug: currentSlug, slot, tone, provider: cardMeta.aiprovider || '', model: cardMeta.aimodel || '', use_refs: useRefs },
+          how === 'away' || how === 'none' || how === 'small' ? { people: how } : {}
+        );
+        try {
+          const got = await cardsCall('cloud', body);
+          if (got.total) await aiFollow(currentSlug, 1, true);
+        } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 雲端重畫失敗：${aiEsc(e.message)}`); }
+        return;
+      }
+      const useLocalRefs = document.getElementById('chkLocalUseRefs') ? document.getElementById('chkLocalUseRefs').checked : false;
+      await aiStart(Object.assign({ slot, tone, use_refs: useLocalRefs }, how === 'away' || how === 'none' || how === 'small' ? { people: how } : {}), 1, true);
+    }
+
+    // ===== [SIGN2MV A/B/C] Storyboard Studio Tabs, Cloud Keys, Character Refs & External Hot-Sync =====
+    let cloudKeysConfig = null;
+    let projectRefsList = [];
+
+    function switchStoryboardTab(route) {
+      const valid = ['cloud', 'local'].includes(route) ? route : 'local';
+      document.querySelectorAll('#storyboardStudio .sb-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.route === valid);
+      });
+      ['cloud', 'local'].forEach(r => {
+        const pane = document.getElementById(r === 'cloud' ? 'sbPaneCloud' : 'sbPaneLocal');
+        if (pane) pane.classList.toggle('active', r === valid);
+      });
+      try { localStorage.setItem('sign2mv.storyboardTab', valid); } catch (e) {}
+    }
+
+    function initStoryboardTab() {
+      let want = 'local';
+      try { want = localStorage.getItem('sign2mv.storyboardTab') || 'local'; } catch (e) {}
+      switchStoryboardTab(want);
+    }
+
+    function localAiStyleChanged() {
+      const sel = document.getElementById('selLocalAiStyle');
+      if (!sel) return;
+      try { localStorage.setItem('sign2mv.localAiStyle', sel.value); } catch (e) {}
+    }
+
+    function renderCloudProviderFields() {
+      if (!cloudKeysConfig) return;
+      const provSel = document.getElementById('selCloudProvider');
+      const prov = (provSel && provSel.value) || cloudKeysConfig.default_provider || 'gemini';
+      const info = cloudKeysConfig[prov] || {};
+      const mSel = document.getElementById('selCloudModel');
+      const mCust = document.getElementById('inpCloudModelCustom');
+      const qWrap = document.getElementById('cloudQualityWrap');
+      const keyInp = document.getElementById('inpCloudApiKey');
+      const urlInp = document.getElementById('inpCloudBaseUrl');
+      const badge = document.getElementById('cloudKeyBadge');
+      if (qWrap) qWrap.style.display = prov === 'openai' ? 'inline-flex' : 'none';
+      if (mSel) {
+        const presets = info.presets || [];
+        mSel.innerHTML = '';
+        presets.forEach(pr => {
+          const o = document.createElement('option');
+          o.value = pr.id;
+          o.textContent = pr.label || pr.id;
+          mSel.appendChild(o);
+        });
+        const co = document.createElement('option');
+        co.value = '__custom__';
+        co.textContent = '自訂 Model ID…';
+        mSel.appendChild(co);
+        const curModel = info.model || (presets[0] && presets[0].id) || '';
+        if (presets.some(pr => pr.id === curModel)) {
+          mSel.value = curModel;
+          if (mCust) { mCust.style.display = 'none'; mCust.value = ''; }
+        } else {
+          mSel.value = '__custom__';
+          if (mCust) { mCust.style.display = ''; mCust.value = curModel; }
+        }
+      }
+      if (keyInp) {
+        keyInp.value = '';
+        keyInp.placeholder = info.configured
+          ? `已設定 ${info.masked}（${info.source === 'env' ? '環境變數' : '本機'}；留空維持不變）`
+          : `輸入你的 ${prov === 'gemini' ? 'Google Gemini' : 'OpenAI'} API Key`;
+      }
+      if (urlInp) urlInp.value = info.base_url || '';
+      if (badge) {
+        if (info.configured) {
+          badge.className = 'sb-badge ok';
+          badge.textContent = `✔ 已設定 ${prov.toUpperCase()} Key (${info.masked})`;
+        } else {
+          badge.className = 'sb-badge warn';
+          badge.textContent = `⚠️ 尚未設定 ${prov.toUpperCase()} API Key`;
+        }
+      }
+    }
+
+    function onCloudProviderChanged() { renderCloudProviderFields(); }
+    function onCloudModelSelectChanged() {
+      const mSel = document.getElementById('selCloudModel');
+      const mCust = document.getElementById('inpCloudModelCustom');
+      if (mCust) mCust.style.display = (mSel && mSel.value === '__custom__') ? '' : 'none';
+    }
+    function currentCloudModelValue() {
+      const mSel = document.getElementById('selCloudModel');
+      const mCust = document.getElementById('inpCloudModelCustom');
+      if (mSel && mSel.value === '__custom__') return (mCust ? mCust.value : '').trim();
+      return (mSel ? mSel.value : '').trim();
+    }
+
+    async function loadCloudApiConfig() {
+      try {
+        const res = await fetch('/api/mv/ai/keys');
+        const data = await res.json();
+        if (res.ok && data.config) {
+          cloudKeysConfig = data.config;
+          const provSel = document.getElementById('selCloudProvider');
+          if (provSel && !provSel.dataset.init) {
+            provSel.dataset.init = '1';
+            provSel.value = cloudKeysConfig.default_provider || 'gemini';
+          }
+          renderCloudProviderFields();
+        }
+      } catch (e) {}
+    }
+
+    async function saveCloudApiConfig() {
+      const prov = (document.getElementById('selCloudProvider').value || 'gemini');
+      const model = currentCloudModelValue();
+      const apiKey = (document.getElementById('inpCloudApiKey').value || '').trim();
+      const baseUrl = (document.getElementById('inpCloudBaseUrl').value || '').trim();
+      const payload = { default_provider: prov };
+      payload[`${prov}_model`] = model;
+      payload[`${prov}_base_url`] = baseUrl;
+      if (apiKey) payload[`${prov}_api_key`] = apiKey;
+      try {
+        const res = await fetch('/api/mv/ai/keys', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '儲存失敗');
+        cloudKeysConfig = data.config;
+        renderCloudProviderFields();
+        showToast('💾 已儲存雲端 AI 設定至本機 config/api_keys.json');
+      } catch (e) { showToast(`❌ 儲存雲端設定失敗：${e.message}`, true); }
+    }
+
+    async function clearCloudApiKey() {
+      const prov = (document.getElementById('selCloudProvider').value || 'gemini');
+      const payload = {};
+      payload[`${prov}_api_key`] = '';
+      try {
+        const res = await fetch('/api/mv/ai/keys', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '清除失敗');
+        cloudKeysConfig = data.config;
+        renderCloudProviderFields();
+        showToast(`🗑️ 已清除本機儲存的 ${prov.toUpperCase()} API Key`);
+      } catch (e) { showToast(`❌ 清除失敗：${e.message}`, true); }
+    }
+
+    async function testCloudApiConfig() {
+      const btn = document.getElementById('btnTestCloudKey');
+      const prov = (document.getElementById('selCloudProvider').value || 'gemini');
+      const model = currentCloudModelValue();
+      const apiKey = (document.getElementById('inpCloudApiKey').value || '').trim();
+      const baseUrl = (document.getElementById('inpCloudBaseUrl').value || '').trim();
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 測試中…'; }
+      try {
+        const res = await fetch('/api/mv/ai/test', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: prov, model, api_key: apiKey, base_url: baseUrl })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '連線失敗');
+        showToast(`✅ 連線成功！${prov.toUpperCase()} 模型可用：${data.display_name || data.model}`);
+      } catch (e) { showToast(`❌ 連線測試失敗：${e.message}`, true); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = '🔌 測試連線'; } }
+    }
+
+    function renderProjectRefs() {
+      const cntA = document.getElementById('cloudRefCount');
+      const cntB = document.getElementById('localRefCount');
+      const n = projectRefsList.length;
+      if (cntA) cntA.textContent = String(n);
+      if (cntB) cntB.textContent = String(n);
+      const chkLocal = document.getElementById('chkLocalUseRefs');
+      if (chkLocal && n > 0 && !chkLocal.dataset.touched) chkLocal.checked = true;
+      ['cloudRefList', 'localRefList'].forEach(listId => {
+        const listEl = document.getElementById(listId);
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        projectRefsList.forEach(rf => {
+          const box = document.createElement('div');
+          box.className = 'sb-ref-item';
+          box.title = rf.name;
+          const img = document.createElement('img');
+          img.src = rf.url;
+          img.alt = rf.name;
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'sb-ref-del';
+          del.textContent = '✕';
+          del.title = '刪除此張定妝照';
+          del.onclick = () => deleteRefPhoto(rf.name);
+          box.appendChild(img);
+          box.appendChild(del);
+          listEl.appendChild(box);
+        });
+      });
+    }
+
+    async function generateRefPhoto(engine) {
+      if (!currentSlug || cardsBusy) return;
+      if (isRenderingInProgress) { showToast('正在輸出 MV，等它完成再生成定妝照', true); return; }
+      const isCloud = engine === 'cloud';
+      const btn = document.getElementById(isCloud ? 'btnCloudGenRef' : 'btnLocalGenRef');
+      const role = (document.getElementById(isCloud ? 'selCloudCastRole' : 'selLocalCastRole').value || 'female');
+      const desc = (document.getElementById(isCloud ? 'inpCloudCastDesc' : 'inpLocalCastDesc').value || '').trim();
+      let lookStyle = 'cinema_real';
+      const body = { slug: currentSlug, engine, role, desc };
+      if (isCloud) {
+        lookStyle = (document.getElementById('selCloudLook').value || 'cinema_real');
+        body.look_style = lookStyle;
+        body.provider = (document.getElementById('selCloudProvider').value || 'gemini');
+        body.model = currentCloudModelValue();
+        body.base_url = (document.getElementById('inpCloudBaseUrl').value || '').trim();
+        body.quality = (document.getElementById('selCloudQuality').value || 'medium');
+      } else {
+        const mKey = (document.getElementById('selLocalAiStyle').value || 'kcinema_away');
+        const mObj = AI_MODES[mKey] || {};
+        body.look_style = mObj.look_style || 'anime';
+      }
+      const origLabel = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 生成定妝照中…'; }
+      try {
+        const res = await fetch('/api/mv/refs/generate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '生成失敗');
+        projectRefsList = data.refs || [];
+        renderProjectRefs();
+        showToast(`✨ 已生成定妝照（${projectRefsList.length}/${data.max_refs || 3} 張）！不滿意可點 ✕ 刪掉重抽。`);
+      } catch (e) {
+        showToast(`❌ 生成定妝照失敗：${e.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origLabel || (isCloud ? '✨ AI 生成定妝照' : '✨ 本機 AI 生成定妝照'); }
+      }
+    }
+
+    async function loadProjectRefs() {
+      if (!currentSlug) { projectRefsList = []; renderProjectRefs(); return; }
+      try {
+        const res = await fetch(`/api/mv/refs/${encodeURIComponent(currentSlug)}`);
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.refs)) {
+          projectRefsList = data.refs;
+          renderProjectRefs();
+        }
+      } catch (e) {}
+    }
+
+    async function uploadRefPhotoFile(input) {
+      const f = input && input.files && input.files[0];
+      if (!f || !currentSlug) return;
+      const fd = new FormData();
+      fd.append('slug', currentSlug);
+      fd.append('file', f);
+      try {
+        const res = await fetch('/api/mv/refs/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '上傳失敗');
+        projectRefsList = data.refs || [];
+        renderProjectRefs();
+        showToast(`👤 已上傳定妝照（目前 ${projectRefsList.length}/${data.max_refs || 3} 張）`);
+      } catch (e) { showToast(`❌ 上傳定妝照失敗：${e.message}`, true); }
+      finally { input.value = ''; }
+    }
+
+    async function deleteRefPhoto(name) {
+      if (!currentSlug) return;
+      try {
+        const res = await fetch(`/api/mv/refs/${encodeURIComponent(currentSlug)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '刪除失敗');
+        projectRefsList = data.refs || [];
+        renderProjectRefs();
+        showToast('🗑️ 已刪除定妝照');
+      } catch (e) { showToast(`❌ 刪除定妝照失敗：${e.message}`, true); }
+    }
+
+    async function startCloudCards() {
+      if (!currentSlug || cardsBusy) return;
+      if (isRenderingInProgress) { showToast('正在輸出 MV，等它完成再生圖', true); return; }
+      const prov = (document.getElementById('selCloudProvider').value || 'gemini');
+      const model = currentCloudModelValue();
+      const baseUrl = (document.getElementById('inpCloudBaseUrl').value || '').trim();
+      const quality = (document.getElementById('selCloudQuality').value || 'medium');
+      const source = (document.getElementById('selCloudSource').value || 'auto');
+      const look_style = (document.getElementById('selCloudLook').value || 'cinema_real');
+      const people = (document.getElementById('selCloudPeople').value || '');
+      const tone = (document.getElementById('selCardTone') ? document.getElementById('selCardTone').value : 'fresh');
+      const use_refs = document.getElementById('chkCloudUseRefs') ? document.getElementById('chkCloudUseRefs').checked : true;
+      const slug = currentSlug;
+      try {
+        const got = await cardsCall('cloud', {
+          slug, provider: prov, model, base_url: baseUrl, quality,
+          source, look_style, people, tone, use_refs
+        });
+        if (!got.total) { setInlineStatus('step2StatusBox', 'ok', '✅ 每個畫面都已經有照片或圖卡，沒有需要補的。'); return; }
+        await aiFollow(slug, got.total, false);
+      } catch (e) {
+        setInlineStatus('step2StatusBox', 'err', `❌ 雲端生圖沒有開始：${aiEsc(e.message)}`);
+      }
+    }
+
+    async function startLocalGpuCards() {
+      if (!currentSlug || cardsBusy) return;
+      if (isRenderingInProgress) { showToast('正在輸出 MV，等它完成再生圖', true); return; }
+      const src = (document.getElementById('selLocalAiSource').value || 'lyrics');
+      const useRefs = document.getElementById('chkLocalUseRefs') ? document.getElementById('chkLocalUseRefs').checked : false;
+      const tone = (document.getElementById('selCardTone') ? document.getElementById('selCardTone').value : 'fresh');
+      const slug = currentSlug;
+      if (src === 'director') {
+        const dp = currentProject && currentProject.director_plan;
+        const cnt = (dp && dp.prompt_count) || 0;
+        if (!cnt) { showToast('目前尚未匯入含英文 Prompt 的導演劇本（請切到「依歌詞自動分鏡」或先匯入劇本）', true); return; }
+        if (!confirm(`將依導演劇本裡的 ${cnt} 句英文 Prompt，用本機 FLUX.2 klein 4B 依序生成圖卡（每張約 9 秒${useRefs && projectRefsList.length ? '，含定妝照參考' : ''}）。確定開始嗎？`)) return;
+        try {
+          const res = await fetch('/api/mv/director/draw_ai', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slug, tone, use_refs: useRefs })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || '啟動失敗');
+          await aiFollow(slug, data.total || cnt, false);
+        } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 本機 GPU 生圖失敗：${aiEsc(e.message)}`); }
+        return;
+      }
+      let state;
+      try { state = await cardsCall('plan'); } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 無法規劃分鏡：${aiEsc(e.message)}`); return; }
+      if ((state.cards || []).length) {
+        if (!confirm(`這首歌已經有 ${state.cards.length} 張圖卡。\n要清除它們、改用本機 GPU 重新生成嗎？（你放的照片和時間軸都不會動）`)) return;
+        try { const gone = await cardsCall('remove'); cardsTakePhotos(gone); state = await cardsCall('plan'); }
+        catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 無法清除舊圖卡：${aiEsc(e.message)}`); return; }
+      }
+      if (!state.timeline) {
+        setInlineStatus('step2StatusBox', 'err', '⚠️ 還沒有時間軸：請先到「📝 歌詞／字幕區」貼上歌詞並對齊，再使用本機 GPU 生圖。');
+        return;
+      }
+      const todo = (state.empty || []);
+      if (!todo.length) { setInlineStatus('step2StatusBox', 'ok', '✅ 每個畫面都已經有照片或圖卡，沒有需要補的。'); return; }
+      const ai = state.ai || {};
+      if (!ai.available) { setInlineStatus('step2StatusBox', 'err', `⚠️ ${aiEsc(ai.reason || '這台電腦不能用本機 AI 繪圖')}`); return; }
+      if (ai.busy) { setInlineStatus('step2StatusBox', 'err', '⚠️ AI 繪圖正在畫另一首歌的圖卡，等它畫完再按。'); return; }
+      const mins = Math.max(1, Math.round(todo.length * 9 / 60));
+      const modeKey = (document.getElementById('selLocalAiStyle').value || 'kcinema_away');
+      const modeObj = AI_MODES[modeKey] || AI_MODES.kcinema_away;
+      if (!ai.installed && ai.model) {
+        if (!confirm(`第一次用本機 AI 繪圖，要先安裝它的程式庫（約 0.3 GB，只有這一次）。\n\n裝完會接著畫 ${todo.length} 張圖卡，大約 ${mins} 分鐘。要開始嗎？`)) return;
+      } else if (!ai.installed) {
+        if (!confirm(`第一次用本機 AI 繪圖，要先下載繪圖模型（約 15 GB）和程式庫（約 0.4 GB）。\n\n下載完會接著畫 ${todo.length} 張圖卡，大約 ${mins} 分鐘。要開始嗎？`)) return;
+      } else if (!confirm(`用本機 FLUX.2 klein 4B 畫 ${todo.length} 張圖卡，大約 ${mins} 分鐘（每張約 9 秒${useRefs && projectRefsList.length ? '，含定妝照參考' : ''}）。\n要開始嗎？`)) return;
+      await aiStart(Object.assign({ tone, use_refs: useRefs }, modeObj), todo.length, false);
+    }
+
+    async function resyncExternalPhotos(overrideDir) {
+      if (!currentSlug) { showToast('請先選擇專案', true); return; }
+      const btn = document.getElementById('btnResyncExtPhotos');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 同步中…'; }
+      try {
+        const payload = { slug: currentSlug };
+        if (overrideDir) payload.source_dir = overrideDir;
+        const res = await fetch('/api/mv/director/resync_photos', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '同步失敗');
+        await loadProject(currentSlug, true);
+        if (typeof refreshCardsUi === 'function') await refreshCardsUi();
+        if (data.missing) {
+          showToast(`🔄 熱同步完成：更新 ${data.updated} 張、未變動 ${data.unchanged} 張、未找到 ${data.missing} 張（共 ${data.total} 鏡）`);
+        } else {
+          showToast(`🔄 熱同步完成：更新 ${data.updated} 張、未變動 ${data.unchanged} 張（共 ${data.total} 鏡）`);
+        }
+      } catch (e) { showToast(`❌ 熱同步失敗：${e.message}`, true); }
+      finally {
+        if (btn) { btn.textContent = '🔄 熱同步外部照片'; }
+        updateExternalRouteSummary();
+      }
+    }
+
+    async function pickAndBindExternalFolder() {
+      if (!currentSlug) { showToast('請先選擇專案', true); return; }
+      const btn = document.getElementById('btnPickExtFolder');
+      const dp = currentProject && currentProject.director_plan;
+      const initialDir = (dp && dp.resolved_source_dir) ? dp.resolved_source_dir : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 開啟視窗中…'; }
+      try {
+        const res = await fetch('/api/mv/director/pick_folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ initial_dir: initialDir })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '無法開啟資料夾視窗');
+        if (data.cancelled || !data.path) return;
+        const dirInp = document.getElementById('inpDirectorSourceDir');
+        if (dp && dp.shots && dp.shots.length) {
+          if (dirInp) dirInp.value = data.path;
+          await resyncExternalPhotos(data.path);
+        } else {
+          openDirectorModal();
+          if (dirInp) dirInp.value = data.path;
+          showToast(`📁 已選取圖庫資料夾：${data.path}（請接著匯入導演 JSON）`);
+        }
+      } catch (e) {
+        showToast(`❌ 選取資料夾失敗：${e.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '📂 選擇／更換資料夾'; }
+      }
+    }
+
+    function updateExternalRouteSummary() {
+      const dp = currentProject && currentProject.director_plan;
+      const sum = document.getElementById('extStatusSummary');
+      const dirEl = document.getElementById('extLinkedDir');
+      const resyncBtn = document.getElementById('btnResyncExtPhotos');
+      if (sum) {
+        if (dp && dp.shots && dp.shots.length) {
+          sum.className = 'sb-badge ok';
+          sum.textContent = `✔ 已載入 ${dp.shots.length} 鏡（照片 ${dp.photo_count || 0}、Prompt ${dp.prompt_count || 0}）`;
+        } else {
+          sum.className = 'sb-badge';
+          sum.textContent = '尚未匯入導演劇本';
+        }
+      }
+      if (dirEl) {
+        dirEl.textContent = (dp && dp.resolved_source_dir)
+          ? `📁 已綁定圖庫：${dp.resolved_source_dir}`
+          : '尚未綁定外部圖庫資料夾';
+      }
+      if (resyncBtn) resyncBtn.disabled = !(dp && dp.shots && dp.shots.length);
+    }
+
+    function refreshStoryboardStudio() {
+      initStoryboardTab();
+      if (!cloudKeysConfig) loadCloudApiConfig();
+      loadProjectRefs();
+      updateExternalRouteSummary();
     }
 
     async function makeSimpleCards() {
-      if (!currentSlug || cardsBusy) return;
+      if (!currentSlug || cardsBusy || boardBusy) return;
+      const switched = !!currentProject?.director_plan;
+      if (switched && !(await switchBoard('simple'))) return;
       if (isRenderingInProgress) { showToast('正在輸出 MV，等它完成再產生簡易圖卡', true); return; }
       const slug = currentSlug, sel = document.getElementById('selCardTone');
       const tone = sel ? sel.value : 'fresh';
       let state;
       try { state = await cardsCall('plan'); } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${e.message}`); return; }
       if ((state.cards || []).length) {
+        if (switched) { cardsShow(state); showToast('已切回上次的極簡版，再按抽抽樂可以重抽。'); return; }
         // a draw of the lottery: the cards that are there are cleared first and a new set is drawn
         if (!confirm(`這首歌已經有 ${state.cards.length} 張圖卡。\n要清除它們、重新抽一組嗎？（你放的照片和時間軸都不會動）\n\n按「取消」就不做任何事。`)) return;
         try { const gone = await cardsCall('remove'); cardsTakePhotos(gone); state = await cardsCall('plan'); }
@@ -5460,18 +6760,21 @@
 
     async function clearAllSceneImages() {
       if (!currentSlug) return;
-      const confirmed = confirm(`⚠️ 警告：確定要將目前專案的所有分鏡照片「全刪光」（清空圖庫）嗎？\n此動作將會清除本專案所有已上傳的分鏡圖片，且音軌對齊時間軸將同步重置！`);
+      const confirmed = confirm(currentProject.director_plan
+        ? '確定清空導演版的分鏡圖片？劇本時間和極簡版都會保留。'
+        : '確定清空極簡版的所有分鏡圖片並重置這一版的對齊時間？導演版會保留。');
       if (!confirmed) return;
 
       try {
         const res = await fetch('/api/mv/scenes/delete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: currentSlug, clear_all: true })
+          body: JSON.stringify({ slug: currentSlug, storyboard_rev: currentProject.storyboard_rev || null, clear_all: true })
         });
         const data = await res.json();
         if (data.status === 'ok') {
           currentScenesList = data.all_scenes;
+          instrumentPhotos = {};
           currentScenesMap = {};
           currentScenesList.forEach(sc => { currentScenesMap[sc.scene_id] = sc; });
           if (data.project) {
@@ -5482,7 +6785,11 @@
           renderSceneGallery();
           renderTimelineTable();
           previewSegmentFrame(0);
-          setInlineStatus('step2StatusBox', 'ok', '💥 所有分鏡照片已全刪光！<strong>音軌對齊已同步重置</strong>，請放入新分鏡圖片後，至「📝 歌詞／字幕區」重新執行對齊。');
+          if (currentProject.director_plan) {
+            showToast('導演版圖片已清空，劇本時間保留。可重新同步外部照片。');
+            return;
+          }
+          setInlineStatus('step2StatusBox', 'ok', '已清空極簡版的分鏡圖片，請重新對齊歌詞。');
           setInlineStatus('step3StatusBox', 'work', '🔄 <strong>音軌對齊待重做</strong>：圖庫已全刪光，請重新放入分鏡圖並點擊「⚡ 貼上並依 Whisper 自動對齊」重新生成時間軸！');
           showToast(`💥 已全刪光！所有分鏡照片已清空，音軌對齊已同步重置待重做。`);
         } else {
@@ -5747,7 +7054,8 @@
       <div id="directorModalInfo" style="font-size:12.5px; color:#94a3b8; margin-bottom:10px;"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
         <label class="btn btn-sm" style="cursor:pointer;">📂 載入 JSON 檔<input type="file" accept=".json" style="display:none;" onchange="onDirectorFileSelected(this)" /></label>
-        <button type="button" class="btn btn-sm" onclick="copyDirectorPromptForAI()" style="border-color:rgba(56,189,248,0.65); color:#bae6fd;" title="複製一段通用導演指示詞＋目前歌曲時間軸範本，貼給任意 AI（Gemini / Claude / ChatGPT / Codex）即可產出本軟體一鍵匯入的 director.json">🪄 複製給 AI 的指示詞</button>
+        <button type="button" class="btn btn-sm" onclick="downloadDirectorTemplate()">📋 匯出範本</button>
+        <button type="button" class="btn btn-sm" onclick="copyDirectorPromptForAI()" style="border-color:rgba(56,189,248,0.65); color:#bae6fd;" title="複製通用 Rule 和本曲資料，請搭配實際音軌交給 AI 導演生圖並製作 director.json">🪄 複製給 AI 的指示詞</button>
         <button type="button" class="btn btn-sm" onclick="downloadDirectorRule()" style="border-color:rgba(52,211,153,0.55); color:#a7f3d0;" title="下載給 AI 看的通用生圖與導演 JSON 規範檔（SIGN2MV_DIRECTOR_RULE.md），可直接交給 Codex / Gemini / Claude / ChatGPT 或存成 AGENTS.md">📜 下載 AI Rule (.md)</button>
         <button type="button" class="btn btn-sm" onclick="copyDirectorRule()" title="複製通用 AI Rule（含 16:9 生圖安全區、微表情構圖與 sign2mv.director.v1 欄位規則），可直接貼進 AGENTS.md / CLAUDE.md / GEMINI.md">📋 複製 AI Rule</button>
         <button type="button" class="btn btn-sm" onclick="pickDirectorSourceFolder()" title="選取放分鏡照片的資料夾（My_song 剪輯檔留空也會自動偵測 My_song\歌名）">📁 選資料夾</button>
@@ -5762,8 +7070,13 @@
           <input type="checkbox" id="chkDirectorImportMeta" checked style="width:15px; height:15px; accent-color:#818cf8;" />
           <span>🎵 一併帶入署名與音檔（若 JSON 有填）</span>
         </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#cbd5e1; cursor:pointer;">
+          <input type="checkbox" id="chkDirectorPhotos" checked style="width:15px; height:15px; accent-color:#818cf8;" />
+          <span>🖼️ 一併匯入分鏡圖（取消可稍後補圖）</span>
+        </label>
       </div>
       <textarea id="inpDirectorJson" rows="13" placeholder="在此貼上 sign2mv.director.v1 或 My_song 的 edit-*.json 內容..." style="width:100%; box-sizing:border-box; font-family:Consolas,monospace; font-size:12px; background:#020617; color:#e2e8f0; border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:10px;"></textarea>
+      <div id="directorImportIssue" role="alert" style="color:#fda4af; font-size:13px; overflow-wrap:anywhere;"></div>
       <div style="display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap; margin-top:12px;">
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-gold" id="btnDirectorApply" onclick="submitDirectorImport()">✅ 套用導演劇本</button>

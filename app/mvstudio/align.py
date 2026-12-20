@@ -491,7 +491,8 @@ def align_timeline_with_anchors_and_whisper(
             "end": round(float(intro_anchor["end"]), 2),
             "text": intro_anchor.get("text") or f"～ 前奏 · {title} ～",
             "type": "intro",
-            "note": intro_anchor.get("note") or "開場榮譽名牌卡",
+            "display": intro_anchor.get("display") or "photo_text",
+            "note": intro_anchor.get("note") or "前奏",
             "locked": True
         })
         matched_anchor_ids.add(id(intro_anchor))
@@ -502,7 +503,8 @@ def align_timeline_with_anchors_and_whisper(
             "end": None,
             "text": f"～ 前奏 · {title} ～",
             "type": "intro",
-            "note": "開場榮譽名牌卡",
+            "display": "photo_text",
+            "note": "前奏",
             "locked": False
         })
 
@@ -964,7 +966,8 @@ def _align_lyrics_with_whisper_dp_core(
             "end": first_sub_st,
             "text": f"～ 前奏 · {title} ～",
             "type": "intro",
-            "note": "開場榮譽名牌卡"
+            "display": "photo_text",
+            "note": "前奏"
         })
 
     for idx, (sc_num, line_txt) in enumerate(line_pairs):
@@ -1043,7 +1046,8 @@ def build_guaranteed_fallback_timeline(
             "end": intro_end,
             "text": f"～ 前奏 · {title or '精選金曲'} ～",
             "type": "intro",
-            "note": "開場榮譽名牌卡"
+            "display": "photo_text",
+            "note": "前奏"
         }
     ]
     step = (outro_start - intro_end) / max(1, len(pairs))
@@ -1312,7 +1316,8 @@ def auto_generate_timeline_from_whisper_only(
                 "end": first_st,
                 "text": f"～ 前奏 · {title or '精選金曲'} ～",
                 "type": "intro",
-                "note": "開場榮譽名牌卡"
+                "display": "photo_text",
+                "note": "前奏"
             })
 
         for idx, p in enumerate(phrases):

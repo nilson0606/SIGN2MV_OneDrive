@@ -9,6 +9,8 @@ import uuid
 import wave
 from pathlib import Path
 
+import pytest
+
 from app.api_sing import video_id_for
 from app.mvstudio import core
 from test_mv_photos import project
@@ -144,3 +146,39 @@ def test_two_quick_picks_make_one_copy(client, root):
     assert len(results) == 3 and all(r["status"] == "ok" for r in results)
     assert len({r["project"]["audio_file"] for r in results}) == 1
     assert len(_renders(song_dir)) == 1
+    saved = core.load_project_dict(slug)
+    assert saved["audio_file"] == results[0]["project"]["audio_file"]
+    assert Path(saved["audio_file"]).read_bytes() == mix.read_bytes()
+    assert not list(pdir.glob("project.json.*.tmp"))
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_project_replace_blocked_by_windows_reader(client, root, monkeypatch, persistent):
+    _, slug, pdir = project(client, root, 12)
+    target = pdir / "project.json"
+    original = target.read_bytes()
+    proj = core.load_project_dict(slug)
+    proj["title"] = "updated"
+    replace = core.os.replace
+    attempts = 0
+
+    def blocked(src, dst):
+        nonlocal attempts
+        if Path(dst) == target:
+            attempts += 1
+            if persistent or attempts == 1:
+                error = PermissionError("project busy")
+                error.winerror = 5
+                raise error
+        return replace(src, dst)
+
+    monkeypatch.setattr(core.os, "replace", blocked)
+    if persistent:
+        with pytest.raises(PermissionError, match="project busy"):
+            core.save_project_dict(proj)
+        assert target.read_bytes() == original
+    else:
+        core.save_project_dict(proj)
+        assert attempts == 2
+        assert core.load_project_dict(slug)["title"] == "updated"
+    assert not list(pdir.glob("project.json.*.tmp"))

@@ -110,10 +110,11 @@ def fetch_whisper() -> None:
 
 
 def fetch_cinema_models() -> None:
-    """Download optional GPU Cinema Mode depth model and FaceLandmarker model."""
+    """Download optional depth, portrait and segmentation models."""
     for key, label in (
         ("depth_anything_v2_small", "Depth Anything V2 Small (GPU Cinema Mode)"),
         ("mediapipe_face_landmarker", "MediaPipe FaceLandmarker (GPU Micro-Expressions)"),
+        ("mediapipe_selfie_multiclass", "MediaPipe Selfie Multiclass (GPU hair and clothing)"),
     ):
         if key not in M:
             continue

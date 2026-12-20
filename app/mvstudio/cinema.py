@@ -5,9 +5,10 @@ while still benefiting from Stage 1 16-bit GPU rendering acceleration.
 """
 from __future__ import annotations
 
-import math
 import os
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
+
+from . import shot_effects
 
 CINEMA_PRESETS = ("subtle", "cinematic", "dramatic")
 
@@ -34,12 +35,15 @@ def defaults() -> Dict[str, Any]:
         "cinema_mode": False,
         "cinema_preset": "cinematic",
         "cinema_rack_focus": True,
+        "cinema_scene_focus": True,
         "cinema_light": True,
         "cinema_parallax": True,
         "cinema_dual_echo": True,
         "cinema_mood_auto": True,
         "cinema_micro_expr": False,
         "cinema_micro_strength": 0.85,
+        "cinema_fx_mode": "director",
+        "cinema_fx_manual": {},
     }
 
 
@@ -49,6 +53,7 @@ def normalize(proj: Dict[str, Any]) -> None:
         "gpu_render",
         "cinema_mode",
         "cinema_rack_focus",
+        "cinema_scene_focus",
         "cinema_light",
         "cinema_parallax",
         "cinema_dual_echo",
@@ -57,6 +62,13 @@ def normalize(proj: Dict[str, Any]) -> None:
     ):
         if key in proj:
             proj[key] = bool(proj[key])
+    if proj.get("cinema_fx_mode", "director") not in shot_effects.MODES:
+        proj["cinema_fx_mode"] = "director"
+    if "cinema_fx_manual" in proj:
+        proj["cinema_fx_manual"] = shot_effects.validate(proj["cinema_fx_manual"])
+    for i, row in enumerate(proj.get("timeline") or []):
+        if isinstance(row, dict) and "fx_manual" in row:
+            row["fx_manual"] = shot_effects.validate(row["fx_manual"], f"第 {i+1} 段 effects")
     if proj.get("cinema_preset") is not None and proj["cinema_preset"] not in CINEMA_PRESETS:
         proj["cinema_preset"] = "cinematic"
     if proj.get("cinema_micro_strength") is not None:
@@ -193,6 +205,18 @@ def mood_camera_choice(mood_info: Dict[str, Any], run_idx: int) -> Tuple[str, in
     return ("zoomin" if run_idx % 3 == 0 else "zoompan", run_idx % 4)
 
 
+def phrase_camera(mood, run_idx, bounds, first, last, fps):
+    """Shared by the preview and GPU. A lyric boundary may turn a long push around."""
+    f0 = bounds[first-1][1] if first else 0
+    length = max(1, bounds[last][2] - f0 - 1)
+    if length + 1 >= 8 * fps and mood["section"] in ("verse", "chorus"):
+        joints = [(bounds[i][0] - f0) / length for i in range(first+1, last+1)]
+        pivot = min(joints, key=lambda u: abs(u-.5), default=0.)
+        if .36 <= pivot <= .64:
+            return ("breathe", 0), pivot
+    return mood_camera_choice(mood, run_idx), None
+
+
 def plan_auto_echoes(
     timeline: Sequence[Dict[str, Any]],
     seg_paths: Sequence[str],
@@ -289,11 +313,45 @@ def director_shot_override(proj: Dict[str, Any], idx: int, seg: Dict[str, Any]) 
     shots = d.get("shots")
     if not isinstance(shots, list):
         return {}
-    # Match by exact timeline index first, then by 1-based shot id / scene
-    if 0 <= idx < len(shots) and isinstance(shots[idx], dict):
+    # The lyric editor can add or drop instrumental rows. An index alone
+    # never identifies a photo. For a reused photo, prefer an exact cue.
+    sc = str(seg.get("scene", ""))
+    if not sc.isdecimal() or int(sc) < 1:
+        return {}
+    matches = [sh for n, sh in enumerate(shots, 1) if isinstance(sh, dict)
+               and str(sh.get("scene", n)).isdecimal() and int(sh.get("scene", n)) == int(sc)]
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        return {}
+    for field, key in (("start", "start"), ("lyric", "text")):
+        exact = [s for s in matches if s.get(field) == seg.get(key) and seg.get(key) not in ("", None)]
+        if len(exact) == 1:
+            return exact[0]
+    if 0 <= idx < len(shots) and shots[idx] in matches and seg.get("start") is None:
         return shots[idx]
-    sc = int(seg.get("scene", 0) or 0)
-    for sh in shots:
-        if isinstance(sh, dict) and int(sh.get("scene", -1) or -1) == sc:
-            return sh
     return {}
+
+
+def director_track(proj, timeline, paths, prints):
+    """Bind camera and lens to the actual photos, then translate echo donors."""
+    track = []
+    for i, seg in enumerate(timeline):
+        shot = director_shot_override(proj, i, seg)
+        if (os.path.basename(paths[i] or "").startswith("inst_")
+                or ("photo_print" in shot and shot["photo_print"] != prints[i])):
+            shot = {}
+        track.append(shot)
+    shots = (proj.get("director_plan") or {}).get("shots", []) if any(track) else []
+    by_id = {id(sh): i for i, sh in enumerate(track) if sh}
+    for i, sh in enumerate(track):
+        echo = sh.get("echo")
+        if not isinstance(echo, dict) or echo.get("donor_idx") is None:
+            continue
+        n = echo["donor_idx"]
+        donor = by_id.get(id(shots[n])) if isinstance(n, int) and 0 <= n < len(shots) else None
+        if donor is None:
+            track[i] = dict(sh, echo=None)
+        else:
+            track[i] = dict(sh, echo=dict(echo, donor_idx=donor))
+    return track
