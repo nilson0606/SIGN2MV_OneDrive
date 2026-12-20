@@ -4,10 +4,14 @@ Input JSON:
   {"song_dir": "...", "mode": "youtube", "url": "https://..."}
   {"song_dir": "...", "mode": "file", "path": "<uploaded file>", "original_name": "x.mp4"}
   {"song_dir": "...", "mode": "youtube_video"}   only the picture of a YouTube song imported without one
+  {"song_dir": "...", "mode": "stems", "instrumental": "<file>", "vocals": "<file>",
+   "instrumental_name": "a.wav", "vocals_name": "b.wav"}   backing + vocals as two files, mixed here
 Output: writes <song_dir>/source/ and returns the "source" record for song.json.
   source/original.<ext>   the file as received (local import only)
   source/audio.wav        44.1 kHz stereo float32, used by every engine
   source/video.mp4|webm   video without audio, browser-playable (if any)
+  source/instrumental.wav, source/vocals.wav   (stems mode) the two given files; audio.wav is their mix and
+                          separation uses them as they are instead of splitting the mix (app/stems.py)
 """
 from __future__ import annotations
 
@@ -29,6 +33,9 @@ from common import ffmpeg, probe, read_json, replace_retry, run, sha256_file, wr
 
 MAX_SECONDS = 15 * 60
 MAX_LOCAL_BYTES = 2 * 1024 ** 3
+# backing and vocals given as two files must be the same length: exported from one project they are, give or
+# take an encoder's padding (an mp3 adds up to ~50 ms). Within this the shorter one is padded with silence.
+STEMS_LENGTH_TOLERANCE = 0.1
 
 
 def normalize_youtube(url: str) -> tuple[str, str]:
@@ -301,6 +308,80 @@ def import_file(song_dir: Path, path: Path, original_name: str) -> dict:
     return record
 
 
+def _clock(seconds: float) -> str:
+    m, sec = divmod(max(0.0, seconds), 60)
+    return f"{int(m)}:{sec:05.2f}"
+
+
+def check_stem(path: Path) -> None:
+    if not path.is_file():
+        raise ValueError("upload_missing")
+    if path.stat().st_size > MAX_LOCAL_BYTES:
+        raise ValueError("file_too_large")
+    info = probe(path)
+    if not info["audio"]:
+        raise ValueError("no_audio_stream")
+    if info["duration"] <= 0 or info["duration"] > MAX_SECONDS + 1:
+        raise ValueError("too_long")
+
+
+def import_stems(song_dir: Path, inst_path: Path, voc_path: Path, inst_name: str, voc_name: str) -> dict:
+    """Backing track + vocals as two files: check they are the same length, keep both and mix them into
+    audio.wav. Separation then uses the given files instead of splitting the mix."""
+    import numpy as np
+    import soundfile as sf
+    try:
+        return _import_stems(song_dir, inst_path, voc_path, inst_name, voc_name, np, sf)
+    finally:   # the uploads in tmp/ are only inputs: never left behind, whatever happened
+        inst_path.unlink(missing_ok=True)
+        voc_path.unlink(missing_ok=True)
+
+
+def _import_stems(song_dir: Path, inst_path: Path, voc_path: Path, inst_name: str, voc_name: str, np, sf) -> dict:
+    check_stem(inst_path)
+    check_stem(voc_path)
+    work = song_dir / "source.importing"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    protocol.progress(10, "hash", "")
+    digest = sha256_file(inst_path) + ":" + sha256_file(voc_path)
+    protocol.progress(25, "convert", "")
+    inst_wav, voc_wav = work / "instrumental.wav", work / "vocals.wav"
+    to_wav(inst_path, inst_wav)
+    protocol.progress(45, "convert", "")
+    to_wav(voc_path, voc_wav)
+    protocol.progress(65, "mix", "")
+    a, sr = sf.read(str(inst_wav), dtype="float32", always_2d=True)
+    b, _ = sf.read(str(voc_wav), dtype="float32", always_2d=True)
+    la, lb = a.shape[0] / sr, b.shape[0] / sr
+    protocol.log(f"stems: instrumental {la:.3f}s, vocals {lb:.3f}s")
+    if abs(la - lb) > STEMS_LENGTH_TOLERANCE:
+        raise StemsMismatch(f"伴奏 {_clock(la)} / 人聲 {_clock(lb)}（相差 {abs(la - lb):.2f} 秒） · "
+                            f"backing {_clock(la)} / vocals {_clock(lb)}")
+    n = max(a.shape[0], b.shape[0])
+    if a.shape[0] < n:
+        a = np.pad(a, ((0, n - a.shape[0]), (0, 0)))
+        sf.write(str(inst_wav), a, sr, subtype="FLOAT")
+    if b.shape[0] < n:
+        b = np.pad(b, ((0, n - b.shape[0]), (0, 0)))
+        sf.write(str(voc_wav), b, sr, subtype="FLOAT")
+    sf.write(str(work / "audio.wav"), a + b, sr, subtype="FLOAT")
+    del a, b
+    return finish(song_dir, work, {
+        "source_hash": "stems:" + digest,
+        "type": "stems",
+        "original": None,
+        "original_name": inst_name[:260],
+        "stems_provided": {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav"},
+        "stems_names": {"instrumental": inst_name[:260], "vocals": voc_name[:260]},
+        "stems_lengths": {"instrumental": round(la, 3), "vocals": round(lb, 3)},
+    }, None)
+
+
+class StemsMismatch(Exception):
+    """The two files are not the same length (message: both lengths)."""
+
+
 def finish(song_dir: Path, work: Path, record: dict, video: Path | None) -> dict:
     audio = work / "audio.wav"
     info = probe(audio)
@@ -358,8 +439,14 @@ def main() -> None:
             record = import_youtube(song_dir, data.get("url", ""))
         elif data.get("mode") == "youtube_video":
             record = fetch_youtube_video(song_dir)
+        elif data.get("mode") == "stems":
+            record = import_stems(song_dir, Path(data["instrumental"]), Path(data["vocals"]),
+                                  data.get("instrumental_name", "instrumental"), data.get("vocals_name", "vocals"))
         else:
             record = import_file(song_dir, Path(data["path"]), data.get("original_name", "file"))
+    except StemsMismatch as exc:
+        shutil.rmtree(song_dir / "source.importing", ignore_errors=True)
+        protocol.fail("stems_length_mismatch", str(exc))
     except ValueError as exc:
         shutil.rmtree(song_dir / "source.importing", ignore_errors=True)
         protocol.fail(str(exc))

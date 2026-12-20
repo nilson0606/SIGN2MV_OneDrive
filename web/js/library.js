@@ -171,6 +171,9 @@ function importSection(song) {
     // the audio arrived but the picture did not: say so (it used to pass as a plain "done")
     const noPicture = fin.status === 'succeeded' && fin.result && fin.result.video_missing;
     if (fin.status === 'succeeded') toast(t(noPicture ? 'lib.import_no_video' : 'lib.import_done'), !!noPicture, noPicture ? 12000 : undefined);
+    // backing and vocals of different lengths: say so with both lengths (the job box keeps it too)
+    if (fin.status === 'failed' && fin.error_code === 'stems_length_mismatch')
+      toast(`${errorText({ code: fin.error_code })} ${fin.error_message || ''}`, true, 15000);
     await loadSongs();
   }
   const ytBtn = el('button', { class: 'btn primary', onclick: async () => {
@@ -231,8 +234,20 @@ function importSection(song) {
     if (!f) { toast(t('lib.pick_file'), true); return; }
     const fd = new FormData();
     fd.append('file', f, f.name);
+    send(fd, 'file', f.name, f.size, bar, progress);
+  }
+  // backing + vocals as two files: the server checks they are the same length and mixes them
+  function uploadStems(inst, voc) {
+    if (!inst || !voc) { toast(t('lib.stems_pick_both'), true); return; }
+    const fd = new FormData();
+    fd.append('instrumental', inst, inst.name);
+    fd.append('vocals', voc, voc.name);
+    send(fd, 'stems', `${inst.name} + ${voc.name}`, inst.size + voc.size, sBar, sProgress);
+  }
+  function send(fd, kind, label, bytes, bar, progress) {
+    const f = { name: label, size: bytes };
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/songs/${song.song_id}/import/file`);
+    xhr.open('POST', `/api/songs/${song.song_id}/import/${kind}`);
     xhr.setRequestHeader('X-SIGN2MV', '1');
     bar.value = 0;
     bar.classList.remove('hidden');
@@ -277,11 +292,24 @@ function importSection(song) {
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) upload(f);
   });
+  // 伴奏 + 人聲 as two files (the single file above stays as it was)
+  const instFile = el('input', { type: 'file', accept: 'audio/*,.flac,.m4a,.wav,.mp3' });
+  const vocFile = el('input', { type: 'file', accept: 'audio/*,.flac,.m4a,.wav,.mp3' });
+  const sBar = el('progress', { max: 100, value: 0, class: 'hidden', style: 'width:160px' });
+  const sProgress = el('span', { class: 'muted small' });
+  const stemsBtn = el('button', { class: 'btn', onclick: () => uploadStems(instFile.files && instFile.files[0], vocFile.files && vocFile.files[0]) },
+    t('lib.import_stems'));
+  const stemsBox = el('div', { class: 'dropzone' },
+    el('div', { class: 'row' }, el('span', {}, t('lib.stems_instrumental')), instFile),
+    el('div', { class: 'row' }, el('span', {}, t('lib.stems_vocals')), vocFile),
+    el('div', { class: 'row' }, stemsBtn, sBar, sProgress),
+    el('div', { class: 'muted small' }, t('lib.stems_hint')));
   const sec = el('div', { class: 'section' },
     el('h3', {}, song.source ? t('lib.reimport') : t('lib.import')),
     el('div', { class: 'row' }, url, pasteBtn, ytBtn),
     card,
     drop,
+    stemsBox,
     el('p', { class: 'muted small' }, t('lib.import_hint')),
     jb.el);
   if (song.source) {
@@ -298,7 +326,8 @@ function sourceSection(song) {
     s.video_size && s.video_size[0] ? `${s.video_size[0]}×${s.video_size[1]}` : t('lib.no_video'),
   ];
   if (s.lyric_video) info.push(t('lv.info_on'));
-  if (s.original_name) info.push(s.original_name);
+  if (s.stems_names) info.push(`${t('lib.stems_instrumental')} ${s.stems_names.instrumental || ''}`, `${t('lib.stems_vocals')} ${s.stems_names.vocals || ''}`);
+  else if (s.original_name) info.push(s.original_name);
   const bust = (url) => `${url}?v=${encodeURIComponent(s.shifted_at || s.imported_at || '')}`;   // a shifted source keeps its file names
   const media = s.video
     ? el('video', { src: bust(mediaUrl(song.song_id, s.video)), controls: true, muted: true, style: 'max-height:240px' })

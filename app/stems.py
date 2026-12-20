@@ -77,14 +77,22 @@ def plan(song_dir: Path, song: dict[str, Any], recipe: dict[str, Any]) -> tuple[
         if not (song_dir / "stems" / key / "info.json").is_file():
             layers.append({"key": key, **spec})
 
-    k1 = _h("mix", source_hash, r["model"], params)
-    need(k1, {"kind": "mix", "model": r["model"], "input": str(song_dir / mix_rel), "input_ref": mix_rel,
-              "params": params})
-    tracks["vocals"] = f"stems/{k1}/vocals.wav"
-    tracks["instrumental"] = f"stems/{k1}/instrumental.wav"
+    given = src.get("stems_provided") or {}
+    if given.get("vocals") and given.get("instrumental"):
+        # imported as backing + vocals (workers/import_media.py, stems mode): the mix is their sum, so the
+        # first split is not made, whatever the model; later steps (second pass, lead, male/female) still are
+        k1 = None
+        tracks["vocals"] = given["vocals"]
+        tracks["instrumental"] = given["instrumental"]
+    else:
+        k1 = _h("mix", source_hash, r["model"], params)
+        need(k1, {"kind": "mix", "model": r["model"], "input": str(song_dir / mix_rel), "input_ref": mix_rel,
+                  "params": params})
+        tracks["vocals"] = f"stems/{k1}/vocals.wav"
+        tracks["instrumental"] = f"stems/{k1}/instrumental.wav"
 
     if r["second_pass"]:
-        k2 = _h("second_pass", k1, r["model"], params)
+        k2 = _h("second_pass", k1 or ("given", source_hash), r["model"], params)
         need(k2, {"kind": "second_pass", "model": r["model"], "input": str(song_dir / tracks["instrumental"]),
                   "input_ref": tracks["instrumental"], "mix": str(song_dir / mix_rel), "params": params})
         tracks["instrumental_first"] = tracks["instrumental"]

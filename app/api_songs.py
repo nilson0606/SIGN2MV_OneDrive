@@ -363,13 +363,8 @@ def router(ctx: Context) -> APIRouter:
         info_cache[url] = out
         return out
 
-    @r.post("/api/songs/{song_id}/import/file")
-    async def import_file(song_id: str, file: UploadFile = File(...)):
-        lib, song, e = song_or_err(song_id)
-        if e:
-            return e
-        if ctx.song_busy(song_id):
-            return err("song_busy", 409)
+    async def save_upload(file: UploadFile) -> tuple[str, Path | None]:
+        """(original name, file in tmp/) or (name, None) when it is over 2 GB."""
         name = os.path.basename(file.filename or "upload")
         ctx.paths.tmp.mkdir(parents=True, exist_ok=True)
         dest = ctx.paths.tmp / f"upload_{uuid.uuid4().hex}{Path(name).suffix[:6].lower()}"
@@ -383,11 +378,45 @@ def router(ctx: Context) -> APIRouter:
                 if size > 2 * 1024 ** 3:
                     out.close()
                     dest.unlink(missing_ok=True)
-                    return err("file_too_large", 413)
+                    return name, None
                 out.write(chunk)
+        return name, dest
+
+    @r.post("/api/songs/{song_id}/import/file")
+    async def import_file(song_id: str, file: UploadFile = File(...)):
+        lib, song, e = song_or_err(song_id)
+        if e:
+            return e
+        if ctx.song_busy(song_id):
+            return err("song_busy", 409)
+        name, dest = await save_upload(file)
+        if dest is None:
+            return err("file_too_large", 413)
         return ctx.submit(kind="import", lane="cpu", script="import_media.py",
                           input={"song_dir": str(lib.song_dir(song_id)), "mode": "file", "path": str(dest),
                                  "original_name": name},
+                          title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
+
+    @r.post("/api/songs/{song_id}/import/stems")
+    async def import_stems(song_id: str, instrumental: UploadFile = File(...), vocals: UploadFile = File(...)):
+        """Backing track + vocals as two files. The worker checks they are the same length (else the job
+        fails with stems_length_mismatch and both lengths), keeps both and mixes them into the song's audio."""
+        lib, song, e = song_or_err(song_id)
+        if e:
+            return e
+        if ctx.song_busy(song_id):
+            return err("song_busy", 409)
+        inst_name, inst = await save_upload(instrumental)
+        if inst is None:
+            return err("file_too_large", 413)
+        voc_name, voc = await save_upload(vocals)
+        if voc is None:
+            inst.unlink(missing_ok=True)
+            return err("file_too_large", 413)
+        return ctx.submit(kind="import", lane="cpu", script="import_media.py",
+                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems",
+                                 "instrumental": str(inst), "vocals": str(voc),
+                                 "instrumental_name": inst_name, "vocals_name": voc_name},
                           title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
 
     # ---------------- separation ----------------
