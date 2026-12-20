@@ -53,6 +53,40 @@ def test_a_new_project_starts_with_random_transitions(client, root):
     assert not motion.enabled({k: v for k, v in data.items() if not k.startswith("motion_")})
 
 
+def test_intro_keeps_center_clear_and_outro_keeps_card(client, root):
+    from app.mvstudio import director
+
+    _, slug, _ = project(client, root)
+    proj = core.load_project_dict(slug)
+    plan = {"mode": "prompt", "prompt_count": 0, "shots": [
+        {"start": 0, "end": 5}, {"start": 5, "end": 25, "lyric": "test"}, {"start": 25, "end": 30},
+    ]}
+    director.apply_director_plan(proj, plan)
+    proj = core.load_project_dict(slug)
+    intro, _, outro = proj["timeline"]
+    assert intro["display"] == "photo_text" and outro["display"] == "card"
+    center = (0, 230, core.FRAME_W, 810)
+    assert core.render_overlay_rgba(proj, intro).crop(center).getbbox() is None
+    assert core.render_overlay_rgba(proj, outro).crop(center).getbbox() is not None
+    intro["display"] = "card"
+    director.apply_director_plan(proj, plan)
+    assert core.load_project_dict(slug)["timeline"][0]["display"] == "card"
+
+
+def test_new_intro_display_after_alignment(client, root):
+    _, slug, _ = project(client, root)
+    timeline = core.build_guaranteed_fallback_timeline([(1, "test")], 30, target_scene_count=1)
+    assert timeline[0]["type"] == "intro" and timeline[0]["display"] == "photo_text"
+    payload = {"slug": slug, "lyrics_text": "[00:06]test", "mode": "lrc_or_even"}
+    assert client.post("/api/mv/paste_lyrics", json=payload).status_code == 200
+    proj = core.load_project_dict(slug)
+    assert proj["timeline"][0]["display"] == "photo_text"
+    proj["timeline"][0]["display"] = "card"
+    core.save_project_dict(proj)
+    assert client.post("/api/mv/paste_lyrics", json=payload).status_code == 200
+    assert core.load_project_dict(slug)["timeline"][0]["display"] == "card"
+
+
 def test_files_written_by_something_else_are_not_used(client, root):
     sid, slug, pdir = project(client, root)
     scenes = pdir / "scenes"

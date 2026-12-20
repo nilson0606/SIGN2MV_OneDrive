@@ -365,7 +365,7 @@ bus.addEventListener('open-workspace', (e) => {
 bus.addEventListener('songs', () => { if (ready) send({ type: 'sign2mv:refresh' }); quick.refreshSongs(); });
 bus.addEventListener('renders-changed', () => { if (ready) send({ type: 'sign2mv:refresh' }); quick.reload(); });
 bus.addEventListener('jobs', (e) => {
-  busy = (e.detail || []).some((j) => ['mv_render', 'mv_whisper'].includes(j.kind) && ['queued', 'running'].includes(j.status));
+  busy = (e.detail || []).some((j) => ['mv_render', 'mv_whisper', 'mv_relisten'].includes(j.kind) && ['queued', 'running'].includes(j.status));
 });
 onLanguageChange(() => {
   labelTabs();

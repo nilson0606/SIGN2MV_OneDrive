@@ -134,6 +134,14 @@
       "license": "Apache-2.0",
       "note": "Optional depth model (~99 MB) for GPU Cinema Mode rack focus, dynamic occlusion, and 2.5D parallax"
     },
+    "mediapipe_selfie_multiclass": {
+      "file": "face/selfie_multiclass_256x256.tflite",
+      "optional": true,
+      "size": 16371837,
+      "sha256": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
+      "url": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",
+      "note": "Optional MediaPipe image segmenter for hair, body and clothing masks"
+    },
     "mediapipe_face_landmarker": {
       "file": "face/face_landmarker.task",
       "optional": true,

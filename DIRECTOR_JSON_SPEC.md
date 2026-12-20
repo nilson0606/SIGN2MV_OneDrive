@@ -1,12 +1,10 @@
 # SIGN2MV AI Storyboard & Director JSON Rule (`sign2mv.director.v1`)
 
-This document is the **single source of truth** for any AI tool or editor (Codex, Gemini, Claude, ChatGPT, image generators, or human editors) creating storyboard images and director scripts for SIGN2MV's 16-bit OpenGL GPU MV renderer.
+Give this same Rule to the AI director **before** generating images for each song. Supply the exact recording to be rendered, its title and any confirmed lyrics, timings, creative brief or existing artwork. A SIGN2MV template is optional. No prior lyric import or Whisper pass is needed.
 
-> **How to use this file with any AI**: Drop this file into your project folder as `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`, attach it directly to a chat, or paste the **Quick AI Agent Rule** block below into your AI's system instructions.
+**Creative freedom.** Choose the visual language, story or abstraction, casting, locations, rhythm, framing, focus and effects within the user's brief. A chorus can revisit an image or transform it. An instrumental can feature a face. A single image can carry several lines. There are no quotas for cuts, faces, scenery, camera moves or effects. Examples illustrate the format and optional techniques only.
 
-Any script intended for SIGN2MV **MUST** conform to `sign2mv.director.v1`.
-File encoding: **UTF-8 pure JSON** (no Markdown fences or commentary).
-Recommended filename: `<song_title>_director.json` placed in the song's root folder (next to the audio file and `分鏡/` subfolder).
+**Delivery contract.** In the usual `external` workflow the AI director leads analysis, design, image production, inspection and script delivery. SIGN2MV assembles the supplied material. Deliver the actual images inside `分鏡/` (or the named `source_folder`) and a UTF-8 `<song_title>_director.json` alongside that folder. Save only valid `sign2mv.director.v1` JSON in the file, without Markdown or commentary. The user may load the master separately or put it beside the folder and supply its filename in `audio`. Use `prompt` or `hybrid` when local generation is requested.
 
 ---
 
@@ -14,12 +12,19 @@ Recommended filename: `<song_title>_director.json` placed in the song's root fol
 
 ```markdown
 ## SIGN2MV Storyboard & Director JSON Rule (sign2mv.director.v1)
-- Storyboard images (`external` mode): generate 16:9 (recommended 1920x1080 lossless PNG) with NO text, subtitles, logos, or watermarks baked in. Name sequentially (`01-intro.png`, `02-...`) inside `source_folder` (default `分鏡/`).
-- UI safe zones: keep the bottom 18% (`y > 0.82`) clear for subtitles & audio spectrum, and the top-left corner (`x < 0.25, y < 0.14`) uncluttered for the song title badge.
-- GPU effect framing:
-  - Micro-expressions (`micro_expr: true`): medium close-up front-to-3/4 portrait (`yaw <= 28 deg`, clear open eyes, inter-ocular >= 46 px at 1080p, avoid thick glasses rims over eyelids).
-  - Dual-screen memory echo (`echo`): compose main subject off-center (`x < 0.36` or `x > 0.64`) so the opposite half is open for the overlay without slicing a face.
-  - Continuity: keep consistent character appearance, wardrobe, and lighting arc across shots; use atmospheric scenery/object shots for intros, interludes, and outros.
+- Direct this recording in your own visual language. Choose story, style, subjects, pacing, image reuse and effects freely within the brief. Read this Rule before generating images.
+- Listen to the entire final master. Verify vocal entries, repeats, pauses, instrumentals and ending against this version. If you cannot hear it, request verified timed cues and exact duration. Never invent timestamps or lyrics.
+- For external delivery, make or use actual 16:9 pictures (recommended 1920x1080 PNG) without baked-in titles, subtitles, logos or watermarks. Place them in `source_folder` (default `分鏡/`). Open and inspect every final image before deciding camera, focus and overlays. Deliver both pictures and JSON.
+- Before delivery, parse the file and check every cue, scene and filename. Cover 0 seconds through master end continuously. Each end equals the next start. Instrumentals have empty text. An intentional hold can span many cues with the same scene and photo.
+- Framing and optional effects
+  - Inspect each finished scene and direct appropriate GPU effects in `shots[i].effects` (Section 2.3). Choose freely from light, lens, particles, environment, spatial and portrait techniques. Leave scenes still when appropriate. Never trigger weather from lyrics alone.
+  - Protect important details from the bottom 18% and top-left overlay when visible.
+  - Micro-expressions (`micro_expr: true`) work best on a clear front-to-3/4 portrait with open eyes.
+  - For a dual-screen memory echo (`echo`), leave space for the overlay and keep faces clear of the seam.
+  - Each uninterrupted image has one camera clock. Keep the same cues across its lyric rows. Choose `"camera_intent":"static"` for stillness, or omit both `camera_intent` and `movement` for automatic motion. Never add `via` or duplicate subtitles.
+  - Automatic focus: omit `rack`, `focus_xy`, `other_xy`, `second_xy`, `focal_z` and `other_z`. Textured near and far details help when a pull is intended. Use `"rack":false` for a deliberate hold.
+  - Manual focus: inspect the final photo first. For a pull, pair `focus_xy` and `other_xy` with `rack`. With `reverse:false` focus moves from other to primary, and with `reverse:true` it moves from primary to other. Use normalized times over the full photo run. Check the intended sharp phase after accounting for dissolves.
+  - Preserve bright reflections. Avoid sweeping shadows, dark veils and horizontal wipes on memory overlays. Use a fixed feathered seam and keep both faces away from it.
 - JSON output: save UTF-8 pure JSON as `<song_title>_director.json` with `"schema": "sign2mv.director.v1"`, `"title"`, `"mode"` (`"external"` | `"prompt"` | `"hybrid"`), and `"shots"[]`. Optional top-level: `source_folder`, `audio`, `credits`, `ai_style`, `tone`, `cinema`.
 - Per-shot required keys: `scene` (1..99), `start`, `end` (seconds, `end > start`), `type` (`"intro"` | `"lyric"` | `"interlude"` | `"outro"`), `text` (lyric line; `""` for non-lyric), plus `photo` (external mode) or `prompt` (English cinematic still description for prompt mode).
 - Strict prohibitions: NEVER invent field names; put lyrics ONLY in `shots[i].text` (no `cue`, `board`, or top-level `lyrics[]`); use ONLY `start`/`end` in seconds (no `time`-only or frame indices); use ONLY `camera_intent` or 2x4 `movement` (no `A`/`B` or `move`); use transition name strings (no numbers); put dual-screen overlays ONLY in `shots[i].echo` (no top-level `echoes[]`); omit uncertain coordinates so SIGN2MV's GPU depth/face analyzer computes them automatically.
@@ -27,9 +32,16 @@ Recommended filename: `<song_title>_director.json` placed in the song's root fol
 
 ---
 
-## 0.5 Storyboard Image Generation Guidelines (For External & Local AI)
+## 0.5 From recording to delivery
 
-Follow these visual rules whenever generating storyboard images so SIGN2MV's GPU cinema lighting, rack focus, micro-expressions, and subtitle overlays work cleanly on the first render:
+1. **Map the performance.** Listen from the first sample through the tail. Identify sung lines, pickups, repetitions, breaks, solos, tempo changes and dynamics. Preserve confirmed words and timing anchors. Resolve conflicts with the master before finalizing. If audio access is unavailable, use a verified cue sheet with the exact duration or request the missing information. Never substitute another recording or evenly distribute guessed times.
+2. **Design the film.** The lyric clock tells you when words appear. Choose independently when the picture changes. Hold a frame, return to it, introduce contrast or cut wherever it serves the song. Give changing lyrics and instrumental passages distinct timing rows even when the picture holds.
+3. **Make and inspect the images.** Open every final file and review the sequence, including planned crops and transitions. Check for unintended character drift, malformed details, occlusion and accidental softness. Deliberate silhouettes, defocus and changes of identity or style are valid. If a reveal is intended, verify detail exists at its sharp phase. Revise the image or shot when needed. Decide manual motion, focus targets and overlays from the finished pixels. Recheck after replacing a file.
+4. **Assemble and verify.** Write the JSON, then run the checklist in Section 3.1 against the actual files and song. If assets or inspection tools are missing, state what remains outside the JSON and label partial output as a draft. Never claim an unperformed check.
+
+### Image preparation and optional effect guidance
+
+Use the framing suggestions for the effects you choose. Unused effects place no demands on the subject or art style.
 
 1. **Resolution & Format (`external` mode)**
    - Aspect ratio **16:9**, recommended **`1920x1080` RGB PNG** (lossless; JPEG/WebP also accepted and auto-converted).
@@ -42,10 +54,10 @@ Follow these visual rules whenever generating storyboard images so SIGN2MV's GPU
    - **Auto micro-expressions (`micro_expr: true`)**: use a clear front-to-3/4 portrait (`|yaw| <= 28 deg`, `|roll| <= 22 deg`, inter-ocular distance >= 46 px at 1080p) with naturally open eyes and no heavy eyeglass rims crossing the upper eyelids. Back views, side profiles, small distant figures, and minimalist flat art are safely skipped automatically.
    - **Dual-screen memory echo (`echo`)**: on host shots >= 4.5 s that receive a memory overlay, place the main subject cleanly on one side (`x < 0.36` or `x > 0.64`) and avoid centered portraits (`0.36 <= x <= 0.64`) so the feathered seam never cuts across a face.
    - **Depth separation for rack focus (`rack`)**: give shots clear foreground, midground, and background layers (e.g., rain-streaked glass, lantern, shoulder, doorway) so Depth Anything V2 produces natural cinematic bokeh.
-   - **Character & lighting continuity**: establish consistent protagonist appearance, clothing, and a coherent lighting progression across the song (e.g., cool blue night -> dawn mist -> warm golden sunset). Use atmospheric empty scenery or prop close-ups for intros, interludes, and outros instead of forcing a face into every shot.
+   - **Continuity**: check recurring characters, wardrobe and lighting against the intended continuity, including deliberate changes of time, place or identity.
 4. **Local Generation Tips (`prompt` / `hybrid` mode with FLUX.2 klein 4B)**
    - Write `shots[i].prompt` in concise, vivid **English** describing subject, lens, lighting, weather, and mood (never include text/subtitle words).
-   - Prefer `people: "none"` for instrumental/scenery shots and `people: "away"` (back/side silhouette) or `"small"` (distant figure) when maintaining character mood without face drift.
+   - Choose `people` for the intended composition. Omit it for an unrestricted subject.
 
 ---
 
@@ -56,7 +68,7 @@ Follow these visual rules whenever generating storyboard images so SIGN2MV's GPU
 | `schema` | **Yes** | `string` | MUST be `"sign2mv.director.v1"`. |
 | `title` | **Yes** | `string` | Song title (also used for sibling folder auto-discovery). |
 | `mode` | **Yes** | `string` | `"prompt"` (local FLUX.2 klein 4B generation) \| `"external"` (pre-made images) \| `"hybrid"` (mix). |
-| `shots` | **Yes** | `array<Shot>` | Ordered list of 1–99 shots covering the full song timeline. |
+| `shots` | **Yes** | `array<Shot>` | Ordered, continuous timing rows for the entire recording. Multiple rows may share a scene slot. |
 | `source_folder` | No | `string` | Subfolder holding external storyboard images (default: `"分鏡"`). |
 | `audio` | No | `string` | Master audio filename or path (`.wav`/`.mp3`/`.m4a`/`.flac`/`.ogg`/`.aac`). Imported into the project automatically when found. |
 | `credits` | No | `object` | Opening/closing credits imported directly into SIGN2MV project metadata (see Section 1.1). |
@@ -122,7 +134,27 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 
 ### 2.2 Cinematography Layer (All Optional)
 
-Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analyzers compute safe defaults automatically.
+**Camera and focus are independent.** Set `cinema_mode` and `cinema_rack_focus` to true for GPU focus. The local scene-focus switch controls optional prop and scenery pulls. Keep that switch and diagnostic data out of the director JSON.
+
+| Intent | What to write on the shot |
+|---|---|
+| Let SIGN2MV select the subject | Omit all focal coordinates, depth overrides and `rack`. Camera cues may still be supplied. Use this for prompt-only images. |
+| Keep a subject steady | Use `"rack":false`. Optional `focus_xy` locks a point. Coordinates alone also select a static focus unless a rack is supplied. |
+| Reveal an eye from a detail | After viewing the photo, choose a sharp foreground detail as `other_xy` and the eyes as `focus_xy`. Set `reverse` to false. |
+| Move from a prop to the distance | Place `focus_xy` on the prop and `other_xy` on a textured distant feature. Set `reverse` to true, often during a pullback or outro. |
+| Keep a pair together | Prefer automatic focus for adjacent faces at similar depth. `second_xy` identifies a secondary subject and does not define the other end of a pull. |
+
+**Framing and timing**
+
+- Give each distinct image a stable scene number, including the intro, every interlude and the outro. Use the same scene only for deliberate reuse of one image. Keep the first vocal shot distinct from the intro unless a continuous shot is intended.
+- With timeline sync enabled, a complete script supplies the timing and text. Include the entire song in playback order. Instrumental shots use empty text, even if a source cue repeats the preceding lyric. The soundtrack and timed script are sufficient for playback without a second lyric import.
+- The GPU checks fine detail against the same frame with optical blur disabled. If an intended sharp target is soft, it can widen the depth of field for that shot after a successful recheck. The authored targets, direction and timing stay intact. Coordinates belong to the selected photo, so update them when replacing it.
+
+- Use source-image coordinates. Check both targets at the beginning, quarter, middle, three-quarter, end and tightest crop. Keep clear of titles, subtitles, credits and echo seams. A blank sky, clipped highlight, or depth edge makes a poor endpoint. Avoid baked-in blur on either target.
+- One uninterrupted photo has one clock, including the entry and exit dissolves. Keep camera and focal settings consistent across rows. Preserve confirmed timing anchors. Subtitle lead does not shift camera time.
+- `rack.on` and `rack.off` are fractions of this clock, with `0 <= on < off <= 1`. The director determines the speed and holds. As a starting point for a gentle reveal over 6 seconds with two 0.5 s dissolves, try `"rack":{"on":0.20,"off":0.508333,"reverse":false}`. Check the result in the visible interval.
+- Use `"camera_intent":"static"` to hold the framing. Omit camera cues for automatic movement. Manual movement takes exactly two poses. At 1× zoom, changing crop anchors has no visible effect. A steady host and moving donor can help keep a memory echo readable.
+- A director cue takes priority. For two explicitly marked targets at similar depth, the renderer can use a continuous focus gradient only when the depth map separates them into distinct regions and both pass a detail check. It keeps the authored direction and timing. If the report still shows weak separation or an obscured target, choose another pair of identifiable features or hold. Recheck the coordinates whenever an image is replaced.
 
 - **Camera Motion (pick at most one)**:
   - `camera_intent`: `"slow_push"` | `"slow_pull"` | `"pan_left"` | `"pan_right"` | `"tilt_push"` | `"static"`
@@ -130,7 +162,7 @@ Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analy
     - `zoom`: magnification (`>= 1.0`, typically `1.00`–`1.25`)
     - `x`, `y`: normalized crop-margin anchor (`0.0`–`1.0`, top-left origin)
     - `tilt`: camera roll in degrees (typically `-0.6` to `+0.6`)
-- **Focus & Lighting** (normalized `[0..1, 0..1]`, top-left origin; omit or use `[-2, -2]` if absent):
+- **Focus & Lighting** (normalized `[0..1, 0..1]`, top-left origin, omit absent points):
   - `focus_xy`: primary subject `[x, y]`
   - `second_xy`: secondary subject `[x, y]`
   - `other_xy`: rack-focus foreground/prop target `[x, y]`
@@ -169,6 +201,57 @@ Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analy
 
 ---
 
+### 2.3 Directing GPU effects by scene (optional)
+
+**AI director, consider these techniques for every image.** Listen for a musical reason, inspect the finished picture and decide what should move, what should remain still and where the viewer should look. When an effect supports the scene, write it into `shots[i].effects` yourself. Do not leave all decisions to the renderer. A quiet shot with no effects is a valid choice. You may carry a motif across shots, deliberately break realism, or build a contrast between verses. No prescribed genre, sequence, count or intensity applies.
+
+- Reconcile the song, the actual weather, available light, depth and subject. A lyric mentioning rain does not put rain inside a room. For example, frame a window and confine rain to the view through it. Follow the same wind across connected shots unless the story changes.
+- Compose for the effect before generating, then inspect the actual files. Leave room for any moving foreground. Require visible material for water, fabric, hair or foliage. Protect eyes, mouth, subtitles and important details through the tightest crop. For a portrait reveal preserve a readable sharp phase. Do not add a blur patch to imitate a focus pull.
+- Set `cinema.cinema_mode` to `true` for GPU effects. The normal director setting plays the listed effects. An omitted effect is eligible for local suggestions only if the user enables automatic selection. Use `0` to veto an effect. Manual choices override the director, then automatic suggestions fill unassigned effects. The user's master off switch and safety checks still apply.
+- `effects` is an object keyed by the exact names below. Stack compatible keys in the same object. Timing uses the **entire continuous image run**, including dissolves. Repeat the same object for all lyric and instrumental rows holding that image. The first row supplies the run settings. A later return after a cut can have a different treatment.
+
+| Family | Key | Direction and visual requirements |
+|---|---|---|
+| Light and optics | `light_drift` | Moving dappled light and shade from a plausible window, cloud or canopy. Use `light_xy` for its source when known. |
+| | `bloom` | Halation around existing highlights such as a backlit edge, streetlight or reflection. |
+| | `lens_breath` | Subtle change of framing linked to actual focus travel. Requires enabled depth focus and a focus change. Leave it out for an optically locked shot. |
+| Air and particles | `rain` | Wind-driven rain streaks at multiple depths. Choose the visible outdoor area. |
+| | `snow` | Drifting flakes with different sizes and speeds. |
+| | `petals` | Light petals turning and floating in a breeze. |
+| | `leaves` | Tumbling detached leaves. Match the season and setting. |
+| | `dust` | Sparse motes drifting through lit air. |
+| Environment | `water` | Ripples and reflections on a visible water surface. Mark the water region or supply the shot's `waterline`. |
+| | `mist` | Slowly drifting haze, strongest in the distance. Keep the subject readable. |
+| | `curtain` | Gentle anchored fabric movement. Mark the hanging cloth precisely, excluding frames and people. |
+| | `foliage` | Wind through attached foliage. Mark the canopy or bushes, avoiding trunks and buildings. |
+| Spatial composition | `foreground` | A soft near layer moving across the edge of frame. Choose the side with free space. |
+| | `spatial` | Depth-dependent camera travel. Leave framing margin and avoid edge tangencies. Omit for a locked viewpoint. |
+| People | `breathing` | Subtle upper-body respiration on a suitable visible portrait. |
+| | `hair` | Wind on visible hair around an identifiable head. Match wind direction in the surroundings. |
+| | `gaze` | Small coordinated eye movement on a readable, unobstructed pair of open eyes. |
+
+**Parameters.** Use a number from `0` to `1` for strength, or an object with `amount` in that range and the following optional controls. Numbers are finite. Use no additional keys.
+
+- `on` and `off` are normalized fractions with `0 <= on < off <= 1`, default `0` and `1`. Boundaries inside a shot ease in or out. Use musical phrasing to choose the interval.
+- `region` is an optional soft-edged rectangle `[left, top, right, bottom]` in the **original image**, from `0` to `1` with origin at top left. Require `left < right` and `top < bottom`. Use only for the five particle and four environment keys. For `curtain` always supply a region. If no image is available to inspect, omit precision-dependent effects until the image exists.
+- `speed` from `0.25` to `2` (default `1`) is available for `light_drift`, particles, environment, `foreground`, `breathing` and `hair`. `direction` of `-1` (left) or `1` (right) is available for the same keys except `breathing`, and for `spatial`. For `foreground` the sign chooses the occupied edge. The lens follows focus travel and gaze follows portrait timing.
+- Human motion is independent of optional expressive blinking and mouth movement. Unreliable facial landmarks, unsuitable crops or missing depth can suppress individual effects. Never assume a generated face can be animated. Use a still pose when that best conveys the emotion.
+
+Example of a **shot fragment** for a sheltered portrait, with rain visible only through the left window. Adapt all values to the actual composition.
+
+```json
+{
+  "effects": {
+    "rain": {"amount": 0.58, "region": [0.02, 0.08, 0.42, 0.79], "direction": -1, "speed": 0.85},
+    "bloom": 0.32,
+    "breathing": 0.44,
+    "gaze": {"amount": 0.35, "on": 0.15, "off": 0.92}
+  }
+}
+```
+
+---
+
 ## 3. Strict Prohibitions (Anti-Drift Rules)
 
 1. **No invented field names**: Always use the exact canonical keys above.
@@ -180,7 +263,21 @@ Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analy
 
 ---
 
+### 3.1 Final delivery checklist
+
+- [ ] Parse the saved UTF-8 JSON. Check schema, mode, required fields, types and allowed values. Keep notes and this checklist outside the file.
+- [ ] Check the full clock in seconds, preferably to milliseconds. Start at `0`, give every row positive duration, set each `end` equal to the next `start` and end at the measured master duration. No gaps or overlaps, including during dissolves. Account for any opening, silence, interludes and tail. Do not invent sections the recording lacks.
+- [ ] Compare sung text in playback order with the performed version and confirmed lyrics, including repetitions and changed lines. Check that instrumental rows have `text: ""` and every vocal row has the correct words.
+- [ ] Verify every `scene` is an integer from 1 through 99. Map each slot to one image. Check deliberate holds and returns separately from accidental duplicates, especially across the first vocal entrance. Count distinct files separately from timed rows.
+- [ ] For external assets, resolve every `photo` by exact filename in the delivered folder, open each file and check that it shows the intended scene. Verify the stated master filename if included. For local generation, check each required prompt and leave unverified coordinates out.
+- [ ] Check any manual movement and points against actual crops. Check rack direction and timing across a held image. For each echo verify the zero-based donor row, host interval, side and seam. Repeat after edits or reordering.
+- [ ] Review the effect choices in Section 2.3 for each image. Check the directions, materials, regions, strength, continuous timing and face clearance. Keep deliberate stillness. Use only the documented keys and remove any effects accidentally copied from another shot.
+
+---
+
 ## 4. Minimal Valid Example
+
+This fictional 12.2-second clip illustrates two rows. Replace all sample data, including names, times, coordinates and visual choices. Include only the optional settings you intend to direct.
 
 ```json
 {
@@ -193,7 +290,7 @@ Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analy
     "lyricist": "Lyricist",
     "composer": "Composer",
     "original_singer": "Original Artist",
-    "cover_singer": "Nilson"
+    "cover_singer": "Cover Singer"
   },
   "cinema": {
     "cinema_mode": true,
@@ -209,6 +306,7 @@ Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analy
       "type": "intro",
       "text": "",
       "photo": "01-intro.png",
+      "effects": {"light_drift": 0.35, "dust": 0.28},
       "camera_intent": "slow_push",
       "light_tone": "cool",
       "transition": "fade"
@@ -220,8 +318,10 @@ Omit any field you cannot estimate reliably — SIGN2MV's GPU depth & face analy
       "type": "lyric",
       "text": "Sample lyric line",
       "photo": "02-verse1.png",
+      "effects": {"lens_breath": 0.35, "breathing": 0.4},
       "movement": [[1.02, 0.50, 0.42, 0.0], [1.16, 0.54, 0.38, 0.15]],
       "focus_xy": [0.58, 0.36],
+      "other_xy": [0.26, 0.62],
       "light_xy": [0.22, 0.18],
       "rack": {"on": 0.18, "off": 0.62, "reverse": false},
       "micro_expr": true,

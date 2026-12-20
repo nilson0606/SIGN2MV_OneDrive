@@ -28,6 +28,7 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -35,7 +36,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import cinema, motion
+from . import cinema, lyric_style, motion
 from .align import TRAD_TO_SIMP, build_guaranteed_fallback_timeline
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -55,6 +56,9 @@ PROGRESS_HOOK: Callable[[bool, str, int, str, str], None] = lambda *a: None
 CANCEL_REQUESTED = False
 ACTIVE_RENDER_PROC: Optional[Any] = None
 _CACHE_LOCK = threading.Lock()
+# A Windows reader can prevent another thread from replacing project.json.
+# Use the same lock for reads and commits, with a bounded pool across projects.
+_PROJECT_LOCKS = tuple(threading.Lock() for _ in range(32))
 _VIGNETTE_LAYER: Optional[Image.Image] = None
 
 
@@ -276,8 +280,11 @@ def _resolve(proj: Dict[str, Any]) -> Dict[str, Any]:
     sid, name = parse_slug(proj["slug"])
     pdir = Path(project_dir(proj["slug"]))
     proj["song_id"], proj["name"] = sid, name
-    proj["illust_dir"] = str(pdir / "scenes")
-    proj["whisper_json"] = str(pdir / "whisper.json")
+    # The original board always keeps its files where they are. The other
+    # board has its own photos.json, cards.json and instrumental images.
+    board_dir = pdir / "alternate" if proj.get("storyboard_alt") else pdir
+    proj["illust_dir"] = str(board_dir / "scenes")
+    proj["whisper_json"] = str(board_dir / "whisper.json")
     proj["audio_file"] = _abs_audio(sid, str(proj.get("audio_file") or ""))
     out = str(proj.get("output_mv") or "")
     proj["output_mv"] = str(pdir / "output" / os.path.basename(out)) if out else default_output_mv(proj)
@@ -285,18 +292,25 @@ def _resolve(proj: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _apply_brand_defaults(proj: Dict[str, Any]) -> None:
+    # Existing projects keep their badge unless explicitly switched off.
+    proj["badge_enabled"] = bool(proj.get("badge_enabled", True))
     proj["badge"] = sanitize_no_ai(proj.get("badge", default_badge(credit_lang(proj))), default_badge(credit_lang(proj)))
     proj["cover_singer"] = sanitize_no_ai(proj.get("cover_singer", BRAND["singer"]), BRAND["singer"])
     proj["studio"] = sanitize_no_ai(proj.get("studio", BRAND["studio"]), BRAND["studio"])
     proj["outro_desc"] = sanitize_no_ai(proj.get("outro_desc", default_outro(proj)), default_outro(proj))
 
 
+def _project_lock(slug: str):
+    return _PROJECT_LOCKS[hash(slug) % len(_PROJECT_LOCKS)]
+
+
 def load_project_dict(slug: str) -> Dict[str, Any]:
     fp = Path(project_dir(slug)) / "project.json"
-    if not fp.is_file():
-        raise ProjectNotFound(f"Project '{slug}' not found")
-    with open(fp, "r", encoding="utf-8") as f:
-        proj = json.load(f)
+    with _project_lock(slug):
+        if not fp.is_file():
+            raise ProjectNotFound(f"Project '{slug}' not found")
+        data = fp.read_text(encoding="utf-8")
+    proj = json.loads(data)
     proj["slug"] = slug
     _apply_brand_defaults(proj)
     proj = _resolve(proj)
@@ -319,7 +333,11 @@ def list_project_slugs() -> List[str]:
     return sorted(out)
 
 
-def save_project_dict(proj: Dict[str, Any]) -> Dict[str, Any]:
+class StoryboardConflict(ValueError):
+    """An edit was posted from a page showing a different storyboard."""
+
+
+def save_project_dict(proj: Dict[str, Any], *, new_storyboard: bool = False) -> Dict[str, Any]:
     slug = str(proj.get("slug") or "")
     parse_slug(slug)
     proj["slug"] = slug
@@ -345,6 +363,7 @@ def save_project_dict(proj: Dict[str, Any]) -> Dict[str, Any]:
         proj["karaoke_advance"] = karaoke_advance(proj)
     if "spectrum_color" in proj:
         proj["spectrum_color"] = spectrum_color_hex(proj)
+    lyric_style.normalize(proj)
     if proj.get("transition_seed") is not None:
         try:
             proj["transition_seed"] = int(proj["transition_seed"]) & 0x7FFFFFFF
@@ -361,12 +380,33 @@ def save_project_dict(proj: Dict[str, Any]) -> Dict[str, Any]:
     stored["audio_file"] = _rel_audio(sid, str(proj.get("audio_file") or ""))
     stored["output_mv"] = os.path.basename(str(proj.get("output_mv") or "")) or os.path.basename(default_output_mv(proj))
     stored["schema_version"] = 1
+    if new_storyboard:
+        stored["storyboard_rev"] = secrets.token_hex(10)
     pdir = Path(project_dir(slug))
     pdir.mkdir(parents=True, exist_ok=True)
     tmp = pdir / ("project.json." + secrets.token_hex(4) + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(stored, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, pdir / "project.json")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(stored, f, ensure_ascii=False, indent=2)
+        with _project_lock(slug):
+            current = pdir / "project.json"
+            if current.is_file():
+                latest = json.loads(current.read_text(encoding="utf-8"))
+                if latest.get("storyboard_rev") != proj.get("storyboard_rev"):
+                    raise StoryboardConflict("分鏡已切換，請重新載入專案再編輯。")
+            # Other readers (e.g. the finished-folder indexer) can briefly hold the file.
+            for attempt in range(5):
+                try:
+                    os.replace(tmp, pdir / "project.json")
+                    break
+                except PermissionError as exc:
+                    if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 4:
+                        raise
+                    time.sleep(0.01 * 2**attempt)
+    except BaseException:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
     return _resolve(dict(stored, slug=slug))
 
 
@@ -751,7 +791,6 @@ def render_overlay_rgba(proj: Dict[str, Any], seg: Dict[str, Any]) -> Image.Imag
 
     font_title_hero = _font(True, 84)
     font_title = _font(True, 60)
-    font_badge = _font(True, 28)
     font_sub = _font(False, 24)
     font_credits = _font(False, 20)
     font_card_sub = _font(True, 38)
@@ -760,7 +799,6 @@ def render_overlay_rgba(proj: Dict[str, Any], seg: Dict[str, Any]) -> Image.Imag
     en = credit_lang(proj) == "en"
     unknown, untitled, orig_default = ("Unknown", "Untitled", "Unknown") if en else ("未知", "未命名歌曲", "原唱")
     title_str = sanitize_no_ai(proj.get("title", untitled), untitled)
-    badge_text = sanitize_no_ai(proj.get("badge", default_badge()), default_badge())
     lyricist = sanitize_no_ai(proj.get("lyricist", unknown), unknown)
     composer = sanitize_no_ai(proj.get("composer", unknown), unknown)
     orig_singer = sanitize_no_ai(proj.get("original_singer", orig_default), orig_default)
@@ -769,16 +807,19 @@ def render_overlay_rgba(proj: Dict[str, Any], seg: Dict[str, Any]) -> Image.Imag
 
     head = _layer()
     draw = ImageDraw.Draw(head)
-    bbox_title = draw.textbbox((90, 50), title_str, font=font_title)
     draw.text((90, 50), title_str, font=font_title, fill=(255, 255, 255, 255))
-    bbox_b = draw.textbbox((0, 0), badge_text, font=font_badge)
-    bw = bbox_b[2] - bbox_b[0]
-    bh = bbox_b[3] - bbox_b[1]
-    bx = bbox_title[2] + 28
-    by = 58
-    pad_bx, pad_by = 16, 6
-    draw.rounded_rectangle([bx - pad_bx, by - pad_by, bx + bw + pad_bx, by + bh + pad_by], radius=8, fill=(168, 38, 48, 255), outline=(255, 225, 140, 255), width=2)
-    draw.text((bx, by - 1), badge_text, font=font_badge, fill=(255, 250, 235, 255))
+    if proj.get("badge_enabled", True):
+        font_badge = _font(True, 28)
+        badge_text = sanitize_no_ai(proj.get("badge", default_badge()), default_badge())
+        bbox_title = draw.textbbox((90, 50), title_str, font=font_title)
+        bbox_b = draw.textbbox((0, 0), badge_text, font=font_badge)
+        bw = bbox_b[2] - bbox_b[0]
+        bh = bbox_b[3] - bbox_b[1]
+        bx = bbox_title[2] + 28
+        by = 58
+        pad_bx, pad_by = 16, 6
+        draw.rounded_rectangle([bx - pad_bx, by - pad_by, bx + bw + pad_bx, by + bh + pad_by], radius=8, fill=(168, 38, 48, 255), outline=(255, 225, 140, 255), width=2)
+        draw.text((bx, by - 1), badge_text, font=font_badge, fill=(255, 250, 235, 255))
     draw.text((92, 128), f"{L(proj, 'lyricist')}{lyricist}    {L(proj, 'composer')}{composer}", font=font_sub, fill=(255, 220, 150, 255))
     draw.text((92, 164), credits_line(proj, orig_singer, cover_singer, studio_name), font=font_credits, fill=(225, 235, 248, 255))
     ov = Image.alpha_composite(ov, head)
@@ -838,8 +879,10 @@ def render_overlay_rgba(proj: Dict[str, Any], seg: Dict[str, Any]) -> Image.Imag
         stext = _layer()
         draw = ImageDraw.Draw(stext)
         draw.text((lx + 2, ly + 2), clean_lyric, font=curr_font, fill=(0, 0, 0, 255))
-        text_color = (255, 235, 160, 255) if is_instrumental else (255, 255, 255, 255)
-        draw.text((lx, ly), clean_lyric, font=curr_font, fill=text_color)
+        if is_instrumental:
+            draw.text((lx, ly), clean_lyric, font=curr_font, fill=(255, 235, 160, 255))
+        else:
+            lyric_style.draw(stext, (lx, ly), clean_lyric, curr_font, proj, lyric_style.base_role(proj))
         ov = Image.alpha_composite(ov, stext)
     return ov
 
@@ -1270,7 +1313,7 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
                 ovA, ovB = overlay(idx), overlay(idx + 1)
                 if gold_end:
                     ovA = ovA.copy()
-                    ovA.alpha_composite(render_karaoke_strip(str(timeline[idx].get("text", "")), str(timeline[idx].get("type", "lyric")), gold_end), (0, KARAOKE_STRIP_Y))
+                    ovA.alpha_composite(render_karaoke_strip(str(timeline[idx].get("text", "")), str(timeline[idx].get("type", "lyric")), gold_end, proj), (0, KARAOKE_STRIP_Y))
                 premA, aA = _premul_overlay(ovA)
                 premB, aB = _premul_overlay(ovB)
 
@@ -1419,7 +1462,7 @@ def spectrum_filter(ranges: List[Tuple[float, float]], color_hex: str = "#f5d787
 # ---------------------------------------------------------------------------
 # [Claude 2026-10-26] Whisper 逐字時間：自動找間奏、字幕逐字跳金
 # ---------------------------------------------------------------------------
-_WHISPER_CACHE: Dict[str, Any] = {}
+_WHISPER_CACHE: Dict[tuple, Any] = {}
 
 
 def load_whisper_words(proj: Dict[str, Any], min_prob: float = 0.1) -> List[Dict[str, Any]]:
@@ -1429,7 +1472,18 @@ def load_whisper_words(proj: Dict[str, Any], min_prob: float = 0.1) -> List[Dict
     w_path = str(proj.get("whisper_json") or "")
     if not w_path or not os.path.exists(w_path):
         return []
-    key = f"{w_path}|{os.path.getmtime(w_path)}|{min_prob}"
+    from app import relisten
+    # The live preview and render use the same gap fills as anchored lyrics.
+    anchored = not proj.get("director_plan") and any(
+        s.get("locked") and s.get("type", "lyric") == "lyric" for s in proj.get("timeline") or [])
+    extra = relisten.store_file(w_path)
+    audio = str(proj.get("audio_file") or "")
+    try:
+        stamp = extra.stat().st_mtime_ns if anchored and extra.is_file() else 0
+        audio_time = int(os.path.getmtime(audio)) if audio and os.path.isfile(audio) else 0
+        key = (w_path, os.stat(w_path).st_mtime_ns, min_prob, stamp, audio, audio_time, bool(proj.get("whisper_lead_only")))
+    except OSError:
+        return []
     if key in _WHISPER_CACHE:
         return _WHISPER_CACHE[key]
     try:
@@ -1438,6 +1492,16 @@ def load_whisper_words(proj: Dict[str, Any], min_prob: float = 0.1) -> List[Dict
     except Exception:
         return []
     segs = raw.get("segments", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+    if isinstance(raw, dict):
+        source = raw.get("audio_file")
+        if source and audio and os.path.normcase(os.path.abspath(source)) != os.path.normcase(os.path.abspath(audio)):
+            return []
+        if raw.get("audio_mtime") and audio_time and int(raw["audio_mtime"]) != audio_time:
+            return []
+        if "lead_requested" in raw and bool(raw["lead_requested"]) != bool(proj.get("whisper_lead_only")):
+            return []
+    if stamp:
+        segs = relisten.merged({"segments": segs}, w_path)
     words = []
     for sg in segs:
         for w in (sg.get("words") or []):
@@ -1621,7 +1685,6 @@ def karaoke_enabled_for(seg: Dict[str, Any]) -> bool:
 
 
 KARAOKE_STRIP_Y, KARAOKE_STRIP_H = 840, 150
-KARAOKE_GOLD = (255, 205, 80, 255)
 
 
 def subtitle_layout(text: str, seg_type: str):
@@ -1633,12 +1696,12 @@ def subtitle_layout(text: str, seg_type: str):
     return clean, font, (FRAME_W - (bbox[2] - bbox[0])) // 2, FRAME_H - 180
 
 
-def render_karaoke_strip(text: str, seg_type: str, n_gold: int) -> Image.Image:
-    """透明字條（1920×150，從 y=840 起）：前 n_gold 個字畫成金色，剛好蓋在白字上"""
+def render_karaoke_strip(text: str, seg_type: str, n_gold: int, proj: Optional[Dict[str, Any]] = None) -> Image.Image:
+    """Render the sung prefix over the base lyrics using the project's highlight color."""
     clean, font, lx, ly = subtitle_layout(text, seg_type)
     im = Image.new("RGBA", (FRAME_W, KARAOKE_STRIP_H), (0, 0, 0, 0))
     if n_gold > 0:
-        ImageDraw.Draw(im).text((lx, ly - KARAOKE_STRIP_Y), clean[:n_gold], font=font, fill=KARAOKE_GOLD)
+        lyric_style.draw(im, (lx, ly - KARAOKE_STRIP_Y), clean, font, proj or {}, "karaoke", n_gold)
     return im
 
 
@@ -2201,6 +2264,8 @@ def _encode_chunked(
 
 
 def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
+    from . import director
+    director.reconcile_scenes(proj)
     t0 = time.time()
     slug = proj["slug"]
     title = proj.get("title", slug)
@@ -2239,8 +2304,9 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
         save_project_dict(proj)
 
     # [Claude 2026-10-26] 簽名多含 title_spaced／studio／前奏片尾說明：改這些也會重畫（原本不會）
-    header_sig = "|".join(str(proj.get(k)) for k in ("title", "badge", "lyricist", "composer", "original_singer", "cover_singer",
+    header_sig = "|".join(str(proj.get(k)) for k in ("title", "badge", "badge_enabled", "lyricist", "composer", "original_singer", "cover_singer",
                                                       "studio", "title_spaced", "intro_desc", "outro_desc"))
+    header_sig += "|" + repr(lyric_style.cache_key(proj))
     new_sigs = {}
     total_segs = len(timeline)
     ov_cache: Dict[int, Image.Image] = {}
@@ -2271,8 +2337,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
         if i == 0 or not _same_photo(i - 1, i):
             run_first.append(i)
         run_of.append(len(run_first) - 1)
-    mplan = [] if lyric_video else motion.plan(proj, [
-        (_photo_print(seg_paths[i]) if seg_paths[i] and os.path.exists(seg_paths[i]) else None) for i in run_first])
+    run_prints = [] if lyric_video else [_photo_print(seg_paths[i]) if seg_paths[i] else None for i in run_first]
+    mplan = motion.plan(proj, run_prints)
     motion_on = any(kind != "none" for kind, _ in mplan)
     m_amt = motion.amount(proj)
     m_text: List[str] = []
@@ -2346,6 +2412,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
                     run_of=run_of,
                     run_first=run_first,
                     mplan=mplan,
+                    run_prints=run_prints,
+                    header_sig=header_sig,
                     m_amt=m_amt,
                     eased=motion.ease(proj),
                     trans_plan=_tplan,
@@ -2354,7 +2422,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
                     gold_end_fn=_g_gold_end,
                     render_bg_fn=lambda i: render_background(proj, timeline[i], bg_cache),
                     render_ov_fn=_overlay,
-                    render_kara_fn=lambda i, ng: render_karaoke_strip(str(timeline[i].get("text", "")), str(timeline[i].get("type", "lyric")), ng),
+                    render_kara_fn=lambda i, ng: render_karaoke_strip(str(timeline[i].get("text", "")), str(timeline[i].get("type", "lyric")), ng, proj),
                     spec_ranges=_spec_ranges,
                     spec_color_hex=_spec_color,
                     audio_file=audio_file,
@@ -2381,7 +2449,9 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
                     f"輸出檔案：{os.path.basename(output_mv)}"
                 )
                 elapsed = round(time.time() - t0, 2)
-                verify_res = execute_mv_verification(proj, custom_timestamps=None)
+                verify_res = execute_mv_verification(proj, custom_timestamps=None,
+                                                     focus_checks=_gstats.get("focus_checks"),
+                                                     effect_checks=_gstats.get("effect_checks"))
                 cache_note = f" | ⚡ 沿用 {_creused}/{_ctotal} 段 GPU 快取" if _creused > 0 else ""
                 update_progress(
                     False, "render", 100,
@@ -2574,7 +2644,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
                         ovA, ovB = _overlay(idx), _overlay(idx + 1)
                         if gold_end:
                             ovA = ovA.copy()
-                            ovA.alpha_composite(render_karaoke_strip(str(timeline[idx].get("text", "")), str(timeline[idx].get("type", "lyric")), gold_end), (0, KARAOKE_STRIP_Y))
+                            ovA.alpha_composite(render_karaoke_strip(str(timeline[idx].get("text", "")), str(timeline[idx].get("type", "lyric")), gold_end, proj), (0, KARAOKE_STRIP_Y))
                         A_arr = np.asarray(bgA, dtype=np.float32)
                         B_arr = None if same_photo else np.asarray(bgB, dtype=np.float32)
                         premA, aA = _premul_overlay(ovA)
@@ -2647,10 +2717,11 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
             if n <= 0:
                 return empty_p
             sg = timeline[i]
-            hsh = hashlib.md5(f"{kara_text[i]}|{sg.get('type')}|{n}".encode("utf-8")).hexdigest()[:16]
+            color = lyric_style.paint_key(proj, "karaoke")
+            hsh = hashlib.md5(f"{kara_text[i]}|{sg.get('type')}|{n}|{color}".encode("utf-8")).hexdigest()[:16]
             kp = os.path.join(kdir, f"k_{hsh}.png")
             if not os.path.exists(kp):
-                render_karaoke_strip(str(sg.get("text", "")), str(sg.get("type", "lyric")), n).save(kp)
+                render_karaoke_strip(str(sg.get("text", "")), str(sg.get("type", "lyric")), n, proj).save(kp)
             return kp
 
         k_lines: List[str] = []
@@ -2797,7 +2868,9 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def execute_mv_verification(proj: Dict[str, Any], custom_timestamps: Optional[List[float]] = None) -> Dict[str, Any]:
+def execute_mv_verification(proj: Dict[str, Any], custom_timestamps: Optional[List[float]] = None,
+                            focus_checks: Optional[List[dict]] = None,
+                            effect_checks: Optional[List[dict]] = None) -> Dict[str, Any]:
     slug = proj["slug"]
     output_mv = proj.get("output_mv", "")
     probe = probe_media_file(output_mv)
@@ -2816,7 +2889,9 @@ def execute_mv_verification(proj: Dict[str, Any], custom_timestamps: Optional[Li
     else:
         picks = []
         if len(timeline) > 0:
-            picks.append((timeline[0], "開場名牌卡 (Intro)"))
+            first = timeline[0]
+            show_card = first.get("type") == "intro" and first.get("display") != "photo_text"
+            picks.append((first, "開場名牌卡 (Intro)" if show_card else "前奏"))
         if len(timeline) > 1:
             picks.append((timeline[1], "第一句主歌進字"))
         for idx, seg in enumerate(timeline):
@@ -2869,10 +2944,15 @@ def execute_mv_verification(proj: Dict[str, Any], custom_timestamps: Optional[Li
 
     frames_out.sort(key=lambda x: x["timestamp"])
     result = {
+        "storyboard": "director" if proj.get("director_plan") else "simple",
         "exists": True,
         "probe": probe,
         "frames": frames_out
     }
+    if focus_checks:
+        result["focus_checks"] = focus_checks
+    if effect_checks:
+        result["effect_checks"] = effect_checks
     with open(report_json, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     return result
@@ -3110,7 +3190,7 @@ def scene_count_of(proj: Dict[str, Any]) -> int:
 
 def slot_floor(proj: Dict[str, Any]) -> int:
     """畫廊至少顯示幾格：照舊至少 12 格；建立時槽位數設成 0 的專案（slots_follow_lines）不補，照片卡跟著句數"""
-    return 0 if (proj.get("slots_follow_lines") or not scene_count_of(proj)) else 12
+    return 0 if (proj.get("director_plan") or proj.get("slots_follow_lines") or not scene_count_of(proj)) else 12
 
 
 def _scene_payload(proj: Dict[str, Any]) -> List[Dict[str, Any]]:

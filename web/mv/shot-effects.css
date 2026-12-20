@@ -1,0 +1,61 @@
+#btnFxStudio {
+  color:#f5f3ff; border-color:#b399fa; background:#392968; gap:6px;
+}
+#btnFxStudio [aria-hidden] {color:#ffdf90;font-size:16px;line-height:1}
+#btnFxStudio:hover {background:#503b8a;border-color:#e1d4ff}
+#fxStudio {
+  margin:12px 0; scroll-margin-top:clamp(92px,14vh,152px);
+  border:1px solid #9479e3; border-radius:11px; background:#11182b;
+  color:#d5dcef; font-size:13px; container-type:inline-size;
+}
+#fxStudio summary {
+  display:flex; align-items:center; gap:11px; list-style:none; cursor:pointer;
+  border-radius:10px; padding:13px 14px;
+  background:linear-gradient(105deg,#392b69,#24264a);
+}
+#fxStudio summary::-webkit-details-marker {display:none}
+#fxStudio[open] summary {border-radius:10px 10px 0 0;border-bottom:1px solid #7261ad}
+#fxStudio .fx-symbol {color:#ffe1a0;flex:none;width:27px;height:27px}
+.fx-heading {flex:1;min-width:0;display:grid;gap:4px}
+.fx-title {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:17px;font-weight:800;color:#fff}
+.fx-count {border-radius:5px;background:#dbccff24;color:#e9dfff;font-size:12px;font-weight:650;padding:2px 6px}
+#fxStatus {color:#d4d1f5;font-size:12px;line-height:1.45}
+.fx-toggle {
+  display:inline-flex; align-items:center; gap:9px; flex:none; padding:7px 11px;
+  color:#261c48; background:#e1d6ff; font-size:13px; font-weight:700; border-radius:7px;
+}
+.fx-toggle::after {
+  content:""; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+#fxStudio[open] .fx-toggle::after {transform:translateY(2px) rotate(225deg)}
+#fxStudio[open] .fx-toggle {background:#302855;color:#f3ecff;box-shadow:inset 0 0 0 1px #9b8cda}
+#fxStudio summary:hover .fx-toggle {color:#211940;background:#f3efff}
+#fxStudio[open] .fx-expand,#fxStudio:not([open]) .fx-collapse {display:none}
+#fxStudio .fx-body {padding:5px 14px 14px}
+#fxStudio :focus-visible,#btnFxStudio:focus-visible {outline:2px solid #ffdc86;outline-offset:2px}
+#fxStudio #fxChoice {border-color:#9b8add;background:#201d3d;color:#faf8ff}
+@container (max-width:390px) {
+  #fxStudio summary {padding:10px;gap:7px}
+  #fxStudio .fx-symbol {display:none}
+  .fx-title {font-size:15px}
+  .fx-toggle {font-size:12px;padding:7px 9px}
+  #fxStudio .fx-body {padding:3px 10px 12px}
+}
+#fxStudio [hidden] {display:none!important}
+#fxStudio .fx-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:8px;margin-block:9px}
+#fxStudio label {display:flex;flex-direction:column;gap:5px;min-width:0}
+#fxStudio :is(select,input[type=number]) {min-width:0;max-width:100%;width:100%;border:1px solid #485879;border-radius:6px;color:#e2e8f0;background:#0f172a;padding:6px;font-size:13px;height:35px;box-sizing:border-box}
+#fxStudio input[type=range] {width:100%;height:26px;accent-color:#f4c868;margin:0}
+#fxStudio output {color:#fcd980}
+#fxStudio .fx-times {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#fxStudio .fx-actions,#fxChips {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#fxStudio .fx-actions {margin:10px 0 6px}
+#fxChips button {border-radius:6px;color:#bcd9fc;background:#1b2b44;border:1px solid #334d75;font-size:11px;padding:4px 6px;cursor:pointer}
+#fxChips button[aria-pressed=true] {border-color:#d9ae5f;color:#ffe8b3}
+#fxHint,#fxReport {line-height:1.55;color:#a8bad4;overflow-wrap:anywhere}
+#fxReport:not(:empty) {color:#9be9d1;margin-top:6px}
+#fxImage {position:relative;touch-action:none;aspect-ratio:16/9;cursor:crosshair;width:min(100%,490px);margin-top:7px;background:#090e19;overflow:hidden;border-radius:6px}
+#fxImage img {width:100%;height:100%;display:block;pointer-events:none}
+#fxImage div {position:absolute;box-sizing:border-box;border:1.5px solid #fcd34d;background:#facc1518;box-shadow:0 0 0 800px #0208177a;pointer-events:none}
+#fxClearBox {margin-left:6px}

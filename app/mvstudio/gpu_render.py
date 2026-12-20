@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-from . import cinema, depth as depth_mod, micro_expr as micro_mod, motion
+from . import cinema, depth as depth_mod, focus, lyric_style, micro_expr as micro_mod, motion, scene_focus, shot_effects
 
 SHADERS_DIR = Path(__file__).resolve().parent / "shaders"
 FRAME_W, FRAME_H = 1920, 1080
@@ -113,8 +113,10 @@ def director_camera_to_affine(
     m = 0.34 * u + 0.66 * _ease(u)
     z, ax, ay, deg = _blend_tuple(movement[0], movement[1], m)
     z = max(1.0, float(z))
-    theta = math.radians(float(deg))
     ar_y = FRAME_H / float(FRAME_W)  # 0.5625
+    # Respect both image edges even when the requested zoom cannot cover a roll.
+    max_roll = math.asin(min(1., (z - 1.) * ar_y))
+    theta = max(-max_roll, min(max_roll, math.radians(float(deg))))
     padx = abs(math.sin(theta)) * ar_y * 0.5
     pady = abs(math.sin(theta)) / ar_y * 0.5
     x = min(max((z - 1.0) * ax, padx), max(padx, z - 1.0 - padx))
@@ -259,7 +261,8 @@ class GpuFrameSession:
         self.p_haze = self.ctx.program(vertex_shader=quad_src, fragment_shader=_read_shader("cinema_haze.frag"))
         self.v_haze = self.ctx.vertex_array(self.p_haze, [])
 
-        self.p_look = self.ctx.program(vertex_shader=quad_src, fragment_shader=_read_shader("motion_look.frag"))
+        look = _read_shader("motion_look.frag").replace("// #include shot_effects.glsl", _read_shader("shot_effects.glsl"))
+        self.p_look = self.ctx.program(vertex_shader=quad_src, fragment_shader=look)
         self.v_look = self.ctx.vertex_array(self.p_look, [])
 
         self.p_trans = self.ctx.program(vertex_shader=quad_src, fragment_shader=_read_shader("transitions.frag"))
@@ -285,7 +288,7 @@ class GpuFrameSession:
 
         # Bind fixed sampler slots
         self._setu(self.p_haze, weather=0)
-        self._setu(self.p_look, plate=0, glow=1, field=2, depthMap=3)
+        self._setu(self.p_look, plate=0, glow=1, field=2, depthMap=3, people=4)
         self._setu(self.p_trans, texA=0, texB=1, texEcho=2)
         self._setu(self.p_comp, bgTex=0, ovA=1, ovB=2, karaTex=3)
         self._setu(self.p_micro, pic=0)
@@ -320,6 +323,8 @@ class GpuFrameSession:
         # LRU texture caches
         self._plates: "OrderedDict[str, Any]" = OrderedDict()
         self._depths: "OrderedDict[str, Any]" = OrderedDict()
+        self._mattes: "OrderedDict[str, Any]" = OrderedDict()
+        self.person_maps = {}
         self._overlays: "OrderedDict[str, Any]" = OrderedDict()
         self._kara: "OrderedDict[str, Any]" = OrderedDict()
 
@@ -355,6 +360,18 @@ class GpuFrameSession:
         t.build_mipmaps()
         self._plates[key] = t
         return t
+
+    def person_texture(self, key):
+        if key not in self.person_maps:
+            return self.t_empty_rgba
+        if key in self._mattes:
+            self._mattes.move_to_end(key)
+        else:
+            if len(self._mattes) >= self.max_cached_plates:
+                self._mattes.popitem(last=False)[1].release()
+            mat = self.person_maps[key]
+            self._mattes[key] = self._tex((mat.shape[1], mat.shape[0]), 3, mat.tobytes())
+        return self._mattes[key]
 
     def upload_depth(self, key: str, z: Optional[np.ndarray]):
         if z is None:
@@ -410,13 +427,29 @@ class GpuFrameSession:
         shot_id: int,
         mood: str,
         strength: float,
+        gaze_override=None,
+        body_override=False,
     ):
         """Apply safety-gated micro-expression shader for up to 2 faces; returns resulting texture."""
-        if not faces or strength <= 0.01:
+        if not faces or (strength <= 0.01 and not gaze_override):
             return plate_tex
         cur = plate_tex
         for fi, face in enumerate(faces[:2]):
             u = micro_mod.eval_face_uniforms(face, sec, total, shot_id, fi, mood=mood, strength=strength)
+            if strength <= .01:
+                # Gaze alone never introduces an unrequested blink or facial pose.
+                u = {key: 0. for key in u}
+            if gaze_override is not None:
+                valid = all(face.get(k) for k in ("gaze_ok", "blink_l_ok", "blink_r_ok"))
+                if valid and not face.get("glasses"):
+                    # Rotate both eyes together, without borrowing the blink
+                    # curve when the director requested only a glance.
+                    glance = gaze_override * (1. - .82*u["blink"])
+                    u["gaze"] = (.070*glance*face.get("yaw", 1.), .013*glance)
+                else:
+                    u["gaze"] = (0., 0.)
+            if body_override:
+                u["breath"] = 0.
             self.fb_micro[fi].use()
             self.ctx.viewport = (0, 0, FRAME_W, FRAME_H)
             cur.use(0)
@@ -475,9 +508,21 @@ class GpuFrameSession:
         """Render one photo layer into self.fb_views[slot] (16-bit RGBA16F)."""
         c0, du, dv = affine
         src_tex = plate_tex
-        if micro_faces and micro_strength > 0.01 and not duo_mode:
+        cfg = cinema_cfg or {}
+        cues = cfg.get("effects") if cfg.get("cinema_on") and not duo_mode else {}
+        flags, params, boxes = shot_effects.frame(cues, u, t) if cues else (0, [], [])
+        gaze = params[16][0] if cues and "gaze" in cues else None
+        if gaze:
+            spec = cues["gaze"] if isinstance(cues["gaze"], dict) else {}
+            start = spec.get("on", 0.)
+            span = spec.get("off", 1.) - start
+            phase = (u-start)/span
+            step = min(.16, .17/max(.1, span*micro_total))
+            gaze *= _ease((phase-.22)/step) - .67*_ease((phase-.69)/step)
+        if micro_faces and (micro_strength > 0.01 or gaze) and not duo_mode:
             src_tex = self._run_micro_expr(
-                plate_tex, micro_faces, micro_sec, micro_total, shot_id, micro_mood, micro_strength
+                plate_tex, micro_faces, micro_sec, micro_total, shot_id, micro_mood, micro_strength,
+                gaze, bool(cues and "breathing" in cues),
             )
 
         cinema_on = bool(cinema_cfg and cinema_cfg.get("cinema_on"))
@@ -505,13 +550,24 @@ class GpuFrameSession:
             )
             self.v_haze.render(vertices=3)
         else:
-            warm = 0.65
-            light_pt = (0.78, 0.24)
+            warm = float(cfg.get("warm", .65))
+            light_pt = tuple(cfg.get("light_xy", (.78, .24)))
             rays = 0.0
             day_style = 0
             ctime = t
 
-        # Compute rack focus progress
+        # Keep explicitly authored focus pulls. Automatic plans use source-image
+        # coordinates, so the eyes follow the camera and the parallax warp.
+        schedule = cinema_cfg.get("auto_focus") if cinema_cfg and bokeh_on else None
+        # Retain the protective lighting mask in the reference and fallback.
+        mask_plan = cinema_cfg.get("auto_focus") if cinema_cfg else None
+        heads = mask_plan["subjects"] if mask_plan else []
+        kind, travel, sweep = focus.lens_settings(schedule, u) if schedule and not duo_mode else (int(bool(mask_plan)), 0., (0., 0.))
+        def head(i):
+            if i >= len(heads):
+                return (-2., -2., 0.)
+            return (*heads[i]["center"], heads[i]["size"])
+
         rack_val = 0.0
         if bokeh_on and not duo_mode and cinema_cfg.get("rack"):
             r = cinema_cfg["rack"]
@@ -535,12 +591,21 @@ class GpuFrameSession:
         self.t_haze.use(1)
         self.t_weather.use(2)
         depth_tex.use(3)
+        self._setu(self.p_look, fxFlags=flags & 0xffff)
+        if flags & 0xffff:
+            anchors = list(cfg.get("fx_heads", [])) + [(-2., -2., 0.)]*2
+            self.person_texture(cfg.get("fx_map")).use(4)
+            self._setu(self.p_look, fx=params[:16], fxBox=boxes, fxHead=anchors[:2])
         self._setu(
             self.p_look,
             c0=c0, du=du, dv=dv,
             canvasSize=(float(FRAME_W), float(FRAME_H)),
             cinemaOn=1 if cinema_on else 0,
             bokehOn=1 if bokeh_on else 0,
+            autoFocus=kind, entryWeight=travel, sweep=sweep,
+            authoredSweep=int(bool(cinema_cfg and cinema_cfg.get("authored_sweep") and not duo_mode)),
+            headA=head(0), headB=head(1),
+            secondZ=float(cinema_cfg.get("second_z", cinema_cfg.get("focal_z", 0.5))) if cinema_cfg else 0.5,
             lightOn=1 if light_on else 0,
             parallaxOn=1 if parallax_on else 0,
             dayStyle=day_style,
@@ -657,7 +722,7 @@ class GpuFrameSession:
         return self.fb_out.read(components=3, alignment=1)
 
     def release(self) -> None:
-        for cache in (self._plates, self._depths, self._overlays, self._kara):
+        for cache in (self._plates, self._depths, self._mattes, self._overlays, self._kara):
             for tex in cache.values():
                 try:
                     tex.release()
@@ -715,6 +780,8 @@ def render_mv_gpu(
     check_cancel: Callable[[], None],
     set_active_proc: Callable[[Any], None],
     lyric_video: bool = False,
+    run_prints: Sequence[Optional[str]] = (),
+    header_sig: str = "",
 ) -> Tuple[str, int, int, Dict[str, Any]]:
     """Render full MV on GPU (16-bit ModernGL -> hardware encoder), returning
     (encoder_used, cache_reused, cache_total, stats_dict).
@@ -748,16 +815,31 @@ def render_mv_gpu(
     # Infer mood per segment (for cinema lighting, mood-driven motion, micro-expressions)
     moods = [cinema.infer_segment_mood(proj, seg, i, n_lines) for i, seg in enumerate(timeline)]
 
-    # Apply mood-driven motion when cinema_mode + cinema_mood_auto are active and user didn't lock fixed/own motion
+    from . import cards, core
+    line_prints = [run_prints[r] if run_prints else core._photo_print(path) if path else None
+                   for r, path in zip(run_of, seg_paths)]
+    line_director = cinema.director_track(proj, timeline, seg_paths, line_prints)
+    run_fx = [shot_effects.settings(proj, timeline[i], line_director[i], line_prints[i])
+              if cinema_on else {} for i in run_first]
+    auto_fx = cinema_on and proj.get("cinema_fx_mode") == "auto"
+    card_record = cards.read_record(proj["illust_dir"])["cards"] if proj.get("illust_dir") else {}
+    last = [i - 1 for i in run_first[1:]] + [n_lines - 1]
+    # Never replace director keyframes, a fixed choice, or a per-photo override.
     eff_mplan = list(mplan)
+    amounts = [m_amt] * n_runs
+    turns = {}
+    adaptive = set()
     if cinema_on and mood_auto and motion.enabled(proj) and proj.get("motion_mode") != "fixed":
         own = proj.get("photo_motion") if isinstance(proj.get("photo_motion"), dict) else {}
         for r in range(n_runs):
             first_idx = run_first[r]
-            if eff_mplan[r][0] != "none":
-                # Keep user's explicit per-photo override untouched; refine automatic random moves
-                if not own:
-                    eff_mplan[r] = cinema.mood_camera_choice(moods[first_idx], r)
+            if (eff_mplan[r][0] == "none" or (own and (not run_prints or run_prints[r] in own))
+                    or any(line_director[i].get("movement") for i in range(first_idx, last[r]+1))):
+                continue
+            adaptive.add(r)
+            eff_mplan[r], pivot = cinema.phrase_camera(moods[first_idx], r, bounds, first_idx, last[r], fps)
+            if pivot is not None:
+                turns[r] = pivot
 
     # Check depth / face model readiness cleanly (degrade gracefully if optional model missing)
     has_depth_model = depth_mod.depth_model_ready() if cinema_on else False
@@ -771,6 +853,7 @@ def render_mv_gpu(
     photo_depths: Dict[str, Optional[np.ndarray]] = {}
     photo_analysis: Dict[str, Dict[str, Any]] = {}
     photo_faces: Dict[str, List[Dict[str, Any]]] = {}
+    subjects_by_photo = {}
     photo_is_min: Dict[str, bool] = {}
 
     def _photo_key(idx: int) -> str:
@@ -787,6 +870,8 @@ def render_mv_gpu(
             seen_keys.add(k)
             unique_indices.append((k, idx))
 
+    fx_portraits = {_photo_key(i) for r, i in enumerate(run_first)
+                    if auto_fx or {"breathing", "gaze", "hair"}.intersection(run_fx[r])}
     if cinema_on or micro_on:
         for ui, (pk, idx) in enumerate(unique_indices):
             check_cancel()
@@ -800,11 +885,13 @@ def render_mv_gpu(
             photo_imgs[pk] = img
             sha = depth_mod.image_sha256(pk if os.path.exists(pk) else img)
             photo_shas[pk] = sha
-            is_min = cinema.is_minimalist_card_slot(proj, timeline[idx]) or depth_mod.is_flat_illustration(img)
+            card = card_record.get(line_prints[idx])
+            is_min = ((bool(card) and card.get("style") != "ai")
+                      or cinema.is_minimalist_card_slot(proj, timeline[idx]) or depth_mod.is_flat_illustration(img))
             photo_is_min[pk] = is_min
 
             faces_list: List[Dict[str, Any]] = []
-            if has_face_model and not is_min:
+            if has_face_model and not is_min and (micro_on or pk in fx_portraits or not proj.get("cinema_rack_focus", True)):
                 finfo = micro_mod.get_cached_faces(img, cache_dir=face_cache_dir, cache_key=sha, is_minimalist=False)
                 faces_list = finfo.get("faces") or []
             photo_faces[pk] = faces_list
@@ -817,6 +904,15 @@ def render_mv_gpu(
             if cinema_on and not is_min:
                 lk = depth_mod.auto_key_light(img)
                 f_centers = [f["eyes_norm"] for f in faces_list if "eyes_norm" in f]
+                if has_face_model and z_map is not None and proj.get("cinema_rack_focus", True):
+                    try:
+                        subjects = focus.cached_subjects(img, face_cache_dir, sha)
+                        subjects_by_photo[pk] = subjects
+                    except (RuntimeError, ValueError, OSError) as exc:
+                        update_progress(True, "render", pct, "人臉定位暫時無法使用，改為保守景深", str(exc)[:120])
+                        subjects = []
+                    if subjects:
+                        f_centers = [s["eyes"] for s in subjects]
                 if z_map is not None:
                     fp = depth_mod.auto_focus_points(z_map, f_centers)
                 else:
@@ -830,6 +926,58 @@ def render_mv_gpu(
             else:
                 photo_analysis[pk] = {}
 
+    def _affine_for_line(idx: int, frame_pos: float) -> Tuple[Tuple[float, float], Tuple[float, float], Tuple[float, float]]:
+        d_ov = line_director[idx]
+        r = run_of[idx]
+        r0, r1 = spans[r]
+        u = (frame_pos - r0) / float(max(1, r1 - r0 - 1))
+        u = max(0.0, min(1.0, u))
+        if d_ov.get("movement") and len(d_ov["movement"]) == 2:
+            return director_camera_to_affine(d_ov["movement"], u)
+        kind, var = eff_mplan[r]
+        if kind == "none":
+            return ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))
+        if r in turns:
+            turn = turns[r]
+            q = u / turn if u <= turn else (1. - u) / (1. - turn)
+            c = motion.corners("zoomin", 0, amounts[r], _ease(q), False, FRAME_W, FRAME_H)
+        else:
+            c = motion.corners(kind, var, amounts[r], u, eased, FRAME_W, FRAME_H)
+        return corners_to_affine(c, FRAME_W, FRAME_H)
+
+    selected, foreground, camera_views = {}, {}, {}
+    for r in adaptive:
+        idx = run_first[r]
+        faces = subjects_by_photo.get(_photo_key(idx), [])
+        if spans[r][1] - spans[r][0] < 3 * fps:
+            amounts[r] = min(amounts[r], .06)
+        if faces:
+            main = focus.select_subjects(faces, [((0., 0.), (1., 0.), (0., 1.))])
+            if any(s["size"] > .23 for s in main):
+                amounts[r] = min(amounts[r], .08)
+            # Reduce only automatic camera travel if it would crop an eye.
+            f0, f1 = spans[r]
+            for _ in range(4):
+                views = [_affine_for_line(idx, f0 + q * (f1-f0-1)) for q in (0., turns.get(r, .5), 1.)]
+                if all(.06 < x < .94 and .07 < y < .83 for v in views for s in main
+                       for x, y in [focus.screen_point(v, s["eyes"])]):
+                    break
+                amounts[r] *= .6
+    for idx in range(n_lines):
+        pk = _photo_key(idx)
+        if photo_depths.get(pk) is None or not proj.get("cinema_rack_focus", True):
+            continue
+        r = run_of[idx]
+        start, end = spans[r]
+        probes = sorted({i / 8 for i in range(9)} | {turns.get(r, .5)})
+        views = [_affine_for_line(idx, start + q * (end-start-1)) for q in probes]
+        camera_views[idx] = views
+        selected[idx] = focus.select_subjects(subjects_by_photo.get(pk, []), views)
+        if not subjects_by_photo.get(pk):
+            region = focus.isolated_plane(photo_depths[pk])
+            if region:
+                foreground[idx] = region
+
     # Build per-line cinema config (merging auto analysis + mood + director.json overrides)
     # If director.json explicitly defines echoes, respect the director's exact echo schedule instead of injecting extras.
     dir_plan = proj.get("director_plan")
@@ -841,19 +989,39 @@ def render_mv_gpu(
     auto_echoes: Dict[int, Dict[str, Any]] = {}
     if cinema_on and proj.get("cinema_dual_echo", True) and not dir_has_explicit_echoes:
         fc_by_idx = {
-            i: [f["eyes_norm"] for f in (photo_faces.get(_photo_key(i)) or []) if "eyes_norm" in f]
+            i: ([s["eyes"] for s in selected.get(i, [])]
+                or ([foreground[i][:2]] if i in foreground else [])
+                or [f["eyes_norm"] for f in (photo_faces.get(_photo_key(i)) or []) if "eyes_norm" in f])
             for i in range(n_lines)
         }
         auto_echoes = cinema.plan_auto_echoes(
             timeline, seg_paths, bounds, fps, moods, face_centers_by_idx=fc_by_idx
         )
+        for idx, event in list(auto_echoes.items()):
+            # A memory overlay must stay clear of the subject as the camera moves.
+            # For still life shots use the foreground anchor to protect the prop.
+            if idx in camera_views:
+                points = fc_by_idx[idx] or [photo_analysis[_photo_key(idx)]["focus_xy"]]
+                xs = [focus.screen_point(view, pt)[0] for view in camera_views[idx] for pt in points]
+                if min(xs) > .55:
+                    side = -1.
+                elif max(xs) < .45:
+                    side = 1.
+                else:
+                    del auto_echoes[idx]
+                    continue
+                if side != event["side"]:
+                    event["side"] = side
+                    event["seam"] = 1. - event["seam"]
+                    event["camera"] = [[1.-x, y, z] for x,y,z in event["camera"]]
+            points = fc_by_idx.get(event["donor_idx"])
+            if points:
+                event["focus"] = list(points[0])
 
     line_cinema: List[Dict[str, Any]] = []
-    line_director: List[Dict[str, Any]] = []
     for idx in range(n_lines):
         pk = _photo_key(idx)
-        d_ov = cinema.director_shot_override(proj, idx, timeline[idx])
-        line_director.append(d_ov)
+        d_ov = line_director[idx]
         if not cinema_on or photo_is_min.get(pk, False):
             line_cinema.append({"cinema_on": False})
             continue
@@ -879,8 +1047,6 @@ def render_mv_gpu(
 
         has_actor = bool(d_ov.get("face", an.get("has_actor", False)))
         rack_cfg = d_ov.get("rack")
-        if rack_cfg is None and proj.get("cinema_rack_focus", True) and an.get("rack_ok", False):
-            rack_cfg = {"on": 0.14, "off": 0.54, "reverse": bool(idx % 3 == 2)}
 
         # Dual-screen echo: director override or automatic chorus echo
         echo_cfg = d_ov.get("echo") or auto_echoes.get(idx)
@@ -893,7 +1059,7 @@ def render_mv_gpu(
         elif mk == "pan_ud":
             p_dir = (0.12, 1.0 if mv_var % 2 == 0 else -1.0)
         else:
-            p_dir = (0.85 if idx % 2 == 0 else -0.85, 0.22)
+            p_dir = (0.85 if run_of[idx] % 2 == 0 else -0.85, 0.22)
 
         line_cinema.append({
             "cinema_on": True,
@@ -921,6 +1087,46 @@ def render_mv_gpu(
             "echo": echo_cfg,
             "has_echo": bool(echo_cfg),
         })
+
+    # All cues for a held image use the first row, the same clock as the lens.
+    person_maps = {}
+    fx_checks = []
+    model_path = micro_mod.face_model_path().parent.parent / shot_effects.MODEL
+    for r, first in enumerate(run_first):
+        if not auto_fx and not run_fx[r]:
+            continue
+        check_cancel()
+        pk = _photo_key(first)
+        cfg = line_cinema[first]
+        faces = photo_faces.get(pk, [])
+        depth = photo_depths.get(pk)
+        duration = (spans[r][1] - spans[r][0]) / fps
+        cues = run_fx[r]
+        if auto_fx and not photo_is_min.get(pk):
+            cues = {**shot_effects.suggest(photo_imgs[pk], line_director[first], moods[first]["weather"],
+                     moods[first]["mood"], duration, depth is not None, faces), **cues}
+        if not cues:
+            continue
+        sha = photo_shas[pk]
+        if (sha not in person_maps and not photo_is_min.get(pk) and model_path.is_file()
+                and any(shot_effects.strength(v) for v in cues.values())):
+            try:
+                person_maps[sha] = shot_effects.person_materials(photo_imgs[pk], model_path)
+            except (ImportError, RuntimeError, ValueError, OSError, KeyError) as exc:
+                update_progress(True, "render", 31, "無法取得人物遮罩，略過衣服與髮絲動態", str(exc)[:100])
+        waterline = float(line_director[first].get("waterline", 0))
+        settings, heads, skipped = shot_effects.plan_run(cues, duration, faces, person_maps.get(sha),
+                                                          depth, cfg.get("bokeh_on"), waterline)
+        fx_checks.append({"row": first + 1, "active": [k for k,v in settings.items() if shot_effects.strength(v)],
+                          "skipped": skipped})
+        for li in range(first, last[r]+1):
+            # Hand-drawn cards can use the requested overlays without
+            # enabling the depth, facial or lighting defaults on flat art.
+            target = line_cinema[li]
+            target.update(cinema_on=True, effects=settings, fx_heads=heads,
+                          fx_map=sha if sha in person_maps else None)
+            if photo_is_min.get(pk):
+                target.update(waterline=waterline, rays=0., has_echo=False)
 
     # Precompute audio spectrum bars once (if enabled)
     spec_enabled = bool(spec_ranges)
@@ -980,19 +1186,62 @@ def render_mv_gpu(
                 break
         return n
 
-    def _affine_for_line(idx: int, frame_pos: float) -> Tuple[Tuple[float, float], Tuple[float, float], Tuple[float, float]]:
-        d_ov = line_director[idx]
-        r = run_of[idx]
-        r0, r1 = spans[r]
-        u = (frame_pos - r0) / float(max(1, r1 - r0 - 1))
-        u = max(0.0, min(1.0, u))
-        if d_ov.get("movement") and len(d_ov["movement"]) == 2:
-            return director_camera_to_affine(d_ov["movement"], u)
-        kind, var = eff_mplan[r]
-        if kind == "none":
-            return ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))
-        c = motion.corners(kind, var, m_amt, u, eased, FRAME_W, FRAME_H)
-        return corners_to_affine(c, FRAME_W, FRAME_H)
+    # A line break never starts a new optical move. Keep each authored camera
+    # or focal cue intact if the director varies them within a single run.
+    shared = set()
+    blocked = set()
+    for r, first in enumerate(run_first):
+        ids = range(first, last[r]+1)
+        if any(line_cinema[i].get("has_echo") or line_cinema[i].get("rack") is not None for i in ids):
+            blocked.add(r)
+        if (all(line_cinema[i].get("bokeh_on") for i in ids)
+                and all(line_director[i].get("movement") == line_director[first].get("movement") for i in ids)
+                and all(not any(key in line_director[i] for key in
+                            ("focus_xy", "subject", "focal_z", "other_z", "other_xy", "prop", "second_xy", "second",
+                             "focus_range", "aperture", "boost")) and not line_cinema[i].get("rack") for i in ids)):
+            shared.add(r)
+        elif first != last[r]:
+            blocked.add(r)
+
+    for idx, cfg in enumerate(line_cinema):
+        override = line_director[idx]
+        if not cfg.get("bokeh_on") or cfg["rack"] or any(
+            key in override for key in ("focus_xy", "subject", "focal_z", "other_z", "other_xy", "prop", "second_xy", "second")
+        ):
+            continue
+        if run_of[idx] in shared and idx != run_first[run_of[idx]]:
+            continue
+        pk = _photo_key(idx)
+        subjects = selected.get(idx, [])
+        start, end = spans[run_of[idx]]
+        views = camera_views.get(idx, [])
+        if idx in foreground:
+            x, y, cfg["focal_z"] = foreground[idx]
+            cfg["focus_xy"] = [x, y]
+        if subjects:
+            cfg["focus_xy"] = subjects[0]["eyes"]
+            cfg["second_xy"] = subjects[1]["eyes"] if len(subjects) == 2 else [-2., -2.]
+            cfg["focal_z"] = focus.eye_plane(photo_depths[pk], subjects[0])
+        if len(subjects) == 2:
+            cfg["second_z"] = focus.eye_plane(photo_depths[pk], subjects[1])
+        elif len(subjects) == 1:
+            limit = focus.portrait_limit(photo_depths[pk], subjects[0], cfg["focal_z"])
+            if limit != cfg["focal_z"]:
+                cfg["second_z"] = limit
+        middle = (cfg["focal_z"] + cfg.get("second_z", cfg["focal_z"])) * .5
+        origin = focus.entry_plane(photo_depths[pk], middle)
+        cfg["other_z"] = origin
+        def area(view):
+            _, (x, y), (a, b) = view
+            return abs(x*b-y*a)
+        first = run_first[run_of[idx]]
+        cfg["auto_focus"] = focus.plan(
+            subjects, (end-start)/fps, timeline[first].get("type") == "intro",
+            views, allow_pull=run_of[idx] not in blocked and len(subjects_by_photo.get(pk, [])) <= 2,
+            boost=cfg["boost"], separation=abs(origin-middle),
+            plane_gap=abs(cfg.get("second_z", cfg["focal_z"])-cfg["focal_z"]),
+            lead=(bounds[first][0]-start)/fps, push_in=bool(views) and area(views[-1]) < .96*area(views[0]),
+        )
 
     def _effective_transition(idx: int) -> Tuple[int, float]:
         d_ov = line_director[idx]
@@ -1018,14 +1267,14 @@ def render_mv_gpu(
 
         d_a = line_director[line_idx]
         allow_micro_a = micro_on and (d_a.get("micro_expr") is not False) and not photo_is_min.get(pk_a, False)
-        faces_a = photo_faces.get(pk_a) if allow_micro_a else None
+        faces_a = photo_faces.get(pk_a) if allow_micro_a or "gaze" in line_cinema[line_idx].get("effects", {}) else None
         shot_dur_a = max(0.5, (r1_a - r0_a) / float(fps))
         shot_sec_a = max(0.0, (frame_idx - r0_a) / float(fps))
 
         sess.render_scene_slot(
             0, tex_a, dep_a, aff_a,
             cinema_cfg=line_cinema[line_idx],
-            u=u_a, t=t_sec, shot_id=line_idx + 1,
+            u=u_a, t=t_sec, shot_id=run_first[r_a] + 1,
             micro_faces=faces_a,
             micro_sec=shot_sec_a,
             micro_total=shot_dur_a,
@@ -1099,9 +1348,13 @@ def render_mv_gpu(
                 tex_b = sess.upload_plate(pk_b, img_b)
                 dep_b = sess.upload_depth(pk_b, photo_depths.get(pk_b))
                 aff_b = _affine_for_line(next_idx, float(frame_idx))
+                animate_b = micro_on and line_director[next_idx].get("micro_expr") is not False
                 sess.render_scene_slot(
                     1, tex_b, dep_b, aff_b,
                     cinema_cfg=line_cinema[next_idx], u=u_b, t=t_sec, shot_id=next_idx + 1,
+                    micro_faces=photo_faces.get(pk_b), micro_sec=max(0., (frame_idx-r0_b)/fps),
+                    micro_total=max(.5, (r1_b-r0_b)/fps), micro_mood=moods[next_idx]["mood"],
+                    micro_strength=micro_strength if animate_b else 0.,
                 )
                 tr_kind, sign_x = _effective_transition(line_idx)
             else:
@@ -1144,19 +1397,22 @@ def render_mv_gpu(
 
     def _segment_hash(s0: int, s1: int, enc_name: str, codec_args: List[str], pix_fmt: str) -> str:
         parts: List[Any] = [
-            "gpu_v1", enc_name, codec_args, pix_fmt, out_w, out_h, fps,
+            "gpu_v11_shot_fx" if cinema_on or micro_on else "gpu_v1", enc_name, codec_args, pix_fmt, out_w, out_h, fps,
             m_amt, int(eased), int(kara_on), int(cinema_on), int(micro_on),
             round(micro_strength, 2),
             spec_color_hex if spec_enabled else "",
+            header_sig, lyric_style.cache_key(proj),
         ]
-        for li in range(s0, s1):
+        # The last dissolve samples the next run even across an encoder chunk.
+        for li in range(s0, min(n_lines, s1 + 1)):
             pk = _photo_key(li)
             mtime = int(os.path.getmtime(pk)) if os.path.exists(pk) else 0
             seg = timeline[li]
             parts.append((
                 li, bounds[li], pk, mtime,
                 seg.get("type"), seg.get("text"), seg.get("display"),
-                eff_mplan[run_of[li]],
+                eff_mplan[run_of[li]], spans[run_of[li]], amounts[run_of[li]], turns.get(run_of[li]),
+                photo_shas.get(pk),
                 trans_plan[li] if li < len(trans_plan) else "",
                 kara_lookup[li],
                 line_cinema[li],
@@ -1185,7 +1441,112 @@ def render_mv_gpu(
     cache_reused = 0
     cache_total = len(splits) if use_seg_cache else 0
 
+    focus_checks = []
+    scene_points = {}
     with GpuFrameSession(out_w=out_w, out_h=out_h) as sess:
+        sess.person_maps = person_maps
+        for idx, cfg in enumerate(line_cinema):
+            r = run_of[idx]
+            if not cfg.get("bokeh_on") or (r in shared and idx != run_first[r]):
+                continue
+            check_cancel()
+            update_progress(True, "render", 34, "檢查人物、景物及導演指定對焦", f"{idx+1}/{n_lines}")
+
+            def sample(frame, u, affine, regions, settings, idx=idx):
+                pk, image = _get_bg(idx)
+                # Atmospheric contrast and individual particles must not
+                # be counted as fine detail by the focus verifier.
+                if settings.get("effects"):
+                    settings = dict(settings, effects={k: v for k, v in settings["effects"].items()
+                                                       if k in ("spatial", "lens_breath")})
+                sess.render_scene_slot(0, sess.upload_plate(pk, image), sess.upload_depth(pk, photo_depths[pk]),
+                                       affine, cinema_cfg=settings, u=u, t=frame/fps, shot_id=run_first[run_of[idx]]+1)
+                values = []
+                for rect in regions:
+                    raw = sess.fb_views[0].read(viewport=rect, components=3, alignment=1)
+                    values.append(focus.edge_energy(np.frombuffer(raw, np.uint8).reshape(rect[3], rect[2], 3)))
+                return values
+
+            def camera(frame, idx=idx):
+                return _affine_for_line(idx, frame)
+
+            span = spans[r]
+            pk = _photo_key(idx)
+            end_idx = last[r] if r in shared else idx
+            start, end = bounds[idx][0], bounds[end_idx][1]
+            result = None
+            issue = None
+            if "auto_focus" not in cfg:
+                subjects = selected.get(idx, [])
+                result = scene_focus.verify_director(cfg, span, camera, sample, subjects)
+                if not result.get("warning") and not all(
+                        scene_focus.visible(p, camera_views[idx]) for p in result["points"]):
+                    result["warning"] = "edge_or_overlay"
+                if result.get("warning") == "weak_separation" and scene_focus.separate_targets(
+                        photo_depths[pk], camera_views[idx], cfg, line_director[idx]):
+                    trial = dict(cfg, authored_sweep=True)
+                    verified = scene_focus.inspect(trial, span, camera, sample, manual=True, subjects=subjects)
+                    if "warning" not in verified:
+                        cfg["authored_sweep"] = True
+                        result = dict(verified, axis=True, **{k: result[k] for k in
+                                      ("protected", "before_ratio", "range_factor") if k in result})
+            elif (proj.get("cinema_scene_focus", True) and r not in blocked and pk in subjects_by_photo
+                  and len(subjects_by_photo[pk]) == len(cfg["auto_focus"]["subjects"]) <= 1
+                  and end - start >= 3 * fps):
+                key = photo_shas[pk]
+                if key not in scene_points:
+                    scene_points[key] = scene_focus.candidates(photo_imgs[pk], photo_depths[pk])
+                kind = eff_mplan[r][0]
+                move = line_director[idx].get("movement")
+                if move:
+                    kind = "zoomout" if move[1][0] < move[0][0] else "zoomin"
+                proposal = scene_focus.choose(
+                    scene_points[key], camera_views[idx], cfg, moods[idx]["section"], kind,
+                    (start-span[0])/fps, (span[1]-end)/fps, foreground.get(idx))
+                if proposal:
+                    issue = scene_focus.tune(proposal, span, camera, sample)
+                    if not issue:
+                        measured = scene_focus.inspect(proposal, span, camera, sample)
+                        issue = measured.get("warning")
+                        if not issue:
+                            cfg.update(proposal)
+                            result = measured
+                    if issue and cfg["auto_focus"]["subjects"]:
+                        cfg["auto_focus"]["mode"] = "hold"
+            if result is None:
+                focus.tune_motion(cfg, span, camera, sample)
+                result = focus.inspect_shot(cfg, start, end, span, camera, sample)
+                if issue:
+                    result.update(retry_from="prop" if result["faces"] else "scenery", reason=issue)
+                elif result["mode"] == "safe":
+                    result["hold_reason"] = (
+                        "director_or_echo" if r in blocked else
+                        "scene_focus_off" if not proj.get("cinema_scene_focus", True) else
+                        "short" if end-start < 3*fps else
+                        "detector_unavailable" if pk not in subjects_by_photo else "no_reliable_pair"
+                    )
+            for li in range(idx+1, end_idx+1):
+                for key in ("bokeh_on", "auto_focus", "focus_xy", "second_xy", "other_xy",
+                            "focal_z", "other_z", "second_z", "aperture", "boost", "focus_range"):
+                    if key in cfg:
+                        line_cinema[li][key] = cfg[key]
+            focus_checks.append(dict(result, shot=idx+1, through=end_idx+1, foreground=idx in foreground,
+                                     scene=timeline[idx].get("scene"), director_scene=line_director[idx].get("scene"),
+                                     echo=any(line_cinema[j]["has_echo"] for j in range(idx, end_idx+1)),
+                                     camera=eff_mplan[r], amount=amounts[r], turn=turns.get(r),
+                                     photo=run_prints[r] if run_prints else None, requested_amount=m_amt))
+
+        # The verifier may have turned a proposed focus pull into a hold.
+        # Only count a focus-linked framing effect if the lens actually travels.
+        for item in fx_checks:
+            if "lens_breath" not in item["active"]:
+                continue
+            idx = item["row"]-1
+            run = line_cinema[idx:last[run_of[idx]]+1]
+            if not any(c.get("bokeh_on") and (c.get("rack") or
+                       (c.get("auto_focus") or {}).get("mode") not in (None, "hold", "safe")) for c in run):
+                item["active"].remove("lens_breath")
+                item["skipped"].append("lens_breath")
         for n_try, (enc_name, enc_args, pix_fmt) in enumerate(attempts):
             check_cancel()
             codec_args = list(encoder_args_fn(enc_args, out_h, fps))
@@ -1351,6 +1712,8 @@ def render_mv_gpu(
         "micro_expr": micro_on,
         "depth_used": bool(cinema_on and has_depth_model),
         "faces_animated": sum(1 for pk, fl in photo_faces.items() if fl and not photo_is_min.get(pk, False)) if micro_on else 0,
+        "focus_checks": focus_checks,
+        "effect_checks": fx_checks,
         "minimalist_bypassed": sum(1 for v in photo_is_min.values() if v),
         "total_frames": total_frames,
     }
