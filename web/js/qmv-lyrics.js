@@ -100,7 +100,12 @@ export function lyricsEditor(keys = {}) {
 
   function render() {
     foldTitle.textContent = t('qmvl.adjust', lines.length);
-    unlockBtn.disabled = !lines.some((x) => x.locked);
+    const anchored = lines.some((x) => x.locked);
+    unlockBtn.disabled = !anchored;
+    // [2026-12-20] with anchors set, 「重新辨識」 is the suggested next step (the user asked for it to light up then);
+    // without anchors 「自動對時間」 stays the lit one
+    forceBtn.classList.toggle('primary', anchored);
+    alignBtn.classList.toggle('primary', !anchored);
     if (!lines.length) { table.replaceChildren(el('div', { class: 'empty small' }, t('qmvl.none'))); return; }
     table.replaceChildren(...lines.map((ln, i) => {
       const lk = !!ln.locked;
