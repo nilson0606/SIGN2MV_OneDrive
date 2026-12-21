@@ -1973,6 +1973,8 @@
       const selEl = document.getElementById('selAudioQuick');
       if (selEl && audioFilePath) {
         selEl.value = audioFilePath;
+        // [2026-12-21] not in the menu yet: refill it (it then shows the bound file even if the list does not have it)
+        if (selEl.value !== audioFilePath && typeof sign2mvFillAudioSelect === 'function') sign2mvFillAudioSelect();
       }
       if (ap && ap.exists) {
         let bgmBadge = '';
