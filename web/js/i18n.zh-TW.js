@@ -139,6 +139,7 @@ export default {
   "err.file_too_large": "檔案超過 2 GB。",
   "err.no_audio_stream": "這個檔案沒有聲音。",
   "err.too_long": "超過 15 分鐘的歌曲不支援。",
+  "err.http_405": "伺服器還是舊版、不認得這個功能：請關掉 SIGN2MV（黑色視窗）再重開。",
   "err.stems_length_mismatch": "檔案長度不一致，沒有匯入。",
   "err.stems_count": "分軌最多 16 個檔、至少 2 個。",
   "err.stems_role": "每個檔都要標成伴奏、主唱或和聲。",

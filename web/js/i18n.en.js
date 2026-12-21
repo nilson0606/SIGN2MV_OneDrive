@@ -139,6 +139,7 @@ export default {
   "err.file_too_large": "File is larger than 2 GB.",
   "err.no_audio_stream": "This file has no audio.",
   "err.too_long": "Songs longer than 15 minutes are not supported.",
+  "err.http_405": "The server is an older version and does not know this yet: close SIGN2MV (the black window) and start it again.",
   "err.stems_length_mismatch": "The files are not the same length; nothing was imported.",
   "err.stems_count": "Tracks: at least 2 and at most 16 files.",
   "err.stems_role": "Mark every file as backing, lead vocal or harmony.",
