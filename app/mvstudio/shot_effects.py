@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-PARTICLES = ("rain", "snow", "petals", "leaves", "dust")
+PARTICLES = ("rain", "snow", "petals", "leaves", "dust", "meteor")
 ENVIRONMENT = ("water", "mist", "curtain", "foliage")
 REGIONS = PARTICLES + ENVIRONMENT
 # Order is shared with shot_effects.glsl.

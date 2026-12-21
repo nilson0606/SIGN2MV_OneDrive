@@ -220,6 +220,7 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 | | `petals` | Light petals turning and floating in a breeze. |
 | | `leaves` | Tumbling detached leaves. Match the season and setting. |
 | | `dust` | Sparse motes drifting through lit air. |
+| | `meteor` | Shooting stars streaking across a distant night sky, each a bright head with a fading tail, then a pause. Only distant areas (far depth) show them; people and the near scene are protected. Use a `region` to keep them in the visible sky, `direction` for the travel side (`-1` toward the left, `1` toward the right) and `speed` for how often they fly. |
 | Environment | `water` | Ripples and reflections on a visible water surface. Mark the water region or supply the shot's `waterline`. |
 | | `mist` | Slowly drifting haze, strongest in the distance. Keep the subject readable. |
 | | `curtain` | Gentle anchored fabric movement. Mark the hanging cloth precisely, excluding frames and people. |
@@ -233,7 +234,7 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 **Parameters.** Use a number from `0` to `1` for strength, or an object with `amount` in that range and the following optional controls. Numbers are finite. Use no additional keys.
 
 - `on` and `off` are normalized fractions with `0 <= on < off <= 1`, default `0` and `1`. Boundaries inside a shot ease in or out. Use musical phrasing to choose the interval.
-- `region` is an optional soft-edged rectangle `[left, top, right, bottom]` in the **original image**, from `0` to `1` with origin at top left. Require `left < right` and `top < bottom`. Use only for the five particle and four environment keys. For `curtain` always supply a region. If no image is available to inspect, omit precision-dependent effects until the image exists.
+- `region` is an optional soft-edged rectangle `[left, top, right, bottom]` in the **original image**, from `0` to `1` with origin at top left. Require `left < right` and `top < bottom`. Use only for the six particle and four environment keys. For `curtain` always supply a region. If no image is available to inspect, omit precision-dependent effects until the image exists.
 - `speed` from `0.25` to `2` (default `1`) is available for `light_drift`, particles, environment, `foreground`, `breathing` and `hair`. `direction` of `-1` (left) or `1` (right) is available for the same keys except `breathing`, and for `spatial`. For `foreground` the sign chooses the occupied edge. The lens follows focus travel and gaze follows portrait timing.
 - Human motion is independent of optional expressive blinking and mouth movement. Unreliable facial landmarks, unsuitable crops or missing depth can suppress individual effects. Never assume a generated face can be animated. Use a still pose when that best conveys the emotion.
 

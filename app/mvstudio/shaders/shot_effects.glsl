@@ -1,13 +1,13 @@
 // Source-space effects, before title, spectrum and lyric composition.
 // fx packs (enveloped strength, seconds * speed, direction, has region).
 uniform int fxFlags;
-uniform vec4 fx[16], fxBox[9];
+uniform vec4 fx[17], fxBox[10];
 uniform vec3 fxHead[2];
 uniform sampler2D people;
 bool enabled(int k) { return (fxFlags & (1 << k)) != 0; }
 const int LIGHT_DRIFT=0, BLOOM=1, BREATH_LENS=2, RAIN=3, SNOW=4,
-          PETALS=5, LEAVES=6, DUST=7, WATER=8, MIST=9, CLOTH=10,
-          TREE=11, FOREGROUND=12, TRAVEL=13, CHEST=14, HAIR=15;
+          PETALS=5, LEAVES=6, DUST=7, METEOR=8, WATER=9, MIST=10, CLOTH=11,
+          TREE=12, FOREGROUND=13, TRAVEL=14, CHEST=15, HAIR=16;
 const float TAU = 6.2831853;
 const vec2 aspect = vec2(1.7777778, 1.);
 float boxMask(int k, vec2 p) {
@@ -191,6 +191,42 @@ vec3 scatter(vec3 c, int k, vec2 p, float depth, float shield) {
     return c;
 }
 
+// Shooting stars across distant sky. Each of five lanes fires on its own
+// clock: a bright head with a thin tapering tail, then a pause. The start
+// point, angle and length are fixed per flight, so frames stay deterministic.
+vec3 meteors(vec3 c, vec2 p, float depth, float shield) {
+    vec4 f = fx[METEOR];
+    float alpha = f.x * boxMask(METEOR,p) * (1.-shield) * (1.-smoothstep(.5,.78,depth));
+    if(alpha<.001) return c;
+    vec2 q = p*aspect;
+    for(int i=0;i<5;i++) {
+        float fi = float(i);
+        float period = 1.9 + .47*fi;
+        float clock = f.y/period + fi*.61 + float(shotId)*.37;
+        float flight = floor(clock);
+        float s = fract(clock)/.42;              // flying for 42% of each cycle
+        if(s>1.) continue;
+        vec2 seed = vec2(flight*7.31 + fi*37.7, fi*19.3 + float(shotId)*5.1);
+        float r1 = sampleNoise(seed+.5);
+        float r2 = sampleNoise(seed+vec2(93.5,.5));
+        float r3 = sampleNoise(seed+vec2(.5,121.5));
+        vec2 dir = normalize(vec2(f.z*(.8+.5*r2), .32+.38*r1));
+        float len = .45 + .35*r3;
+        vec2 head = vec2(mix(.06,1.72,r1), mix(.02,.42,r2)) - dir*len*.5 + dir*len*s;
+        vec2 d = q - head;
+        float along = dot(d,-dir);
+        float across = dot(d,vec2(-dir.y,dir.x));
+        float tail = (.15 + .10*r2) * smoothstep(0.,.35,s);
+        float trail = step(0.,along) * (1.-smoothstep(0.,tail,along));
+        float streak = exp(-sq(across/(.0012+.0016*trail+.0008*r3))) * trail*trail;
+        float glow = exp(-dot(d,d)/sq(.0055));
+        float life = smoothstep(0.,.1,s) * (1.-smoothstep(.72,1.,s));
+        vec3 tint = mix(vec3(.80,.89,1.), vec3(1.,.94,.82), r3);
+        c += tint * (.95*streak + 1.3*glow) * life * alpha * (1.-.55*c);
+    }
+    return c;
+}
+
 vec3 foregroundEdge(vec3 c,vec2 p,float shield) {
     vec4 f = fx[FOREGROUND];
     float x = f.z<0.?uv.x:1.-uv.x;
@@ -210,6 +246,7 @@ vec3 foregroundEdge(vec3 c,vec2 p,float shield) {
 vec3 finishEffects(vec3 c,vec2 p,float z,float shield) {
     c = cloudLight(c,p,z,shield);
     for(int k=RAIN;k<=DUST;k++) if(enabled(k)) c=scatter(c,k,p,z,shield);
+    if(enabled(METEOR)) c=meteors(c,p,z,shield);
     if(enabled(FOREGROUND)) c=foregroundEdge(c,p,shield);
     return c;
 }

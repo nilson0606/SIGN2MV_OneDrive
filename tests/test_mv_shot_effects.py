@@ -16,7 +16,7 @@ def test_rule_ui_and_director_import_use_one_vocabulary(root):
     doc = (ROOT / 'DIRECTOR_JSON_SPEC.md').read_text(encoding='utf8')
     section = doc.split('### 2.3')[1].split('## 3.')[0]
     fields = re.findall(r'^\|[^|]*\| `([a-z_]+)` \|', section, re.M)
-    assert tuple(fields) == fx.KEYS and len(fields) == 17
+    assert tuple(fields) == fx.KEYS and len(fields) == 18
     ui = (ROOT / 'web/mv/shot-effects.js').read_text(encoding='utf8')
     for field in fields:
         assert f"['{field}','" in ui
@@ -98,3 +98,14 @@ def test_board_switch_preserves_stack_without_copying_it(client,root):
         assert p["timeline"][0]["fx_manual"] == {"rain":0} and p["timeline"][0]["fx_print"] == "abc"
         assert director.switch_board(p,"simple")
         assert p["timeline"][0]["fx_manual"] == {"mist":.2}
+
+
+def test_meteor_is_a_region_particle():
+    cue = {'meteor': dict(amount=.8, region=[0, 0, 1, .45], speed=1.5, direction=-1, on=.1, off=.9)}
+    assert director.normalize_director_payload({'shots': [{'scene': 1, 'effects': cue}]})['shots'][0]['effects'] == cue
+    mask, params, areas = fx.frame(fx.validate(cue), .5, 2)
+    assert mask == 1 << fx.KEYS.index('meteor')
+    assert params[fx.KEYS.index('meteor')] == (.8, 3., -1, 1.)
+    assert areas[fx.REGIONS.index('meteor')] == (0, 0, 1, .45)
+    with pytest.raises(ValueError):
+        fx.validate({'meteor': {'amount': .5, 'speed': 4}})
