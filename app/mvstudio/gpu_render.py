@@ -600,6 +600,9 @@ class GpuFrameSession:
             anchors = list(cfg.get("fx_heads", [])) + [(-2., -2., 0.)]*2
             self.person_texture(cfg.get("fx_map")).use(4)
             self._setu(self.p_look, fx=params[:SHADER_FX], fxBox=boxes, fxHead=anchors[:2])
+            path, timing, erase = shot_effects.meteor_uniforms(
+                cues.get("meteor", 0), float(u) * float(cfg.get("fx_run_seconds", 0.)))
+            self._setu(self.p_look, meteorPath=path, meteorTime=timing, meteorErase=erase)
         self._setu(
             self.p_look,
             c0=c0, du=du, dv=dv,
@@ -1127,7 +1130,7 @@ def render_mv_gpu(
             # Hand-drawn cards can use the requested overlays without
             # enabling the depth, facial or lighting defaults on flat art.
             target = line_cinema[li]
-            target.update(cinema_on=True, effects=settings, fx_heads=heads,
+            target.update(cinema_on=True, effects=settings, fx_heads=heads, fx_run_seconds=duration,
                           fx_map=sha if sha in person_maps else None)
             if photo_is_min.get(pk):
                 target.update(waterline=waterline, rays=0., has_echo=False)

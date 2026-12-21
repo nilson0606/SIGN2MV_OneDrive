@@ -3,6 +3,8 @@
 uniform int fxFlags;
 uniform vec4 fx[17], fxBox[10];
 uniform vec3 fxHead[2];
+// Placed meteor: from.xy, to.xy | on, delay s, duration s, run s | erase x, y, radius, on.
+uniform vec4 meteorPath, meteorTime, meteorErase;
 uniform sampler2D people;
 bool enabled(int k) { return (fxFlags & (1 << k)) != 0; }
 const int LIGHT_DRIFT=0, BLOOM=1, BREATH_LENS=2, RAIN=3, SNOW=4,
@@ -194,11 +196,44 @@ vec3 scatter(vec3 c, int k, vec2 p, float depth, float shield) {
 // Shooting stars across distant sky. Each of five lanes fires on its own
 // clock: a bright head with a thin tapering tail, then a pause. The start
 // point, angle and length are fixed per flight, so frames stay deterministic.
+// A meteor painted into the picture: fill a soft disc from the ring around it.
+vec3 eraseMeteor(vec3 c, vec2 p) {
+    vec2 e = (p-meteorErase.xy)*aspect;
+    float r = meteorErase.z;
+    float w = 1.-smoothstep(.55*r, r, length(e));
+    if(w<.001) return c;
+    vec3 ring = vec3(0.);
+    for(int i=0;i<8;i++) {
+        float a = (float(i)+.5)*TAU/8.;
+        ring += textureLod(plate, meteorErase.xy + 1.45*r*vec2(cos(a),sin(a))/aspect, 1.5).rgb;
+    }
+    return mix(c, ring/8., w);
+}
+// One streak from from_xy to to_xy, starting delay_s into the photo run.
+float meteorStreak(vec2 q, vec2 a, vec2 b, float s, float tailLen, float width) {
+    vec2 dir = normalize(b-a);
+    vec2 d = q - mix(a,b,clamp(s,0.,1.));
+    float along = dot(d,-dir);
+    float across = dot(d,vec2(-dir.y,dir.x));
+    float tail = min(tailLen, length(b-a)*clamp(s,0.,1.)+.004);
+    float trail = step(0.,along) * (1.-smoothstep(0.,tail,along));
+    float streak = exp(-sq(across/(width+.0016*trail))) * trail*trail;
+    return .95*streak + 1.3*exp(-dot(d,d)/sq(.0055));
+}
 vec3 meteors(vec3 c, vec2 p, float depth, float shield) {
     vec4 f = fx[METEOR];
+    if(meteorErase.w>.5) c = eraseMeteor(c,p);
     float alpha = f.x * boxMask(METEOR,p) * (1.-shield) * (1.-smoothstep(.5,.78,depth));
     if(alpha<.001) return c;
     vec2 q = p*aspect;
+    if(meteorTime.x>.5) {
+        float s = (meteorTime.w-meteorTime.y)/meteorTime.z;
+        if(s<0. || s>1.) return c;
+        vec2 a = meteorPath.xy*aspect, b = meteorPath.zw*aspect;
+        float life = smoothstep(0.,.08,s) * (1.-smoothstep(.8,1.,s));
+        float hit = meteorStreak(q, a, b, s, clamp(.35*length(b-a),.08,.32), .0014);
+        return c + vec3(.86,.92,1.) * hit * life * alpha * (1.-.55*c);
+    }
     for(int i=0;i<5;i++) {
         float fi = float(i);
         float period = 1.9 + .47*fi;
