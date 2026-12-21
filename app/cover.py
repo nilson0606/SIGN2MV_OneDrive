@@ -431,7 +431,8 @@ def plan(song_dir: Path, song: dict, p: dict, resolve: Callable[[str], dict],
             sp = mf[side]
             if old_sides.get(side) and (song_dir / old_sides[side]).is_file():
                 sides[side] = old_sides[side]
-            elif sp["keep"]:
+            elif sp["keep"] or tracks[side] == (src.get("stems_provided") or {}).get("silence"):
+                # (a song given as its tracks has no female side to convert: it is silence, kept as it is)
                 sides[side] = shifted(side, tracks[side])
             else:
                 sides[side] = rvc_task(tracks[side], sp["model"], sp["pitch"] + key, sp, side)
@@ -475,7 +476,8 @@ def plan(song_dir: Path, song: dict, p: dict, resolve: Callable[[str], dict],
             c0 = max(0.0, m["start"] - PATCH_PAD)
             dur = round(m["end"] + PATCH_PAD - c0, 3)
             seg_bgm = None
-            if m.get("sep"):
+            # a song imported as its tracks is never separated: the section is cut from the given vocals
+            if m.get("sep") and not src.get("stems_provided"):
                 sp = m["sep"]
                 hs = _h("sep", src_sig, c0, dur, sp)
                 v_rel, b_rel = f"cover/patches/sepv_{hs}.wav", f"cover/patches/sepb_{hs}.wav"

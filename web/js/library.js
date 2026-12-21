@@ -236,13 +236,15 @@ function importSection(song) {
     fd.append('file', f, f.name);
     send(fd, 'file', f.name, f.size, bar, progress);
   }
-  // backing + vocals as two files: the server checks they are the same length and mixes them
-  function uploadStems(inst, voc) {
-    if (!inst || !voc) { toast(t('lib.stems_pick_both'), true); return; }
+  // the song as its tracks: one or more files each 伴奏 / 主唱 / 和聲; the server checks they are all the
+  // same length, sums each role and mixes them; such a song is never separated
+  function uploadStems() {
+    const roles = stemRows.map((r) => r.role.value);
+    if (!roles.includes('instrumental') || !roles.some((r) => r !== 'instrumental')) { toast(t('lib.stems_pick_both'), true); return; }
     const fd = new FormData();
-    fd.append('instrumental', inst, inst.name);
-    fd.append('vocals', voc, voc.name);
-    send(fd, 'stems', `${inst.name} + ${voc.name}`, inst.size + voc.size, sBar, sProgress);
+    for (const r of stemRows) fd.append('files', r.file, r.file.name);
+    fd.append('roles', JSON.stringify(roles));
+    send(fd, 'stems', t('lib.stems_count', stemRows.length), stemRows.reduce((n, r) => n + r.file.size, 0), sBar, sProgress);
   }
   function send(fd, kind, label, bytes, bar, progress) {
     const f = { name: label, size: bytes };
@@ -292,18 +294,62 @@ function importSection(song) {
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) upload(f);
   });
-  // 伴奏 + 人聲 as two files (the single file above stays as it was)
-  const instFile = el('input', { type: 'file', accept: 'audio/*,.flac,.m4a,.wav,.mp3' });
-  const vocFile = el('input', { type: 'file', accept: 'audio/*,.flac,.m4a,.wav,.mp3' });
+  // 伴奏 + 人聲 as several files (the single file above stays as it was)
+  const STEM_TOL = 0.1;   // workers/import_media.STEMS_LENGTH_TOLERANCE
+  const guessRole = (name) => (/和聲|和声|harmon|backing.?vo|\bbv\b|choir|chorus|bgv/i.test(name) ? 'backing'
+    : /人聲|人声|主唱|vocal|vox|voice|lead|acapella|a cappella/i.test(name) ? 'lead' : 'instrumental');
+  const stemRows = [];
+  const stemList = el('div', { class: 'stem-list' });
+  const stemWarn = el('div', { class: 'small cv-warn hidden' });
   const sBar = el('progress', { max: 100, value: 0, class: 'hidden', style: 'width:160px' });
   const sProgress = el('span', { class: 'muted small' });
-  const stemsBtn = el('button', { class: 'btn', onclick: () => uploadStems(instFile.files && instFile.files[0], vocFile.files && vocFile.files[0]) },
-    t('lib.import_stems'));
+  const stemsBtn = el('button', { class: 'btn', disabled: true, onclick: () => uploadStems() }, t('lib.import_stems'));
+  function refreshStems() {
+    stemList.replaceChildren(...stemRows.map((r) => r.node));
+    stemsBtn.disabled = !stemRows.length;
+    // lengths read by the browser: a difference shows before uploading (the server checks again)
+    const known = stemRows.filter((r) => r.secs > 0);
+    const spread = known.length > 1 ? Math.max(...known.map((r) => r.secs)) - Math.min(...known.map((r) => r.secs)) : 0;
+    stemWarn.textContent = spread > STEM_TOL ? t('lib.stems_len_warn', spread.toFixed(2)) : '';
+    stemWarn.classList.toggle('hidden', spread <= STEM_TOL);
+    for (const r of stemRows) r.len.className = `small ${spread > STEM_TOL ? 'cv-warn' : 'muted'}`;
+  }
+  function addStemFiles(list) {
+    for (const f of list || []) {
+      if (stemRows.length >= 16) { toast(t('err.stems_count'), true); break; }
+      const role = el('select', {},
+        ...['instrumental', 'lead', 'backing'].map((v) => el('option', { value: v }, t(`lib.stems_role.${v}`))));
+      role.value = guessRole(f.name);
+      const len = el('span', { class: 'muted small' }, '…');
+      const row = { file: f, role, len, secs: 0, node: null };
+      row.node = el('div', { class: 'row', style: 'gap:8px;align-items:center' }, role, el('span', { class: 'grow' }, f.name), len,
+        el('button', { class: 'btn small', title: t('common.delete'), onclick: () => {
+          stemRows.splice(stemRows.indexOf(row), 1); refreshStems();
+        } }, '✕'));
+      const url = URL.createObjectURL(f);
+      const probe = new Audio();
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = () => { row.secs = probe.duration || 0; len.textContent = fmtTime(row.secs); URL.revokeObjectURL(url); refreshStems(); };
+      probe.onerror = () => { len.textContent = ''; URL.revokeObjectURL(url); };
+      probe.src = url;
+      stemRows.push(row);
+    }
+    refreshStems();
+  }
+  const stemPick = el('input', { type: 'file', multiple: true, accept: 'audio/*,.flac,.m4a,.wav,.mp3' });
+  stemPick.addEventListener('change', () => { addStemFiles([...stemPick.files]); stemPick.value = ''; });
   const stemsBox = el('div', { class: 'dropzone' },
-    el('div', { class: 'row' }, el('span', {}, t('lib.stems_instrumental')), instFile),
-    el('div', { class: 'row' }, el('span', {}, t('lib.stems_vocals')), vocFile),
+    el('div', { class: 'row' }, el('b', {}, t('lib.stems_title')), stemPick),
+    stemList, stemWarn,
     el('div', { class: 'row' }, stemsBtn, sBar, sProgress),
     el('div', { class: 'muted small' }, t('lib.stems_hint')));
+  stemsBox.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); stemsBox.classList.add('over'); });
+  stemsBox.addEventListener('dragleave', () => stemsBox.classList.remove('over'));
+  stemsBox.addEventListener('drop', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    stemsBox.classList.remove('over');
+    addStemFiles([...((e.dataTransfer && e.dataTransfer.files) || [])]);
+  });
   const sec = el('div', { class: 'section' },
     el('h3', {}, song.source ? t('lib.reimport') : t('lib.import')),
     el('div', { class: 'row' }, url, pasteBtn, ytBtn),
@@ -326,7 +372,7 @@ function sourceSection(song) {
     s.video_size && s.video_size[0] ? `${s.video_size[0]}×${s.video_size[1]}` : t('lib.no_video'),
   ];
   if (s.lyric_video) info.push(t('lv.info_on'));
-  if (s.stems_names) info.push(`${t('lib.stems_instrumental')} ${s.stems_names.instrumental || ''}`, `${t('lib.stems_vocals')} ${s.stems_names.vocals || ''}`);
+  if (Array.isArray(s.stems_files)) info.push(s.stems_files.map((f) => `${t(`lib.stems_role.${f.role}`)} ${f.name}`).join('、'));
   else if (s.original_name) info.push(s.original_name);
   const bust = (url) => `${url}?v=${encodeURIComponent(s.shifted_at || s.imported_at || '')}`;   // a shifted source keeps its file names
   const media = s.video

@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
@@ -398,25 +398,38 @@ def router(ctx: Context) -> APIRouter:
                           title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
 
     @r.post("/api/songs/{song_id}/import/stems")
-    async def import_stems(song_id: str, instrumental: UploadFile = File(...), vocals: UploadFile = File(...)):
-        """Backing track + vocals as two files. The worker checks they are the same length (else the job
-        fails with stems_length_mismatch and both lengths), keeps both and mixes them into the song's audio."""
+    async def import_stems(song_id: str, files: list[UploadFile] = File(...), roles: str = Form(...)):
+        """The song as its tracks: any number of files, each with a role in `roles` (a JSON list, same
+        order): "instrumental" (伴奏), "lead" (主唱) or "backing" (和聲); at least one 伴奏 and one vocal.
+        The worker checks they are all the same length (else the job fails with stems_length_mismatch and
+        every length), sums each role and mixes them into the song's audio. Such a song is never separated."""
         lib, song, e = song_or_err(song_id)
         if e:
             return e
         if ctx.song_busy(song_id):
             return err("song_busy", 409)
-        inst_name, inst = await save_upload(instrumental)
-        if inst is None:
-            return err("file_too_large", 413)
-        voc_name, voc = await save_upload(vocals)
-        if voc is None:
-            inst.unlink(missing_ok=True)
-            return err("file_too_large", 413)
+        try:
+            role_list = json.loads(roles)
+        except ValueError:
+            return err("stems_role")
+        if not isinstance(role_list, list) or len(role_list) != len(files):
+            return err("stems_role")
+        if not 2 <= len(files) <= 16:
+            return err("stems_count")
+        if any(r not in ("instrumental", "lead", "backing") for r in role_list):
+            return err("stems_role")
+        if "instrumental" not in role_list or not ({"lead", "backing"} & set(role_list)):
+            return err("stems_need_both")
+        items: list[dict] = []
+        for f, role in zip(files, role_list):
+            name, dest = await save_upload(f)
+            if dest is None:
+                for it in items:
+                    Path(it["path"]).unlink(missing_ok=True)
+                return err("file_too_large", 413)
+            items.append({"path": str(dest), "name": name, "role": role})
         return ctx.submit(kind="import", lane="cpu", script="import_media.py",
-                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems",
-                                 "instrumental": str(inst), "vocals": str(voc),
-                                 "instrumental_name": inst_name, "vocals_name": voc_name},
+                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems", "files": items},
                           title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
 
     # ---------------- separation ----------------

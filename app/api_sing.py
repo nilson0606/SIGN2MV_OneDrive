@@ -584,6 +584,10 @@ def router(ctx: Context) -> APIRouter:
         if not s:
             return json_err(400, "找不到這首歌，請到「歌曲庫」匯入。")
         sid = s["song_id"]
+        if seconds and ((s.get("source") or {}).get("stems_provided")):
+            # a song imported as its tracks needs no separation: "try the first N s" would only separate a
+            # clip, so the whole song is used at once
+            seconds = p["seconds"] = 0
         for info in prep_jobs.values():
             if info.get("queue_id"):
                 j = ctx.jobs.get(info["queue_id"])

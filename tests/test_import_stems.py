@@ -2,6 +2,7 @@
 separation uses the given files instead of splitting the mix."""
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -27,88 +28,136 @@ def _tone(path: Path, seconds: float, freq: float, amp: float = 0.2) -> None:
     sf.write(str(path), np.stack([x, x], axis=1), SR, subtype="FLOAT")
 
 
-def _inputs(tmp_path: Path, la: float, lb: float) -> tuple[Path, Path, Path]:
+def _files(tmp_path: Path, spec: list[tuple[str, float, float]]) -> tuple[Path, list[dict]]:
     up = tmp_path / "tmp"
-    up.mkdir()
-    _tone(up / "inst.wav", la, 220)
-    _tone(up / "voc.wav", lb, 440)
+    up.mkdir(exist_ok=True)
+    items = []
+    for i, (role, secs, freq) in enumerate(spec):
+        f = up / f"{i}.wav"
+        _tone(f, secs, freq)
+        items.append({"path": str(f), "name": f"{role}{i}.wav", "role": role})
     song = tmp_path / "song"
     song.mkdir()
-    return song, up / "inst.wav", up / "voc.wav"
+    return song, items
 
 
-def test_same_length_is_mixed_and_kept(tmp_path):
-    song, inst, voc = _inputs(tmp_path, 3.0, 3.0)
-    rec = import_media.import_stems(song, inst, voc, "伴奏.wav", "人聲.wav")
+def _r(song: Path, name: str):
+    return sf.read(str(song / "source" / name), dtype="float32")[0]
+
+
+def test_music_and_several_vocals_are_mixed(tmp_path):
+    song, items = _files(tmp_path, [("instrumental", 3.0, 220), ("lead", 3.0, 440), ("backing", 3.0, 660),
+                                    ("backing", 3.0, 880)])
+    rec = import_media.import_stems(song, items)
     assert rec["type"] == "stems" and rec["source_hash"].startswith("stems:")
-    assert rec["stems_provided"] == {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav"}
-    assert rec["stems_names"] == {"instrumental": "伴奏.wav", "vocals": "人聲.wav"}
-    a, _ = sf.read(str(song / "source/instrumental.wav"), dtype="float32")
-    b, _ = sf.read(str(song / "source/vocals.wav"), dtype="float32")
-    m, _ = sf.read(str(song / "source/audio.wav"), dtype="float32")
-    assert a.shape == b.shape == m.shape
-    assert np.allclose(m, a + b, atol=1e-6)
-    assert abs(rec["duration"] - 3.0) < 0.01
-    assert not inst.exists() and not voc.exists()          # uploads are not left in tmp/
+    g = rec["stems_provided"]
+    assert set(g) == {"instrumental", "vocals", "lead", "backing", "silence"}
+    inst, lead, back, voc, mix = (_r(song, n) for n in ("instrumental.wav", "lead.wav", "backing.wav", "vocals.wav", "audio.wav"))
+    assert inst.shape == lead.shape == back.shape == voc.shape == mix.shape
+    assert np.allclose(voc, lead + back, atol=1e-6) and np.allclose(mix, inst + voc, atol=1e-6)
+    assert not _r(song, "silence.wav").any() and _r(song, "silence.wav").shape == inst.shape
+    assert [f["role"] for f in rec["stems_files"]] == ["instrumental", "lead", "backing", "backing"]
+    assert not any(Path(it["path"]).exists() for it in items)   # uploads are not left in tmp/
 
 
-def test_small_difference_is_padded(tmp_path):
-    song, inst, voc = _inputs(tmp_path, 3.0, 2.95)          # an encoder's padding: within the tolerance
-    import_media.import_stems(song, inst, voc, "a.wav", "b.wav")
-    a, _ = sf.read(str(song / "source/instrumental.wav"), dtype="float32")
-    b, _ = sf.read(str(song / "source/vocals.wav"), dtype="float32")
-    assert a.shape == b.shape and not b[-100:].any()
+def test_one_music_one_vocal(tmp_path):
+    song, items = _files(tmp_path, [("instrumental", 3.0, 220), ("lead", 2.95, 440)])   # within the tolerance
+    rec = import_media.import_stems(song, items)
+    assert "lead" not in rec["stems_provided"] and "backing" not in rec["stems_provided"]
+    inst, voc = _r(song, "instrumental.wav"), _r(song, "vocals.wav")
+    assert inst.shape == voc.shape and not voc[-100:].any()
 
 
 def test_different_lengths_are_refused(tmp_path):
-    song, inst, voc = _inputs(tmp_path, 3.0, 2.0)
+    song, items = _files(tmp_path, [("instrumental", 3.0, 220), ("lead", 3.0, 440), ("backing", 2.0, 660)])
     with pytest.raises(import_media.StemsMismatch) as e:
-        import_media.import_stems(song, inst, voc, "a.wav", "b.wav")
-    assert "0:03.00" in str(e.value) and "0:02.00" in str(e.value)
-    assert not (song / "source").exists() or not (song / "source" / "audio.wav").exists()
-    assert not inst.exists() and not voc.exists()
+        import_media.import_stems(song, items)
+    assert "0:03.00" in str(e.value) and "0:02.00" in str(e.value) and "和聲" in str(e.value)
+    assert not (song / "source" / "audio.wav").exists()
+    assert not any(Path(it["path"]).exists() for it in items)
 
 
-def test_separation_uses_the_given_files(tmp_path):
-    song = {"source": {"audio": "source/audio.wav", "source_hash": "stems:x",
-                       "stems_provided": {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav"}}}
-    for model in stems.SEPARATORS:
-        layers, tracks = stems.plan(tmp_path, song, {"model": model})
-        assert layers == []
-        assert tracks["vocals"] == "source/vocals.wav" and tracks["instrumental"] == "source/instrumental.wav"
-        assert tracks["voice"] == "source/vocals.wav"
-    # later steps still run, from the given files
-    layers, tracks = stems.plan(tmp_path, song, {"model": "demucs", "second_pass": True, "lead": True})
-    assert [l["kind"] for l in layers] == ["second_pass", "lead"]
-    assert layers[0]["input_ref"] == "source/instrumental.wav" and layers[1]["input_ref"] == "source/vocals.wav"
+def test_needs_music_and_a_vocal(tmp_path):
+    song, items = _files(tmp_path, [("lead", 3.0, 440), ("backing", 3.0, 660)])
+    with pytest.raises(ValueError, match="stems_need_both"):
+        import_media.import_stems(song, items)
+
+
+GIVEN = {"audio": "source/audio.wav", "source_hash": "stems:x",
+         "stems_provided": {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav",
+                            "lead": "source/lead.wav", "backing": "source/backing.wav", "silence": "source/silence.wav"}}
+
+
+def test_a_song_given_as_tracks_is_never_separated(tmp_path):
+    recipes = [{"model": m, "second_pass": sp, "lead": ld, "lead_from": lf, "lead_passes": lp, "male_female": mf}
+               for m in stems.SEPARATORS for sp in (False, True) for ld in (False, True)
+               for lf in ("vocals", "residual") for lp in (1, 2) for mf in (None, "aufr33")]
+    for r in recipes:
+        layers, tracks = stems.plan(tmp_path, {"source": GIVEN}, r)
+        assert layers == [], r
+        assert all(v.startswith("source/") for v in tracks.values()), (r, tracks)
+    _, t = stems.plan(tmp_path, {"source": GIVEN}, {"model": "demucs", "lead": True, "second_pass": True})
+    assert t["lead"] == "source/lead.wav" and t["backing"] == "source/backing.wav" and t["voice"] == "source/lead.wav"
+    assert t["instrumental"] == "source/instrumental.wav" and t["residual_vocals"] == "source/vocals.wav"
+    _, t = stems.plan(tmp_path, {"source": GIVEN}, {"male_female": "aufr33"})
+    assert t["male"] == "source/vocals.wav" and t["female"] == "source/silence.wav"
+    # only 主唱 given: the lead is all the vocals and 和聲 is silent
+    only = {**GIVEN, "stems_provided": {k: GIVEN["stems_provided"][k] for k in ("instrumental", "vocals", "silence")}}
+    _, t = stems.plan(tmp_path, {"source": only}, {"lead": True})
+    assert t["lead"] == "source/vocals.wav" and t["backing"] == "source/silence.wav"
     # a one-file song is split as before
     layers, _ = stems.plan(tmp_path, {"source": {"audio": "source/audio.wav", "source_hash": "sha256:y"}}, {})
     assert [l["kind"] for l in layers] == ["mix"]
 
 
-def test_upload_two_files_through_the_api(client, root, monkeypatch, tmp_path):
-    import json
+def test_upload_several_files_through_the_api(client, root, monkeypatch, tmp_path):
     from conftest import wait_job
     monkeypatch.setattr(client.app.state.ctx, "python", lambda name: sys.executable)
-    _tone(tmp_path / "i.wav", 2.0, 220)
-    _tone(tmp_path / "v.wav", 2.0, 440)
+    _tone(tmp_path / "m.wav", 2.0, 220)
+    _tone(tmp_path / "v1.wav", 2.0, 440)
+    _tone(tmp_path / "v2.wav", 2.0, 660)
     _tone(tmp_path / "short.wav", 1.0, 440)
-    sid = client.post("/api/songs", json={"title": "two files"}).json()["song_id"]
+    sid = client.post("/api/songs", json={"title": "tracks"}).json()["song_id"]
 
-    def post(inst: Path, voc: Path) -> dict:
-        with open(inst, "rb") as a, open(voc, "rb") as b:
-            r = client.post(f"/api/songs/{sid}/import/stems",
-                            files={"instrumental": ("伴奏.wav", a, "audio/wav"), "vocals": ("人聲.wav", b, "audio/wav")})
-        return wait_job(client, r.json()["id"])
+    def post(spec: list[tuple[str, str]]):
+        handles = [open(tmp_path / f, "rb") for f, _ in spec]
+        try:
+            return client.post(f"/api/songs/{sid}/import/stems",
+                               files=[("files", (f"{r}_{f}", h, "audio/wav")) for (f, r), h in zip(spec, handles)],
+                               data={"roles": json.dumps([r for _, r in spec])})
+        finally:
+            for h in handles:
+                h.close()
 
-    bad = post(tmp_path / "i.wav", tmp_path / "short.wav")
+    assert post([("v1.wav", "lead"), ("v2.wav", "backing")]).json()["error"] == "stems_need_both"
+    bad = wait_job(client, post([("m.wav", "instrumental"), ("short.wav", "lead")]).json()["id"])
     assert bad["status"] == "failed" and bad["error_code"] == "stems_length_mismatch", bad
     assert "0:02.00" in bad["error_message"] and "0:01.00" in bad["error_message"]
-    song = client.get(f"/api/songs/{sid}").json()
-    assert not song.get("source")
-    job = post(tmp_path / "i.wav", tmp_path / "v.wav")
+    assert not client.get(f"/api/songs/{sid}").json().get("source")
+    job = wait_job(client, post([("m.wav", "instrumental"), ("v1.wav", "lead"), ("v2.wav", "backing")]).json()["id"])
     assert job["status"] == "succeeded", job
     src = client.get(f"/api/songs/{sid}").json()["source"]
-    assert src["type"] == "stems" and src["stems_names"]["vocals"] == "人聲.wav"
-    r = client.post(f"/api/songs/{sid}/stems", json={"recipe": {"model": "demucs"}}).json()
-    assert r["ready"] and r["job"] is None and r["tracks"]["vocals"] == "source/vocals.wav"
+    assert src["type"] == "stems" and len(src["stems_files"]) == 3
+    r = client.post(f"/api/songs/{sid}/stems", json={"recipe": {"model": "mel_roformer", "second_pass": True,
+                                                                "lead": True, "male_female": "sucial"}}).json()
+    assert r["ready"] and r["job"] is None and r["tracks"]["lead"] == "source/lead.wav"
+
+
+def test_ai_cover_of_a_song_given_as_tracks(tmp_path):
+    """AI cover: no separation at all; 主唱 is converted, 和聲 kept or converted, 伴奏 is the backing,
+    a re-converted section is cut from the given vocals instead of separating the mix."""
+    from app import cover
+    resolve = lambda name: {"pth": f"/m/{name}.pth", "index": "", "sig": name}  # noqa: E731
+    song = {"source": GIVEN}
+    p = cover.clean_params({"model": "A", "pitch": 2, "masks": [
+        {"start": 5, "end": 6, "mode": "rvc", "sep": {"sep_model": "bs_roformer", "vocal_mode": "lead_keep_backing"}}]})
+    pl = cover.plan(tmp_path, song, p, resolve)
+    assert pl["layers"] == [] and pl["seg_jobs"] == []
+    main = next(t for t in pl["rvc_tasks"] if t["label"] == "main")
+    assert main["input"] == "source/lead.wav"
+    assert pl["bgm"] == "source/instrumental.wav" and pl["backings"] == ["source/backing.wav"]
+    plb = cover.plan(tmp_path, song, cover.clean_params({"model": "A", "backing_rvc": True,
+                                                         "vocal_mode": "lead_keep_backing_x2"}), resolve)
+    assert sorted(t["input"] for t in plb["rvc_tasks"]) == ["source/backing.wav", "source/lead.wav"]
+    full = cover.plan(tmp_path, song, cover.clean_params({"model": "A", "vocal_mode": "full"}), resolve)
+    assert [t["input"] for t in full["rvc_tasks"]] == ["source/vocals.wav"] and full["layers"] == []

@@ -79,20 +79,15 @@ def plan(song_dir: Path, song: dict[str, Any], recipe: dict[str, Any]) -> tuple[
 
     given = src.get("stems_provided") or {}
     if given.get("vocals") and given.get("instrumental"):
-        # imported as backing + vocals (workers/import_media.py, stems mode): the mix is their sum, so the
-        # first split is not made, whatever the model; later steps (second pass, lead, male/female) still are
-        k1 = None
-        tracks["vocals"] = given["vocals"]
-        tracks["instrumental"] = given["instrumental"]
-    else:
-        k1 = _h("mix", source_hash, r["model"], params)
-        need(k1, {"kind": "mix", "model": r["model"], "input": str(song_dir / mix_rel), "input_ref": mix_rel,
-                  "params": params})
-        tracks["vocals"] = f"stems/{k1}/vocals.wav"
-        tracks["instrumental"] = f"stems/{k1}/instrumental.wav"
+        return [], given_tracks(given, mix_rel, r)
+    k1 = _h("mix", source_hash, r["model"], params)
+    need(k1, {"kind": "mix", "model": r["model"], "input": str(song_dir / mix_rel), "input_ref": mix_rel,
+              "params": params})
+    tracks["vocals"] = f"stems/{k1}/vocals.wav"
+    tracks["instrumental"] = f"stems/{k1}/instrumental.wav"
 
     if r["second_pass"]:
-        k2 = _h("second_pass", k1 or ("given", source_hash), r["model"], params)
+        k2 = _h("second_pass", k1, r["model"], params)
         need(k2, {"kind": "second_pass", "model": r["model"], "input": str(song_dir / tracks["instrumental"]),
                   "input_ref": tracks["instrumental"], "mix": str(song_dir / mix_rel), "params": params})
         tracks["instrumental_first"] = tracks["instrumental"]
@@ -125,6 +120,30 @@ def plan(song_dir: Path, song: dict[str, Any], recipe: dict[str, Any]) -> tuple[
 
     tracks["voice"] = voice_rel  # the vocal line a workspace should analyse/convert
     return layers, tracks
+
+
+def given_tracks(given: dict[str, str], mix_rel: str, r: dict[str, Any]) -> dict[str, str]:
+    """Tracks of a song imported as its tracks (workers/import_media.py, stems mode): every name a recipe
+    can ask for comes from the given files, so nothing is ever separated, whatever the recipe. A part that
+    was not given stands for silence (e.g. 和聲 when only 主唱 was given); male / female cannot be told
+    apart without separating, so the voice is "male" and "female" is silent."""
+    silence = given.get("silence") or given["vocals"]
+    vocals, inst = given["vocals"], given["instrumental"]
+    lead = given.get("lead") or vocals
+    backing = given.get("backing") if given.get("lead") else None
+    t = {"mix": mix_rel, "vocals": vocals, "instrumental": inst}
+    if r["second_pass"]:
+        t.update(instrumental_first=inst, residual_vocals=vocals)
+    voice = vocals
+    if r["lead"]:
+        t.update(lead=lead, backing=backing or silence)
+        if r.get("lead_passes") == 2:
+            t["lead_first"] = lead
+        voice = lead
+    if r["male_female"]:
+        t.update(male=voice, female=silence)
+    t["voice"] = voice
+    return t
 
 
 def key_track(rel: str, semitones: int, formant: bool = False) -> tuple[str, str]:
