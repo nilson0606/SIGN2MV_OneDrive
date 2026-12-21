@@ -30,14 +30,14 @@ def _tone(path: Path, seconds: float, freq: float, amp: float = 0.2) -> None:
 
 def _files(tmp_path: Path, spec: list[tuple[str, float, float]]) -> tuple[Path, list[dict]]:
     up = tmp_path / "tmp"
-    up.mkdir(exist_ok=True)
+    up.mkdir(parents=True, exist_ok=True)
     items = []
     for i, (role, secs, freq) in enumerate(spec):
         f = up / f"{i}.wav"
         _tone(f, secs, freq)
         items.append({"path": str(f), "name": f"{role}{i}.wav", "role": role})
     song = tmp_path / "song"
-    song.mkdir()
+    song.mkdir(parents=True)
     return song, items
 
 
@@ -161,3 +161,21 @@ def test_ai_cover_of_a_song_given_as_tracks(tmp_path):
     assert sorted(t["input"] for t in plb["rvc_tasks"]) == ["source/backing.wav", "source/lead.wav"]
     full = cover.plan(tmp_path, song, cover.clean_params({"model": "A", "vocal_mode": "full"}), resolve)
     assert [t["input"] for t in full["rvc_tasks"]] == ["source/vocals.wav"] and full["layers"] == []
+
+
+def test_offsets_and_fit_to_music(tmp_path):
+    """Offsets from the page (+ later, - earlier); with fit the song is as long as the music."""
+    song, items = _files(tmp_path, [("instrumental", 3.0, 220), ("lead", 2.2, 440)])
+    items[1]["offset"] = 0.5
+    with pytest.raises(import_media.StemsMismatch):           # 2.7 s against 3.0 s: still refused without fit
+        import_media.import_stems(song, [dict(i) for i in items])
+    song, items = _files(tmp_path / "b", [("instrumental", 3.0, 220), ("lead", 2.2, 440)])
+    items[1]["offset"] = 0.5
+    rec = import_media.import_stems(song, items, fit_to_music=True)
+    lead = _r(song, "vocals.wav")
+    assert lead.shape[0] == 3 * SR and rec["stems_fit_to_music"] and rec["stems_files"][1]["offset"] == 0.5
+    assert not lead[: int(0.49 * SR)].any() and lead[int(0.51 * SR)].any() and not lead[-int(0.29 * SR):].any()
+    song, items = _files(tmp_path / "c", [("instrumental", 3.0, 220), ("lead", 3.5, 440)])
+    items[1]["offset"] = -0.5                                    # the start is cut: 3.0 s, the same
+    import_media.import_stems(song, items)
+    assert _r(song, "vocals.wav").shape[0] == 3 * SR

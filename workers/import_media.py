@@ -4,7 +4,7 @@ Input JSON:
   {"song_dir": "...", "mode": "youtube", "url": "https://..."}
   {"song_dir": "...", "mode": "file", "path": "<uploaded file>", "original_name": "x.mp4"}
   {"song_dir": "...", "mode": "youtube_video"}   only the picture of a YouTube song imported without one
-  {"song_dir": "...", "mode": "stems", "files": [{"path": "<file>", "name": "a.wav", "role": "instrumental"|"lead"|"backing"}, ...]}
+  {"song_dir": "...", "mode": "stems", "files": [{"path": "<file>", "name": "a.wav", "role": "instrumental"|"lead"|"backing", "offset": 0.0}, ...], "fit": false}
                           the song as its tracks (伴奏 / 主唱 / 和聲), same length, mixed here
 Output: writes <song_dir>/source/ and returns the "source" record for song.json.
   source/original.<ext>   the file as received (local import only)
@@ -335,7 +335,7 @@ class StemsMismatch(Exception):
     """The files are not the same length (message: every file's length)."""
 
 
-def import_stems(song_dir: Path, items: list[dict]) -> dict:
+def import_stems(song_dir: Path, items: list[dict], fit_to_music: bool = False) -> dict:
     """A song given as its tracks: any number of files, each 伴奏 (instrumental), 主唱 (lead) or 和聲
     (backing vocals). They must all be the same length; each role's files are summed and everything is
     mixed into audio.wav. Separation is never run on such a song (app/stems.plan uses these files):
@@ -344,17 +344,18 @@ def import_stems(song_dir: Path, items: list[dict]) -> dict:
       source/lead.wav          all 主唱 (only when 和聲 was given too; else vocals.wav is the lead)
       source/backing.wav       all 和聲 (only when given)
       source/silence.wav       silence of the same length (what a missing part, e.g. no 和聲, stands for)
-    items: [{"path", "name", "role"}]."""
+    items: [{"path", "name", "role", "offset"?}]. fit_to_music: lengths may differ; the song is as long as
+    the music and the vocals are padded or cut at the end (the page asks first)."""
     import numpy as np
     import soundfile as sf
     try:
-        return _import_stems(song_dir, items, np, sf)
+        return _import_stems(song_dir, items, fit_to_music, np, sf)
     finally:   # the uploads in tmp/ are only inputs: never left behind, whatever happened
         for it in items:
             Path(it["path"]).unlink(missing_ok=True)
 
 
-def _import_stems(song_dir: Path, items: list[dict], np, sf) -> dict:
+def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf) -> dict:
     if not items or len(items) > MAX_STEM_FILES:
         raise ValueError("stems_count")
     roles = [it.get("role") for it in items]
@@ -379,21 +380,34 @@ def _import_stems(song_dir: Path, items: list[dict], np, sf) -> dict:
         to_wav(Path(it["path"]), wav)
         x, sr = sf.read(str(wav), dtype="float32", always_2d=True)
         wav.unlink()
+        # offset (s): + = later (silence in front), - = earlier (the start is cut); set on the page by hand or
+        # by its auto-align (onset envelopes cross-correlated)
+        shift = int(round(float(it.get("offset") or 0) * 44100))
+        if shift > 0:
+            x = np.concatenate([np.zeros((shift, x.shape[1]), dtype=x.dtype), x])
+        elif shift < 0:
+            x = x[-shift:]
         arrays.append(x)
     shutil.rmtree(tmp, ignore_errors=True)
     lengths = [x.shape[0] / 44100 for x in arrays]
     for it, sec in zip(items, lengths):
         protocol.log(f"stems: {it['role']} {it.get('name', '')} {sec:.3f}s")
-    if max(lengths) - min(lengths) > STEMS_LENGTH_TOLERANCE:
+    fit = bool(fit_to_music)
+    if not fit and max(lengths) - min(lengths) > STEMS_LENGTH_TOLERANCE:
         raise StemsMismatch("；".join(f"{ROLE_ZH[it['role']]} {it.get('name', '')} {_clock(sec)}"
                                      for it, sec in zip(items, lengths))
                             + f"（最長和最短相差 {max(lengths) - min(lengths):.2f} 秒）")
     protocol.progress(65, "mix", "")
-    n = max(x.shape[0] for x in arrays)
+    # the song is as long as the music when fitting to it (vocals padded with silence or cut at the end),
+    # else as the longest file (all within the tolerance)
+    n = (max(x.shape[0] for it, x in zip(items, arrays) if it["role"] == "instrumental") if fit
+         else max(x.shape[0] for x in arrays))
     sums: dict[str, Any] = {}
     for it, x in zip(items, arrays):
         if x.shape[0] < n:
             x = np.pad(x, ((0, n - x.shape[0]), (0, 0)))
+        elif x.shape[0] > n:
+            x = x[:n]
         sums[it["role"]] = x if it["role"] not in sums else sums[it["role"]] + x
     arrays.clear()
     given = {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav",
@@ -417,8 +431,10 @@ def _import_stems(song_dir: Path, items: list[dict], np, sf) -> dict:
         "original": None,
         "original_name": " + ".join(it.get("name", "") for it in items)[:260],
         "stems_provided": given,
-        "stems_files": [{"name": str(it.get("name", ""))[:260], "role": it["role"], "length": round(sec, 3)}
+        "stems_files": [{"name": str(it.get("name", ""))[:260], "role": it["role"], "length": round(sec, 3),
+                         **({"offset": round(float(it["offset"]), 3)} if it.get("offset") else {})}
                         for it, sec in zip(items, lengths)],
+        **({"stems_fit_to_music": True} if fit else {}),
     }, None)
 
 
@@ -480,7 +496,7 @@ def main() -> None:
         elif data.get("mode") == "youtube_video":
             record = fetch_youtube_video(song_dir)
         elif data.get("mode") == "stems":
-            record = import_stems(song_dir, list(data.get("files") or []))
+            record = import_stems(song_dir, list(data.get("files") or []), bool(data.get("fit")))
         else:
             record = import_file(song_dir, Path(data["path"]), data.get("original_name", "file"))
     except StemsMismatch as exc:

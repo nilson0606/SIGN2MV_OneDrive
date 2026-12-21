@@ -398,9 +398,11 @@ def router(ctx: Context) -> APIRouter:
                           title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
 
     @r.post("/api/songs/{song_id}/import/stems")
-    async def import_stems(song_id: str, files: list[UploadFile] = File(...), roles: str = Form(...)):
+    async def import_stems(song_id: str, files: list[UploadFile] = File(...), roles: str = Form(...),
+                           offsets: str = Form("[]"), fit: str = Form("")):
         """The song as its tracks: any number of files, each with a role in `roles` (a JSON list, same
         order): "instrumental" (伴奏), "lead" (主唱) or "backing" (和聲); at least one 伴奏 and one vocal.
+        offsets: seconds per file (JSON list); fit=1: lengths may differ, the song is as long as the music.
         The worker checks they are all the same length (else the job fails with stems_length_mismatch and
         every length), sums each role and mixes them into the song's audio. Such a song is never separated."""
         lib, song, e = song_or_err(song_id)
@@ -416,20 +418,26 @@ def router(ctx: Context) -> APIRouter:
             return err("stems_role")
         if not 2 <= len(files) <= 16:
             return err("stems_count")
+        try:   # seconds per file (+ later, - earlier), from the page's offset boxes / auto-align
+            off_list = [max(-30.0, min(30.0, float(v or 0))) for v in json.loads(offsets or "[]")]
+        except (ValueError, TypeError):
+            return err("stems_role")
+        off_list = (off_list + [0.0] * len(files))[:len(files)]
         if any(r not in ("instrumental", "lead", "backing") for r in role_list):
             return err("stems_role")
         if "instrumental" not in role_list or not ({"lead", "backing"} & set(role_list)):
             return err("stems_need_both")
         items: list[dict] = []
-        for f, role in zip(files, role_list):
+        for f, role, off in zip(files, role_list, off_list):
             name, dest = await save_upload(f)
             if dest is None:
                 for it in items:
                     Path(it["path"]).unlink(missing_ok=True)
                 return err("file_too_large", 413)
-            items.append({"path": str(dest), "name": name, "role": role})
+            items.append({"path": str(dest), "name": name, "role": role, "offset": off})
         return ctx.submit(kind="import", lane="cpu", script="import_media.py",
-                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems", "files": items},
+                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems", "files": items,
+                                 "fit": fit in ("1", "true")},
                           title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
 
     # ---------------- separation ----------------
