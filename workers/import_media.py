@@ -25,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -458,32 +459,47 @@ def finish(song_dir: Path, work: Path, record: dict, video: Path | None) -> dict
     return record
 
 
+def old_sources(song_dir: Path) -> list[Path]:
+    """Old sources set aside by re-imports: source.old, or source.old.<id> when a leftover source.old could
+    not be removed (Windows: OneDrive or an indexer holding it; moving onto it then fails with WinError 5).
+    Newest first."""
+    found = [p for p in song_dir.glob("source.old*") if p.is_dir()]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
 def recover_source(song_dir: Path) -> None:
     """An earlier re-import stopped between moving the old source aside and putting the new one in place:
-    put the old one back (if the new one did arrive, the old copy is only left over)."""
-    target, old = song_dir / "source", song_dir / "source.old"
-    if old.is_dir():
-        if target.exists():
-            shutil.rmtree(old, ignore_errors=True)
-        else:
-            os.replace(old, target)
+    put the old one back (if the new one did arrive, the old copies are only left over)."""
+    target = song_dir / "source"
+    olds = old_sources(song_dir)
+    if olds and not target.exists():
+        best = next((p for p in olds if (p / "source.json").is_file()), olds[0])
+        replace_retry(best, target)
+        olds.remove(best)
+    for p in olds:
+        shutil.rmtree(p, ignore_errors=True)
 
 
 def commit_source(song_dir: Path, work: Path) -> None:
     """Put the new source in place. The old one is only deleted once the new one is there; if putting it in
     place fails, the old one is put back (re-importing used to delete it first, so a failure lost the song's
-    audio)."""
-    target, old = song_dir / "source", song_dir / "source.old"
+    audio). Moves wait for Windows locks (a player still reading the audio, OneDrive syncing the files just
+    written); a leftover source.old that cannot be removed is stepped around, not moved onto."""
+    target = song_dir / "source"
     recover_source(song_dir)
+    old = song_dir / "source.old"
+    if old.exists():
+        old = song_dir / f"source.old.{uuid.uuid4().hex[:8]}"
     if target.exists():
-        os.replace(target, old)
+        replace_retry(target, old, attempts=60)
     try:
-        os.replace(work, target)
+        replace_retry(work, target, attempts=60)
     except BaseException:
         if old.is_dir() and not target.exists():
-            os.replace(old, target)
+            replace_retry(old, target, attempts=60)
         raise
-    shutil.rmtree(old, ignore_errors=True)
+    for p in old_sources(song_dir):
+        shutil.rmtree(p, ignore_errors=True)
 
 
 def main() -> None:

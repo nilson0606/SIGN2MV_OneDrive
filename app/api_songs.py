@@ -155,6 +155,9 @@ def shift_source(song_dir: Path, seconds: float) -> dict:
         rec.pop("original", None)
         (work / "source.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
         old = song_dir / "source.old"
+        shutil.rmtree(old, ignore_errors=True)
+        if old.exists():   # a leftover that cannot be removed: moving onto it would fail (WinError 5)
+            old = song_dir / f"source.old.{uuid.uuid4().hex[:8]}"
         for attempt in range(8):   # Windows: a player still reading video.mp4 keeps the folder from moving
             try:
                 os.replace(src_dir, old)
