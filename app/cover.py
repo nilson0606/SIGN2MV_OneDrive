@@ -394,8 +394,10 @@ def plan(song_dir: Path, song: dict, p: dict, resolve: Callable[[str], dict],
     keyed: dict[str, str] = {}
     key_jobs: list[dict] = []
 
+    silence = (src.get("stems_provided") or {}).get("silence")
+
     def shifted(name: str, rel: str) -> str:
-        if not key:
+        if not key or rel == silence:   # (a song given as its tracks: a part not given is silence, in any key)
             return rel
         if name in keyed:
             return keyed[name]

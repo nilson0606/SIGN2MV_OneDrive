@@ -642,7 +642,7 @@ async function openSong(id) {
 
 function updateSongInfo() {
   const song = songId ? songById(songId) : null;
-  songInfo.textContent = song && song.source ? `${fmtTime(song.source.duration)} · ${t(`lib.source.${song.source.type}`)}` : '';
+  songInfo.textContent = song && song.source ? `${fmtTime(song.source.duration)} · ${t(song.source.vocals_only ? 'lib.source.vocals_only' : `lib.source.${song.source.type}`)}` : '';
 }
 
 async function keyPreview() { return keyListen(true); }

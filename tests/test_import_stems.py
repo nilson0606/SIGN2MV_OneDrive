@@ -77,10 +77,24 @@ def test_different_lengths_are_refused(tmp_path):
     assert not any(Path(it["path"]).exists() for it in items)
 
 
-def test_needs_music_and_a_vocal(tmp_path):
-    song, items = _files(tmp_path, [("lead", 3.0, 440), ("backing", 3.0, 660)])
-    with pytest.raises(ValueError, match="stems_need_both"):
+def test_needs_a_vocal(tmp_path):
+    song, items = _files(tmp_path, [("instrumental", 3.0, 220)])
+    with pytest.raises(ValueError, match="stems_need_vocal"):
         import_media.import_stems(song, items)
+
+
+def test_vocals_only(tmp_path):
+    """Only vocal files: the music is the silence file; the mix is the vocals."""
+    song, items = _files(tmp_path, [("lead", 3.0, 440), ("backing", 3.0, 660)])
+    rec = import_media.import_stems(song, items)
+    g = rec["stems_provided"]
+    assert rec["vocals_only"] and g["instrumental"] == "source/silence.wav" == g["silence"]
+    assert not (song / "source" / "instrumental.wav").exists()
+    assert np.allclose(_r(song, "audio.wav"), _r(song, "vocals.wav"), atol=1e-6)
+    _, t = stems.plan(song, {"source": rec}, {"model": "demucs", "lead": True})
+    assert t["instrumental"] == "source/silence.wav" and t["lead"] == "source/lead.wav"
+    song2, one = _files(tmp_path / "one", [("lead", 2.0, 440)])   # one vocal file alone
+    assert import_media.import_stems(song2, one)["vocals_only"]
 
 
 GIVEN = {"audio": "source/audio.wav", "source_hash": "stems:x",
@@ -129,7 +143,7 @@ def test_upload_several_files_through_the_api(client, root, monkeypatch, tmp_pat
             for h in handles:
                 h.close()
 
-    assert post([("v1.wav", "lead"), ("v2.wav", "backing")]).json()["error"] == "stems_need_both"
+    assert post([("m.wav", "instrumental")]).json()["error"] == "stems_need_vocal"
     bad = wait_job(client, post([("m.wav", "instrumental"), ("short.wav", "lead")]).json()["id"])
     assert bad["status"] == "failed" and bad["error_code"] == "stems_length_mismatch", bad
     assert "0:02.00" in bad["error_message"] and "0:01.00" in bad["error_message"]
@@ -179,3 +193,16 @@ def test_offsets_and_fit_to_music(tmp_path):
     items[1]["offset"] = -0.5                                    # the start is cut: 3.0 s, the same
     import_media.import_stems(song, items)
     assert _r(song, "vocals.wav").shape[0] == 3 * SR
+
+
+def test_ai_cover_of_vocals_only(tmp_path):
+    """Vocals only: the cover converts the vocals and its backing is silence (never key-shifted)."""
+    from app import cover
+    resolve = lambda name: {"pth": f"/m/{name}.pth", "index": "", "sig": name}  # noqa: E731
+    only = {**GIVEN, "vocals_only": True,
+            "stems_provided": {"instrumental": "source/silence.wav", "vocals": "source/vocals.wav", "silence": "source/silence.wav"}}
+    for mode in ("lead_keep_backing", "full"):
+        pl = cover.plan(tmp_path, {"source": only}, cover.clean_params({"model": "A", "key": 2, "vocal_mode": mode}), resolve)
+        assert pl["layers"] == [] and pl["bgm"] == "source/silence.wav"
+        assert [t["input"] for t in pl["rvc_tasks"]] == ["source/vocals.wav"]
+        assert all(b == "source/silence.wav" for b in pl["backings"])

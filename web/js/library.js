@@ -60,7 +60,7 @@ onLanguageChange(() => { renderList(); renderDetail(); });
 
 export function sourceBadge(s) {
   if (!s.source) return el('span', { class: 'badge failed' }, t('lib.no_source'));
-  return el('span', { class: 'badge' }, t(`lib.source.${s.source.type}`));
+  return el('span', { class: 'badge' }, t(s.source.vocals_only ? 'lib.source.vocals_only' : `lib.source.${s.source.type}`));
 }
 
 function renderList() {
@@ -241,7 +241,7 @@ function importSection(song) {
   // same length, sums each role and mixes them; such a song is never separated
   async function uploadStems() {
     const roles = stemRows.map((r) => r.role.value);
-    if (!roles.includes('instrumental') || !roles.some((r) => r !== 'instrumental')) { toast(t('lib.stems_pick_both'), true); return; }
+    if (!roles.some((r) => r !== 'instrumental')) { toast(t('lib.stems_pick_both'), true); return; }
     // any warning is asked about once more before uploading; still not the same length after lining up:
     // the music sets the length (vocals padded or cut at the end)
     const warns = stemWarnings();
@@ -339,6 +339,9 @@ function importSection(song) {
   // own lengths differ, a file could not be aligned, the lengths still differ after the offsets
   function stemWarnings() {
     const w = [];
+    // vocals only is allowed (the music is silence; an AI cover is then vocals only), but said, in case the
+    // music was forgotten
+    if (stemRows.length && !stemRows.some((r) => r.role.value === 'instrumental')) w.push(t('lib.stems_no_music'));
     const raw = rawSpread();
     if (raw > STEM_TOL) w.push(t('lib.stems_len_warn', raw.toFixed(2)));
     const unsure = stemRows.filter((r) => r.unsure).map((r) => r.file.name);
@@ -350,7 +353,8 @@ function importSection(song) {
   function refreshStems() {
     stemList.replaceChildren(...stemRows.map((r) => r.node));
     stemsBtn.disabled = !stemRows.length;
-    alignBtn.disabled = playBtn.disabled = stemRows.length < 2;
+    alignBtn.disabled = stemRows.length < 2;
+    playBtn.disabled = !stemRows.length;
     const spread = stemSpread();
     const warns = stemWarnings();
     stemWarn.replaceChildren(...warns.map((w) => el('div', {}, '⚠ ' + w)));
@@ -364,7 +368,7 @@ function importSection(song) {
   // find every file's offset against the first music file; only a clear match is taken
   let aligning = false;
   async function autoAlign(byHand) {
-    const ref = stemRows.find((r) => r.role.value === 'instrumental');
+    const ref = stemRows.find((r) => r.role.value === 'instrumental') || stemRows[0];   // vocals only: the first file
     const others = stemRows.filter((r) => r !== ref);
     if (!ref || !others.length || aligning) return;
     aligning = true;
@@ -454,7 +458,7 @@ function importSection(song) {
 function sourceSection(song) {
   const s = song.source;
   const info = [
-    t(`lib.source.${s.type}`), fmtTime(s.duration),
+    t(s.vocals_only ? 'lib.source.vocals_only' : `lib.source.${s.type}`), fmtTime(s.duration),
     s.video_size && s.video_size[0] ? `${s.video_size[0]}×${s.video_size[1]}` : t('lib.no_video'),
   ];
   if (s.lyric_video) info.push(t('lv.info_on'));

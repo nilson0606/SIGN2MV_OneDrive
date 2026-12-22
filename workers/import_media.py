@@ -362,8 +362,8 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
     roles = [it.get("role") for it in items]
     if any(r not in STEM_ROLES for r in roles):
         raise ValueError("stems_role")
-    if "instrumental" not in roles or not ({"lead", "backing"} & set(roles)):
-        raise ValueError("stems_need_both")
+    if not ({"lead", "backing"} & set(roles)):   # vocals only is fine: the music is then silence
+        raise ValueError("stems_need_vocal")
     for it in items:
         check_stem(Path(it["path"]))
     work = song_dir / "source.importing"
@@ -401,7 +401,8 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
     protocol.progress(65, "mix", "")
     # the song is as long as the music when fitting to it (vocals padded with silence or cut at the end),
     # else as the longest file (all within the tolerance)
-    n = (max(x.shape[0] for it, x in zip(items, arrays) if it["role"] == "instrumental") if fit
+    has_music = "instrumental" in roles
+    n = (max(x.shape[0] for it, x in zip(items, arrays) if it["role"] == "instrumental") if fit and has_music
          else max(x.shape[0] for x in arrays))
     sums: dict[str, Any] = {}
     for it, x in zip(items, arrays):
@@ -413,7 +414,10 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
     arrays.clear()
     given = {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav",
              "silence": "source/silence.wav"}
-    sf.write(str(work / "instrumental.wav"), sums["instrumental"], 44100, subtype="FLOAT")
+    if has_music:
+        sf.write(str(work / "instrumental.wav"), sums["instrumental"], 44100, subtype="FLOAT")
+    else:   # vocals only: the music is the silence file (an AI cover of it is vocals only)
+        given["instrumental"] = "source/silence.wav"
     lead, backing = sums.get("lead"), sums.get("backing")
     vocals = lead + backing if lead is not None and backing is not None else (lead if lead is not None else backing)
     sf.write(str(work / "vocals.wav"), vocals, 44100, subtype="FLOAT")
@@ -424,7 +428,7 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
         sf.write(str(work / "backing.wav"), backing, 44100, subtype="FLOAT")
         given["backing"] = "source/backing.wav"
     sf.write(str(work / "silence.wav"), np.zeros((n, 2), dtype="int16"), 44100, subtype="PCM_16")
-    sf.write(str(work / "audio.wav"), sums["instrumental"] + vocals, 44100, subtype="FLOAT")
+    sf.write(str(work / "audio.wav"), sums["instrumental"] + vocals if has_music else vocals, 44100, subtype="FLOAT")
     sums.clear()
     return finish(song_dir, work, {
         "source_hash": "stems:" + h.hexdigest(),
@@ -436,6 +440,7 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
                          **({"offset": round(float(it["offset"]), 3)} if it.get("offset") else {})}
                         for it, sec in zip(items, lengths)],
         **({"stems_fit_to_music": True} if fit else {}),
+        **({} if has_music else {"vocals_only": True}),
     }, None)
 
 

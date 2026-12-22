@@ -404,7 +404,7 @@ def router(ctx: Context) -> APIRouter:
     async def import_stems(song_id: str, files: list[UploadFile] = File(...), roles: str = Form(...),
                            offsets: str = Form("[]"), fit: str = Form("")):
         """The song as its tracks: any number of files, each with a role in `roles` (a JSON list, same
-        order): "instrumental" (伴奏), "lead" (主唱) or "backing" (和聲); at least one 伴奏 and one vocal.
+        order): "instrumental" (伴奏), "lead" (主唱) or "backing" (和聲); at least one vocal (伴奏 may be left out).
         offsets: seconds per file (JSON list); fit=1: lengths may differ, the song is as long as the music.
         The worker checks they are all the same length (else the job fails with stems_length_mismatch and
         every length), sums each role and mixes them into the song's audio. Such a song is never separated."""
@@ -419,7 +419,7 @@ def router(ctx: Context) -> APIRouter:
             return err("stems_role")
         if not isinstance(role_list, list) or len(role_list) != len(files):
             return err("stems_role")
-        if not 2 <= len(files) <= 16:
+        if not 1 <= len(files) <= 16:
             return err("stems_count")
         try:   # seconds per file (+ later, - earlier), from the page's offset boxes / auto-align
             off_list = [max(-30.0, min(30.0, float(v or 0))) for v in json.loads(offsets or "[]")]
@@ -428,8 +428,8 @@ def router(ctx: Context) -> APIRouter:
         off_list = (off_list + [0.0] * len(files))[:len(files)]
         if any(r not in ("instrumental", "lead", "backing") for r in role_list):
             return err("stems_role")
-        if "instrumental" not in role_list or not ({"lead", "backing"} & set(role_list)):
-            return err("stems_need_both")
+        if not ({"lead", "backing"} & set(role_list)):   # vocals only is fine (the music is then silence)
+            return err("stems_need_vocal")
         items: list[dict] = []
         for f, role, off in zip(files, role_list, off_list):
             name, dest = await save_upload(f)
