@@ -5093,11 +5093,9 @@
           <div class="c1">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}</div>
           <div class="c2">${sign2mvLabel(p, 'original')}${liveEsc(p.original_singer || '')}${(p.cover_singer || MV_BRAND.singer) ? '　　' + sign2mvLabel(p, 'cover') + liveEsc(p.cover_singer || MV_BRAND.singer) : ''}</div></div>`;
       }
-      const kd = (p.karaoke_enabled !== false && !inst) ? liveKara[idx] : null;
-      // [Claude 2026-12-21] 前奏／間奏／尾奏跟歌詞字幕同一個樣式（不跟唱，只用未唱的顏色）
-      if (text.trim() && inst) html += `<div class="lv-sub"><span class="lyric-ink"><span class="base-ink" style="${
-        lyricPaintCss(p, p.karaoke_enabled === false ? 'lyric' : 'unsung')}">${liveEsc(text)}</span></span></div>`;
-      else if (text.trim()) {
+      // [Claude 2026-12-22] 前奏／間奏／尾奏跟歌詞字幕同一個樣式與漸變（逐字變色、動態漸層）
+      const kd = (p.karaoke_enabled !== false) ? liveKara[idx] : null;
+      if (text.trim()) {
         const follow = !!(kd && kd.text);
         const ink = lyricInk(p,liveEsc(follow ? kd.text : text),follow);
         html += `<div class="lv-sub"${follow ? ' data-kara="' + idx + '"' : ''}>${ink}</div>`;

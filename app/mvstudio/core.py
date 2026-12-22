@@ -1681,7 +1681,13 @@ def karaoke_steps(text: str, times: List[Optional[float]]) -> List[Tuple[float, 
 
 
 def karaoke_enabled_for(seg: Dict[str, Any]) -> bool:
-    return _is_plain_lyric(seg) and bool(str(seg.get("text", "")).strip())
+    # [Claude 2026-12-22] 前奏／間奏／尾奏的字也跟歌詞一樣漸變（逐字變色、動態漸層），使用者要求
+    return bool(str(seg.get("text", "")).strip())
+
+
+def karaoke_words_for(seg: Dict[str, Any], words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """[Claude 2026-12-22] 前奏／間奏／尾奏不跟人聲（那段 Whisper 多半是幻聽）：整段平均漸變"""
+    return words if _is_plain_lyric(seg) else []
 
 
 KARAOKE_STRIP_Y, KARAOKE_STRIP_H = 840, 150
@@ -2368,7 +2374,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
                     for _i, _sg in enumerate(timeline):
                         if karaoke_enabled_for(_sg):
                             _clean = subtitle_layout(str(_sg.get("text", "")), str(_sg.get("type", "lyric")))[0]
-                            _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), _words, _lead, _kmode, karaoke_advance(proj))
+                            _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), karaoke_words_for(_sg, _words), _lead, _kmode, karaoke_advance(proj))
                             _st = karaoke_steps(_clean, _tm)
                             if _st:
                                 _kara_steps[_i] = _st
@@ -2567,7 +2573,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
         for _i, _sg in enumerate(timeline):
             if karaoke_enabled_for(_sg):
                 _clean = subtitle_layout(str(_sg.get("text", "")), str(_sg.get("type", "lyric")))[0]
-                _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), _words, _lead, _mode, karaoke_advance(proj))
+                _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), karaoke_words_for(_sg, _words), _lead, _mode, karaoke_advance(proj))
                 _st = karaoke_steps(_clean, _tm)
                 if _st:
                     kara_steps[_i], kara_text[_i] = _st, _clean
