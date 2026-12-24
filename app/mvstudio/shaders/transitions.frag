@@ -4,7 +4,7 @@ out vec4 frag;
 
 uniform sampler2D texA, texB, texEcho;
 uniform vec2 canvasSize;
-uniform int transKind;     // -1: none, 0..19: SIGN2MV TRANSITION_KEYS, 20: warmfade, 21: softwipe
+uniform int transKind;     // -1: none, 0..19: SIGN2MV TRANSITION_KEYS, 20: warmfade, 21: softwipe, 22..31: transitions_more.glsl
 uniform float s;           // 0..1 eased transition progress
 uniform float signX;
 
@@ -15,6 +15,8 @@ uniform vec2 echoAnchor;
 const float PI = 3.14159265359;
 const float BLINDS_N = 10.0;
 const float BLUR_MAX_PX = 20.0;
+
+// #include transitions_more.glsl
 
 float sq(float x) { return x * x; }
 
@@ -130,6 +132,8 @@ vec3 applyTransition() {
         float grain = 0.012 * cos(uv.x * 9.0 + uv.y * 6.0);
         float k = smoothstep(0.04, 0.96, s * 1.82 - 0.82 * x + grain * sin(PI * s));
         return mix(A, B, k);
+    } else if (transKind >= 22) {
+        return moreTransition(transKind, uv, s, w / h);
     }
     return mix(A, B, s);
 }

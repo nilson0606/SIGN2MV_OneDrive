@@ -21,6 +21,7 @@ Give this same Rule to the AI director **before** generating images for each son
   - Protect important details from the bottom 18% and top-left overlay when visible.
   - Micro-expressions (`micro_expr: true`) work best on a clear front-to-3/4 portrait with open eyes.
   - For a dual-screen memory echo (`echo`), leave space for the overlay and keep faces clear of the seam.
+  - `transition` names the change from this shot into the next picture (Section 2.2.1 lists all 32 names, among them `whippan`, `crosszoom`, `glitch`, `ripple`, `swirl`, `pixelate`, `ink`, `filmburn`, `pageturn` and `heart`). Choose it for a musical reason and keep most joins quiet.
   - Each uninterrupted image has one camera clock. Keep the same cues across its lyric rows. Choose `"camera_intent":"static"` for stillness, or omit both `camera_intent` and `movement` for automatic motion. Never add `via` or duplicate subtitles.
   - Automatic focus: omit `rack`, `focus_xy`, `other_xy`, `second_xy`, `focal_z` and `other_z`. Textured near and far details help when a pull is intended. Use `"rack":false` for a deliberate hold.
   - Manual focus: inspect the final photo first. For a pull, pair `focus_xy` and `other_xy` with `rack`. With `reverse:false` focus moves from other to primary, and with `reverse:true` it moves from primary to other. Use normalized times over the full photo run. Check the intended sharp phase after accounting for dissolves.
@@ -175,7 +176,7 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
   - `waterline`: normalized Y horizon for water reflection (`0.0` if none)
   - `face`: `true` | `false` (whether a clear portrait subject is present)
 - **Transitions, Rack Focus & Micro-Expression**:
-  - `transition`: transition name string (`"fade"` | `"warmfade"` | `"softwipe"` | `"circleopen"` | `"blur"` | `"fadeblack"` | any supported SIGN2MV transition name). Do NOT use numeric codes.
+  - `transition`: how this shot changes into the next picture. One name string from the table in Section 2.2.1. Do NOT use numeric codes.
   - `rack`: `false` or `{"on": 0.14, "off": 0.54, "reverse": false}`
   - `micro_expr`: `true` | `false` (enable/disable safety-gated portrait micro-expression on this shot)
 - **Dual-Screen Memory Overlay (`echo`)**:
@@ -198,6 +199,31 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
   - `donor_idx`: **0-based** index into `shots[]` (or provide `photo_path`).
   - `side`: `-1` (left half) or `1` (right half).
   - `start_rel`, `end_rel`: seconds relative to the host shot's `start`.
+
+### 2.2.1 Choosing a transition
+
+`transition` on a shot is the change **from this shot to the next one**. It applies only where the picture changes: put it on the last row that holds an image. The last shot of the film has none. All changes share the project's transition length (0.4 s by default). Omit the field to leave the choice to the project setting. Use the exact lowercase names below; an unknown name is drawn as `fade`.
+
+| Name | What the viewer sees and when it suits |
+|---|---|
+| `fade`, `warmfade`, `blur` | Cross-dissolve, with a warm glow, or through soft focus. Quiet joins, ballads. |
+| `fadeblack`, `fadewhite` | Through black or white. A pause, a chapter, a flash of memory. |
+| `softwipe`, `wipe_lr`, `wipe_rl`, `wipe_tb`, `diagonal` | A soft edge, or a hard edge to the right, left, down or from the corner. |
+| `slideleft`, `slideright`, `slideup`, `slidedown` | The next picture pushes the old one away. |
+| `zoomin`, `zoomout` | Dissolve while moving in or settling back. |
+| `circleopen`, `circleclose`, `radial`, `dooropen`, `hblinds`, `vblinds` | Iris, clock sweep, opening doors, blinds. Playful or retro. |
+| `whippan` | Fast sideways camera whip with motion blur. Beat hits, energetic cuts between places. |
+| `crosszoom` | Rush forward through a radial blur. The lift into a chorus, a drop. |
+| `glitch` | Torn bands and split colours. Electronic, rock, broken memory. Avoid in gentle songs. |
+| `ripple` | Rings of water spread from the centre and uncover the next picture. Rain, sea, reflection, dreams. |
+| `swirl` | The picture twists around the centre and untwists as the next. Dizziness, time travel, fantasy. |
+| `pixelate` | Breaks into large blocks and resolves again. Games, retro digital, playful pop. |
+| `ink` | Ink bleeds over the old picture and the next one appears in it. Chinese, historical or literary songs. |
+| `filmburn` | Orange light leak sweeps across. Nostalgia, summer, old film. |
+| `pageturn` | The picture curls away like a page. Stories, letters, albums, a new chapter. |
+| `heart` | A glowing heart opens on the next picture. Love songs, weddings; best once or twice in a film. |
+
+Most joins read best with a quiet transition. Save the strong ones (`whippan`, `crosszoom`, `glitch`, `swirl`, `pixelate`, `pageturn`, `heart`) for a musical reason such as a chorus entry, a break or a change of place, and do not use them inside a tender line. Check that the join does not cross an `echo` overlay or the sharp phase of a `rack` pull.
 
 ---
 

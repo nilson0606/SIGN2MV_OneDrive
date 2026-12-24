@@ -37,6 +37,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import cinema, lyric_style, motion
+from . import transitions_more
 from .align import TRAD_TO_SIMP, build_guaranteed_fallback_timeline
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -364,6 +365,8 @@ def save_project_dict(proj: Dict[str, Any], *, new_storyboard: bool = False) -> 
     if "spectrum_color" in proj:
         proj["spectrum_color"] = spectrum_color_hex(proj)
     lyric_style.normalize(proj)
+    if proj.get("transition_pool") is not None:
+        proj["transition_pool"] = transition_pool(proj)
     if proj.get("transition_seed") is not None:
         try:
             proj["transition_seed"] = int(proj["transition_seed"]) & 0x7FFFFFFF
@@ -908,6 +911,8 @@ TRANSITION_STYLES = [
     ("hblinds", "橫百葉窗"), ("vblinds", "直百葉窗"), ("diagonal", "斜角擦除"), ("radial", "時鐘掃描"),
     ("dooropen", "中間開門"), ("blur", "模糊溶解"),
 ]
+OLD_TRANSITION_COUNT = len(TRANSITION_STYLES)     # what a project without transition_pool draws from
+TRANSITION_STYLES += transitions_more.STYLES      # [2026-12-24] ten more; add new ones at the end only
 TRANSITION_KEYS = [k for k, _ in TRANSITION_STYLES]
 BLINDS_N = 10
 BLUR_MAX_PX = 20.0   # 1920 寬時的最大模糊半徑
@@ -923,14 +928,25 @@ def _mix32(x: int) -> int:
     return x
 
 
+def transition_pool(proj: Dict[str, Any]) -> int:
+    """How many of TRANSITION_KEYS (from the first) "in order" and "random" use. A project made before the list
+    grew has no transition_pool and keeps the first 20, so rendering it again gives the same transitions; the page
+    sets the full count when the user picks the mode or draws again."""
+    try:
+        n = int(proj.get("transition_pool") or OLD_TRANSITION_COUNT)
+    except (TypeError, ValueError):
+        n = OLD_TRANSITION_COUNT
+    return max(OLD_TRANSITION_COUNT, min(len(TRANSITION_KEYS), n))
+
+
 def transition_plan(proj: Dict[str, Any], n_boundaries: int) -> List[str]:
-    """每個交界用哪種轉場。固定：全片一種；依序：1..20 循環；隨機：用專案的 transition_seed 算（同一個種子結果永遠一樣，
+    """每個交界用哪種轉場。固定：全片一種；依序：從第 1 種起循環；隨機：用專案的 transition_seed 算（同一個種子結果永遠一樣，
     連續兩個不重複）。舊專案沒有這些欄位 → 固定、交叉淡化（跟原本一樣）。"""
     mode = str(proj.get("transition_mode") or "fixed")
     style = str(proj.get("transition_style") or "fade")
     if style not in TRANSITION_KEYS:
         style = "fade"
-    n = len(TRANSITION_KEYS)
+    n = transition_pool(proj)
     out: List[str] = []
     if mode == "sequence":
         out = [TRANSITION_KEYS[k % n] for k in range(n_boundaries)]
@@ -1011,6 +1027,8 @@ def _grids(h: int, w: int):
 
 def apply_bg_transition(style: str, A: np.ndarray, B: np.ndarray, s: float) -> np.ndarray:
     """照片轉場：A＝前一張、B＝下一張（float32 HxWx3），s＝0..1（已平滑）。回傳 float32。"""
+    if style in transitions_more.KEYS:
+        return transitions_more.apply(style, A, B, s)
     h, w = A.shape[:2]
     if style == "fade":
         return A * (1 - s) + B * s

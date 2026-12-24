@@ -1582,9 +1582,9 @@
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" title="只有照片做轉場，標題與字幕淡入淡出；前後同一張照片時照片不轉場">
             <span style="color:var(--gold); font-weight:800;">🎞️ 轉場變化：</span>
-            <select id="selTransMode" onchange="onTransitionSettingChanged()" style="padding:4px 6px;">
+            <select id="selTransMode" onchange="useAllTransitions(); onTransitionSettingChanged()" style="padding:4px 6px;">
               <option value="fixed">固定一種</option>
-              <option value="sequence">依序（1→20 循環）</option>
+              <option value="sequence">依序（1→30 循環）</option>
               <option value="random">隨機</option>
             </select>
             <select id="selTransStyle" onchange="onTransitionSettingChanged()" style="padding:4px 6px;"></select>
@@ -1748,7 +1748,7 @@
             </div>
           </details>
           <div id="cinemaStatusNote" style="font-size:11.5px; color:#94a3b8; line-height:1.45;">
-            ⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。
+            ⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋30 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。
           </div>
           <div id="focusCheckSummary" hidden style="font-size:12px; color:#a7f3d0; margin-top:6px;" role="status"></div>
         </div>
@@ -1914,6 +1914,7 @@
   <input type="file" id="hiddenProjectJsonImport" accept=".json,application/json" style="display:none;" onchange="onProjectJsonFileSelected(event)" />
 
   <script src="sign2mv-mv.js"></script>
+  <script src="transitions-gl.js?v=1"></script>
   <script src="shot-effects.js?v=3"></script>
   <script>
     let allProjects = [];
@@ -3592,7 +3593,7 @@
       }
     }
 
-    // ===== [Claude 2026-10-26] 20 種轉場（定義要跟 mv_studio_server.py 的 TRANSITION_STYLES／transition_plan／apply_bg_transition 一致）=====
+    // ===== [Claude 2026-10-26] 30 種轉場（定義要跟 mv_studio_server.py 的 TRANSITION_STYLES／transition_plan／apply_bg_transition 一致）=====
     const TRANSITION_STYLES = [
       ['fade', '交叉淡化'], ['fadeblack', '黑場'], ['fadewhite', '白光閃'],
       ['slideleft', '向左推'], ['slideright', '向右推'], ['slideup', '向上推'], ['slidedown', '向下推'],
@@ -3600,8 +3601,14 @@
       ['circleopen', '圓形展開'], ['circleclose', '圓形收合'], ['zoomin', '推近溶解'], ['zoomout', '拉遠溶解'],
       ['hblinds', '橫百葉窗'], ['vblinds', '直百葉窗'], ['diagonal', '斜角擦除'], ['radial', '時鐘掃描'],
       ['dooropen', '中間開門'], ['blur', '模糊溶解'],
+      // [2026-12-24] 再加 10 種：畫面定義在 app/mvstudio/shaders/transitions_more.glsl，預覽由 transitions-gl.js 畫
+      ['whippan', '快速甩鏡'], ['crosszoom', '衝刺變焦'], ['glitch', '數位故障'], ['ripple', '水波漣漪'],
+      ['swirl', '漩渦扭轉'], ['pixelate', '像素方塊'], ['ink', '水墨暈染'], ['filmburn', '底片漏光'],
+      ['pageturn', '翻頁'], ['heart', '愛心展開'],
     ];
     const TRANSITION_KEYS = TRANSITION_STYLES.map(x => x[0]);
+    // 依序／隨機從前幾種裡選（同 core.transition_pool）：舊專案沒有 transition_pool，維持原本 20 種，重新輸出不會變
+    function transitionPool(p) { return Math.max(20, Math.min(TRANSITION_KEYS.length, parseInt(p && p.transition_pool) || 20)); }
     const BLINDS_N = 10, BLUR_MAX_PX = 20;
     function transitionLabel(k) { const f = TRANSITION_STYLES.find(x => x[0] === k); return f ? f[1] : k; }
     function mix32(x) {
@@ -3613,7 +3620,7 @@
     function transitionPlan(p, n) {
       const mode = (p && p.transition_mode) || 'fixed';
       let style = (p && p.transition_style) || 'fade'; if (!TRANSITION_KEYS.includes(style)) style = 'fade';
-      const N = TRANSITION_KEYS.length, out = [];
+      const N = transitionPool(p), out = [];
       if (mode === 'sequence') { for (let k = 0; k < n; k++) out.push(TRANSITION_KEYS[k % N]); }
       else if (mode === 'random') {
         const seed = (parseInt(p.transition_seed) || 1) >>> 0; let prev = -1;
@@ -3772,7 +3779,7 @@
         } else if (cinOn || microOn) {
           note.textContent = `🎞️ 已啟用${cinOn ? ' GPU 電影光影' : ''}${cinOn && microOn ? '＋' : ''}${microOn ? '全自動安全微表情' : ''}（即時預覽維持輕量，完整光影／轉焦／微表情於輸出 MV 時由 GPU 渲染）。${dirTag}${minWarn}`;
         } else {
-          note.textContent = `⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。${dirTag}`;
+          note.textContent = `⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋30 種轉場＋防色帶，無 OpenGL 時自動退回原版）。${dirTag}`;
         }
       }
     }
@@ -4581,8 +4588,11 @@
       const plan = transitionPlan(currentProject, Math.min(n, 6)).map(transitionLabel);
       if (plan.length) showToast(`🎞️ 轉場：${currentProject.transition_mode === 'fixed' ? '全片「' + transitionLabel(currentProject.transition_style) + '」' : '前幾個交界：' + plan.join('、') + (n > 6 ? '…' : '')}（${currentProject.trans_duration}s）`);
     }
+    // 使用者自己選「依序／隨機」或按「重新抽」，就從全部 30 種裡選
+    function useAllTransitions() { if (currentProject) currentProject.transition_pool = TRANSITION_KEYS.length; }
     function reshuffleTransitions() {
       if (!currentProject) return;
+      useAllTransitions();
       currentProject.transition_seed = 1 + Math.floor(Math.random() * 2147483646);
       onTransitionSettingChanged();
     }
@@ -5150,7 +5160,10 @@
         case 'vblinds': { const band = W / BLINDS_N; dA(); clipDraw(() => { for (let i = 0; i < BLINDS_N; i++) ctx.rect(i * band, 0, s * band, H); }, dB); return; }
         case 'diagonal': dA(); clipDraw(() => { ctx.moveTo(0, 0); ctx.lineTo(2 * s * W, 0); ctx.lineTo(0, 2 * s * H); ctx.closePath(); }, dB); return;
         case 'radial': dA(); if (s > 0) clipDraw(() => { ctx.moveTo(W / 2, H / 2); ctx.arc(W / 2, H / 2, R + 2, -Math.PI / 2, -Math.PI / 2 + s * Math.PI * 2); ctx.closePath(); }, dB); return;
-        default: dA(); ctx.globalAlpha = s; dB(); ctx.globalAlpha = 1; return;   // fade
+        default:   // fade，或 transitions-gl.js 的新轉場（還沒載入、沒有 WebGL 2 時先用淡化代替）
+          if (style !== 'fade' && window.transitionsGL && transitionsGL.draw(ctx, W, H, style, s,
+              c => liveDrawPhoto(c, A, scA, 0, 0, W, H, poseA), c => liveDrawPhoto(c, B, scB, 0, 0, W, H, poseB))) return;
+          dA(); ctx.globalAlpha = s; dB(); ctx.globalAlpha = 1; return;
       }
     }
     function liveRenderAt(t) {

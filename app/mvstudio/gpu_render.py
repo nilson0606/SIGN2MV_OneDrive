@@ -2,7 +2,7 @@
 
 Handles:
   - Stage 1: Pure GPU acceleration for all 9 camera motions (exact Mipmap affine match
-    to motion.corners()), all 20 transitions, still overlay crossfade, karaoke gold strip,
+    to motion.corners()), all 30 transitions, still overlay crossfade, karaoke gold strip,
     precomputed 60-bar log-frequency spectrum, and 16-bit RGBA16F + triangular dithering.
   - Stage 2: Optional Cinema Mode using Depth Anything V2 (depth-v2.onnx) for two-layer
     near/far spiral bokeh rack focus, 1/4-res 3D ray-marched volumetric haze & dynamic
@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-from . import cinema, depth as depth_mod, focus, lyric_style, micro_expr as micro_mod, motion, scene_focus, shot_effects
+from . import cinema, depth as depth_mod, focus, lyric_style, micro_expr as micro_mod, motion, scene_focus, shot_effects, transitions_more
 
 SHADERS_DIR = Path(__file__).resolve().parent / "shaders"
 FRAME_W, FRAME_H = 1920, 1080
@@ -51,6 +51,7 @@ TRANSITION_KEYS = [
 TRANSITION_INDEX: Dict[str, int] = {k: i for i, k in enumerate(TRANSITION_KEYS)}
 TRANSITION_INDEX["warmfade"] = 20
 TRANSITION_INDEX["softwipe"] = 21
+TRANSITION_INDEX.update({k: transitions_more.FIRST_KIND + i for i, k in enumerate(transitions_more.KEYS)})
 
 _PROBE_LOCK = threading.Lock()
 _PROBE_CACHE: Optional[Tuple[bool, str]] = None
@@ -265,7 +266,8 @@ class GpuFrameSession:
         self.p_look = self.ctx.program(vertex_shader=quad_src, fragment_shader=look)
         self.v_look = self.ctx.vertex_array(self.p_look, [])
 
-        self.p_trans = self.ctx.program(vertex_shader=quad_src, fragment_shader=_read_shader("transitions.frag"))
+        trans = _read_shader("transitions.frag").replace("// #include transitions_more.glsl", _read_shader("transitions_more.glsl"))
+        self.p_trans = self.ctx.program(vertex_shader=quad_src, fragment_shader=trans)
         self.v_trans = self.ctx.vertex_array(self.p_trans, [])
 
         self.p_comp = self.ctx.program(vertex_shader=quad_src, fragment_shader=_read_shader("composite.frag"))
