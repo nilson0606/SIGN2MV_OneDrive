@@ -266,7 +266,8 @@ class GpuFrameSession:
         self.p_haze = self.ctx.program(vertex_shader=quad_src, fragment_shader=_read_shader("cinema_haze.frag"))
         self.v_haze = self.ctx.vertex_array(self.p_haze, [])
 
-        look = _read_shader("motion_look.frag").replace("// #include shot_effects.glsl", _read_shader("shot_effects.glsl"))
+        effects = _read_shader("shot_effects.glsl").replace("// #include shot_effects_more.glsl", _read_shader("shot_effects_more.glsl"))
+        look = _read_shader("motion_look.frag").replace("// #include shot_effects.glsl", effects)
         self.p_look = self.ctx.program(vertex_shader=quad_src, fragment_shader=look)
         self.v_look = self.ctx.vertex_array(self.p_look, [])
 
@@ -597,11 +598,13 @@ class GpuFrameSession:
         self.t_haze.use(1)
         self.t_weather.use(2)
         depth_tex.use(3)
-        self._setu(self.p_look, fxFlags=flags & SHADER_FX_MASK)
+        # A GLSL int holds 31 usable bits; effects past that go in the second word.
+        self._setu(self.p_look, fxFlags=flags & SHADER_FX_MASK & 0x7fffffff, fxFlags2=(flags & SHADER_FX_MASK) >> 31)
         if flags & SHADER_FX_MASK:
             anchors = list(cfg.get("fx_heads", [])) + [(-2., -2., 0.)]*2
             self.person_texture(cfg.get("fx_map")).use(4)
-            self._setu(self.p_look, fx=params[:SHADER_FX], fxBox=boxes, fxHead=anchors[:2])
+            shapes, tints = shot_effects.styles(cues)
+            self._setu(self.p_look, fx=params[:SHADER_FX], fxBox=boxes, fxHead=anchors[:2], fxShape=shapes, fxTint=tints)
             path, timing, erase = shot_effects.meteor_uniforms(
                 cues.get("meteor", 0), float(u) * float(cfg.get("fx_run_seconds", 0.)))
             self._setu(self.p_look, meteorPath=path, meteorTime=timing, meteorErase=erase)

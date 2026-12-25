@@ -107,12 +107,12 @@ void main() {
     }
 
     float protect = 0.;
-    if(fxFlags!=0) {
+    if((fxFlags|fxFlags2)!=0) {
         vec3 mat=textureLod(people,p,0.).rgb;
         protect=smoothstep(.09,.71,mat.r);
         for(int i=0;i<2;i++) if(fxHead[i].z>0.)
             protect=max(protect,1.-smoothstep(.32,.66,length((p-fxHead[i].xy)*aspect)/fxHead[i].z));
-        if (enabled(WATER)||enabled(CLOTH)||enabled(TREE)||enabled(CHEST)||enabled(HAIR))
+        if (enabled(WATER)||enabled(HEAT_HAZE)||enabled(CLOTH)||enabled(TREE)||enabled(CHEST)||enabled(HAIR))
             p=materialPoint(p,mat,protect);
     }
     float z = mix(sampleDepth(p), textureLod(depthMap, clamp(p, vec2(0.001), vec2(0.999)), 2.15).r, 0.38);
@@ -202,7 +202,7 @@ void main() {
         c = max(c, unlit);
     }
 
-    if(fxFlags!=0) c=finishEffects(c,p,z,max(keep,protect));
+    if((fxFlags|fxFlags2)!=0) c=finishEffects(c,p,z,max(keep,protect));
     if (vignette > 0.0) {
         float edgeAtt = dot((uv - 0.5) * ar, (uv - 0.5) * ar);
         c *= 1.0 - vignette * edgeAtt;
