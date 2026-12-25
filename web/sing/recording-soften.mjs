@@ -53,6 +53,15 @@ export function recordingEffectsSuffix(meta) {
   if(effects.effectRegions?.length)parts.push(`局部效果${effects.effectRegions.length}段`);
   if(effects.normalize)parts.push('響度標準化');
   const edit=meta.postEdit;
+  // [SIGN2MV] A fresh 分段合成 has no effects and spans the whole mix: say 未人聲後製／未剪輯 instead of a misleading full-range 剪輯 tag.
+  if(meta.segmentComposition&&!meta.parentId){
+    const full=meta.sourceSeconds??meta.seconds,trimmed=edit?.start>0||(edit?.end!=null&&!(Math.abs(edit.end-full)<0.001));
+    const effectParts=parts.slice();
+    if(edit?.fadeIn>0)effectParts.push(`淡入${edit.fadeIn}秒`);
+    if(edit?.fadeOut>0)effectParts.push(`淡出${edit.fadeOut}秒`);
+    const head=effectParts.length||recordingSofteningSuffix(meta)?'_人聲後製'+effectParts.map(part=>'_'+part).join(''):'_未人聲後製';
+    return head+(trimmed?`_剪輯${edit.start||0}-${edit.end??'末尾'}秒`:'_未剪輯');
+  }
   if(edit?.start>0||edit?.end!=null)parts.push(`剪輯${edit.start||0}-${edit.end??'末尾'}秒`);
   if(edit?.fadeIn>0)parts.push(`淡入${edit.fadeIn}秒`);
   if(edit?.fadeOut>0)parts.push(`淡出${edit.fadeOut}秒`);
