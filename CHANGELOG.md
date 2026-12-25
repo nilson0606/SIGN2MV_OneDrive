@@ -38,6 +38,8 @@
     existing file is moved there.
   - Clear messages for a wrong key (Google answers HTTP 400), no credit, too many requests, a retired model.
 - Windows / OneDrive file-lock resilience: centralized `atomic_replace()` in `app/settings.py` (exponential-backoff retry on `WinError 5/32/33`, in-place copy fallback for regular files, and `.tmp` cleanup) and applied it across server and worker JSON/media atomic writes (`app/settings.py`, `app/library.py`, `app/cover.py`, `app/api_sing.py`, `app/api_cover.py`, `app/api_lyricvideo.py`, `app/api_quickmv.py`, `app/mvstudio/core.py`, `app/mvstudio/director.py`, `app/api_mv.py`, `workers/common.py`); batched `core.accept_photos()` so director script import, external photo resync, and project import update `photos.json` at most once per batch (`tests/test_mv_photos.py`).
+  - `project.json` is never overwritten in place: when it stays locked after the retries, saving reports the error and the
+    saved project is left as it was.
 
 ### Removed
 - MV Studio: removed the top-left red badge feature (`badge` / `badge_enabled` fields, drawing code, cache key, UI checkbox/input, live preview badge, and i18n strings) from `app/mvstudio/core.py`, `app/api_mv.py`, `web/mv/index.html`, and `web/mv/i18n.en.json`. Legacy `project.json` files containing those keys load cleanly with the keys stripped and no longer draw the badge.

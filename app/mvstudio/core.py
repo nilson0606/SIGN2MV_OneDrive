@@ -405,7 +405,8 @@ def save_project_dict(proj: Dict[str, Any], *, new_storyboard: bool = False) -> 
                 if latest.get("storyboard_rev") != proj.get("storyboard_rev"):
                     raise StoryboardConflict("分鏡已切換，請重新載入專案再編輯。")
             # Other readers (e.g. OneDrive sync or the finished-folder indexer) can briefly hold the file.
-            atomic_replace(tmp, pdir / "project.json")
+            # Never overwrite it in place: a copy cut short would leave a broken project. Still locked: raise.
+            atomic_replace(tmp, pdir / "project.json", allow_copy_fallback=False)
     except BaseException:
         with suppress(OSError):
             tmp.unlink(missing_ok=True)
