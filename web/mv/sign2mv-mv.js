@@ -59,7 +59,16 @@ function sign2mvFillAudioSelect() {
     opt.textContent = `${a.name} (${a.size_mb} MB)`;
     sel.appendChild(opt);
   });
-  if (currentProject && currentProject.audio_file) sel.value = currentProject.audio_file;
+  const bound = currentProject && currentProject.audio_file;
+  if (bound) {
+    sel.value = bound;
+    // [2026-12-21] a bound file the list does not know still shows (an empty menu looked like nothing was placed)
+    if (sel.value !== bound) {
+      const opt = new Option(`目前使用：${bound.split(/[\\/]/).pop()}`, bound);
+      sel.appendChild(opt);
+      sel.value = bound;
+    }
+  }
   // the closed menu is narrow: the whole name on hover
   sel.title = sel.selectedIndex > 0 ? sel.options[sel.selectedIndex].textContent : '';
   if (!sel.dataset.sign2mvTitle) {

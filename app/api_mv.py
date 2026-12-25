@@ -328,11 +328,16 @@ def router(ctx: Context) -> APIRouter:
             mvd = sdir / "mv"
             if mvd.is_dir():
                 for pd in sorted(mvd.iterdir()):
-                    ad = pd / "audio"
-                    if core.NAME_RE.match(pd.name) and ad.is_dir():
+                    if not core.NAME_RE.match(pd.name):
+                        continue
+                    # [2026-12-21] the other storyboard keeps its own master in alternate/audio (each board restores its own
+                    # recording): list it too, or a file put in on that board was missing from the menu
+                    for ad, tag in ((pd / "audio", "上傳"), (pd / "alternate" / "audio", "上傳（另一套分鏡）")):
+                        if not ad.is_dir():
+                            continue
                         for f in sorted(ad.iterdir()):
                             if f.suffix.lower() in AUDIO_EXT and f.is_file():
-                                out.append({"name": f"上傳：{f.name}", "folder": s["title"], "path": str(f),
+                                out.append({"name": f"{tag}：{f.name}", "folder": s["title"], "path": str(f),
                                             "song_id": sid, "kind": "upload",
                                             "size_mb": round(f.stat().st_size / 1048576, 2)})
         return out
