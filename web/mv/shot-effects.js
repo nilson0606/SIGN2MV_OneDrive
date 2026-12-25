@@ -4,7 +4,7 @@ const shotFX = (() => {
   const T = (zh,en) => document.documentElement.lang === 'en' ? en : zh;
   const groups = [
     ['光影與鏡頭','Light and lens', [['light_drift','動態光影','Moving light'],['bloom','高光柔暈','Highlight bloom'],['lens_breath','鏡頭呼吸','Lens breathing']]],
-    ['空氣與粒子','Particles', [['rain','雨絲','Rain'],['snow','飄雪','Snow'],['petals','花瓣','Petals'],['leaves','落葉','Falling leaves'],['dust','浮塵','Dust']]],
+    ['空氣與粒子','Particles', [['rain','雨絲','Rain'],['snow','飄雪','Snow'],['petals','花瓣','Petals'],['leaves','落葉','Falling leaves'],['dust','浮塵','Dust'],['meteor','流星','Meteors']]],
     ['環境微動','Environment', [['water','水面波紋','Ripples'],['mist','雲霧','Mist'],['curtain','窗簾','Curtain'],['foliage','樹葉搖曳','Foliage']]],
     ['前景與空間','Space', [['foreground','前景遮擋','Foreground'],['spatial','空間運鏡','Spatial camera']]],
     ['人物微動','Portrait', [['breathing','人物呼吸','Breathing'],['hair','髮絲','Hair'],['gaze','眼神微動','Gaze']]]
@@ -56,6 +56,7 @@ const shotFX = (() => {
       if (k==='lens_breath') tip = T('鏡頭呼吸隨實際景深轉焦變動。定焦時畫面維持穩定。','Lens breathing follows focus changes. A held focus stays steady.');
       if (k==='spatial') tip = T('需要景深模型與可分辨的前後景。','Requires a depth model and distinct depth layers.');
       if (['hair','gaze','breathing'].includes(k)) tip = T('人物定位或材質辨識不足時自動略過，避免拉扯五官。','Skipped when the face or required material cannot be identified.');
+      if (k==='meteor') tip=T('流星只出現在遠景夜空，人物與近景不受影響。建議框出天空；速度越快越頻繁，方向決定往左或往右劃過。','Meteors appear only in the distant sky and spare people and the near scene. Mark the sky; higher speed means more frequent meteors, direction sets left or right travel.');
       if (k==='foreground') tip=T('方向決定遮擋出現的畫面邊緣。','Direction selects the occupied edge.');
     }
     $('Hint').textContent=tip;
@@ -99,7 +100,7 @@ const shotFX = (() => {
       director ? new Option(T('依導演劇本','Director cues'),'director')
                : new Option(T('手動設定','Manual'),'manual'),
       new Option(director ? T('導演＋本機自動補選','Director + auto') : T('本機自動補選','Local auto'),'auto'),
-      new Option(T('關閉這 17 項特效','Disable all 17 effects'),'off')
+      new Option(T('關閉這 18 項特效','Disable all 18 effects'),'off')
     );
     if (mode==='auto'||mode==='off') $('Mode').value=mode;
     $('Edit').hidden=mode==='off';

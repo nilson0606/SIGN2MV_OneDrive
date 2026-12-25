@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-PARTICLES = ("rain", "snow", "petals", "leaves", "dust")
+PARTICLES = ("rain", "snow", "petals", "leaves", "dust", "meteor")
 ENVIRONMENT = ("water", "mist", "curtain", "foliage")
 REGIONS = PARTICLES + ENVIRONMENT
 # Order is shared with shot_effects.glsl.
@@ -11,6 +11,10 @@ KEYS = ("light_drift", "bloom", "lens_breath", *REGIONS, "foreground", "spatial"
 SPEED = {"light_drift", *REGIONS, "foreground", "breathing", "hair"}
 DIRECTION = SPEED.difference({"breathing"}) | {"spatial"}
 MODES = ("director", "auto", "off")
+# A single placed meteor: path, timing in seconds of the photo run, and an optional
+# disc that removes a meteor already painted into the picture.
+METEOR_PATH = ("from_xy", "to_xy")
+METEOR_EXTRA = (*METEOR_PATH, "delay_s", "duration_s", "erase_head_xy", "erase_radius")
 MODEL = "face/selfie_multiclass_256x256.tflite"
 
 
@@ -41,6 +45,8 @@ def validate(raw, label="effects"):
                 allowed.add("speed")
             if name in DIRECTION:
                 allowed.add("direction")
+            if name == "meteor":
+                allowed.update(METEOR_EXTRA)
             extra = item.keys() - allowed
             if extra:
                 raise ValueError("不支援 " + ", ".join(sorted(extra)))
@@ -57,12 +63,56 @@ def validate(raw, label="effects"):
                 lft, top, right, bottom = map(_number, rect)
                 if lft >= right or top >= bottom:
                     raise ValueError("region 的右、下座標必須大於左、上座標")
+            if name == "meteor":
+                _meteor(item)
             out[name] = dict(item)
         except ValueError as exc:
             raise ValueError(f"{label}.{name} {exc}") from exc
         if name == "curtain" and strength(out[name]) and "region" not in item:
             raise ValueError(f"{label}.curtain 請指定窗簾 region")
     return out
+
+
+def _point(value, key, lo=0., hi=1.):
+    if not isinstance(value, list) or len(value) != 2:
+        raise ValueError(f"{key} 需要 [x, y]")
+    try:
+        return [_number(v, lo, hi) for v in value]
+    except ValueError as exc:
+        raise ValueError(f"{key} {exc}") from None
+
+
+def _meteor(item):
+    if ("from_xy" in item) != ("to_xy" in item):
+        raise ValueError("from_xy 與 to_xy 必須一起指定")
+    if "from_xy" in item:
+        a, b = (_point(item[k], k, -.5, 1.5) for k in METEOR_PATH)
+        if math.dist(a, b) < .02:
+            raise ValueError("from_xy 與 to_xy 太接近")
+    elif "delay_s" in item or "duration_s" in item:
+        raise ValueError("delay_s／duration_s 需搭配 from_xy 與 to_xy")
+    for key, lo, hi in (("delay_s", 0., 600.), ("duration_s", .1, 30.), ("erase_radius", .005, .2)):
+        if key in item:
+            try:
+                _number(item[key], lo, hi)
+            except ValueError as exc:
+                raise ValueError(f"{key} {exc}") from None
+    if "erase_head_xy" in item:
+        _point(item["erase_head_xy"], "erase_head_xy")
+    elif "erase_radius" in item:
+        raise ValueError("erase_radius 需搭配 erase_head_xy")
+
+
+def meteor_uniforms(value, run_seconds):
+    """(path, timing, erase) vec4s for shot_effects.glsl. Zeros select the free-running shower."""
+    spec = value if isinstance(value, dict) else {}
+    path = timing = erase = (0., 0., 0., 0.)
+    if "from_xy" in spec:
+        path = (*map(float, spec["from_xy"]), *map(float, spec["to_xy"]))
+        timing = (1., float(spec.get("delay_s", 0.)), float(spec.get("duration_s", 1.2)), float(run_seconds))
+    if "erase_head_xy" in spec and strength(value) > 0:
+        erase = (*map(float, spec["erase_head_xy"]), float(spec.get("erase_radius", .03)), 1.)
+    return path, timing, erase
 
 
 def strength(value):
@@ -150,7 +200,7 @@ def frame(cues, u, seconds):
         fade = min(.10, (end - start) * .28)
         w = max(0., min(1., (u-start)/fade if start > 0 else 1., (end-u)/fade if end < 1 else 1.))
         amp *= w*w*(3.-2.*w)
-        if amp > 0:
+        if amp > 0 or (name == "meteor" and "erase_head_xy" in spec and strength(value) > 0):
             flags |= 1 << i
         params.append((amp, seconds * spec.get("speed", 1), spec.get("direction", 1), float("region" in spec)))
         if name in REGIONS:

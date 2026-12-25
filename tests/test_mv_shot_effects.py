@@ -16,7 +16,7 @@ def test_rule_ui_and_director_import_use_one_vocabulary(root):
     doc = (ROOT / 'DIRECTOR_JSON_SPEC.md').read_text(encoding='utf8')
     section = doc.split('### 2.3')[1].split('## 3.')[0]
     fields = re.findall(r'^\|[^|]*\| `([a-z_]+)` \|', section, re.M)
-    assert tuple(fields) == fx.KEYS and len(fields) == 17
+    assert tuple(fields) == fx.KEYS and len(fields) == 18
     ui = (ROOT / 'web/mv/shot-effects.js').read_text(encoding='utf8')
     for field in fields:
         assert f"['{field}','" in ui
@@ -98,3 +98,33 @@ def test_board_switch_preserves_stack_without_copying_it(client,root):
         assert p["timeline"][0]["fx_manual"] == {"rain":0} and p["timeline"][0]["fx_print"] == "abc"
         assert director.switch_board(p,"simple")
         assert p["timeline"][0]["fx_manual"] == {"mist":.2}
+
+
+def test_meteor_is_a_region_particle():
+    cue = {'meteor': dict(amount=.8, region=[0, 0, 1, .45], speed=1.5, direction=-1, on=.1, off=.9)}
+    assert director.normalize_director_payload({'shots': [{'scene': 1, 'effects': cue}]})['shots'][0]['effects'] == cue
+    mask, params, areas = fx.frame(fx.validate(cue), .5, 2)
+    assert mask == 1 << fx.KEYS.index('meteor')
+    assert params[fx.KEYS.index('meteor')] == (.8, 3., -1, 1.)
+    assert areas[fx.REGIONS.index('meteor')] == (0, 0, 1, .45)
+    with pytest.raises(ValueError):
+        fx.validate({'meteor': {'amount': .5, 'speed': 4}})
+
+
+def test_placed_meteor_and_erase():
+    cue = {'meteor': dict(amount=.9, from_xy=[.2, .1], to_xy=[.62, .34], delay_s=1.5, duration_s=1.2,
+                          erase_head_xy=[.71, .2], erase_radius=.04, region=[0, 0, 1, .5])}
+    assert fx.validate(cue) == cue
+    path, timing, erase = fx.meteor_uniforms(cue['meteor'], 2.)
+    assert path == (.2, .1, .62, .34) and timing == (1., 1.5, 1.2, 2.) and erase == (.71, .2, .04, 1.)
+    assert fx.meteor_uniforms(.5, 1.) == ((0.,) * 4,) * 3
+    # Erasing a painted head holds even outside on/off, so the picture never shows it.
+    late = fx.validate({'meteor': dict(amount=.5, on=.5, erase_head_xy=[.5, .5])})
+    assert fx.frame(late, .1, 1)[0] == 1 << fx.KEYS.index('meteor')
+    for bad in ({'from_xy': [.1, .1]}, {'delay_s': 2}, {'from_xy': [.1, .1], 'to_xy': [.1, .1]},
+                {'from_xy': [0, 0], 'to_xy': [1, 2]}, {'erase_head_xy': [1.2, .5]}, {'erase_radius': .05},
+                {'from_xy': [0, 0], 'to_xy': [1, 1], 'duration_s': 0}):
+        with pytest.raises(ValueError, match='meteor'):
+            fx.validate({'meteor': dict(amount=.5, **bad)})
+    with pytest.raises(ValueError, match='不支援'):
+        fx.validate({'snow': dict(amount=.5, delay_s=1)})

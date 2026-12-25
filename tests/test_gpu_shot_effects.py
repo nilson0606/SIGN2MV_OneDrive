@@ -45,4 +45,4 @@ def test_gpu_fx_frames():
 
 if __name__ == "__main__":
     test_gpu_fx_frames()
-    print("GPU 17 effects, region and timing isolation, portrait protection, deterministic frames passed")
+    print("GPU 18 effects, region and timing isolation, portrait protection, deterministic frames passed")
