@@ -106,15 +106,20 @@ class Library:
         if not self.songs_dir.is_dir():
             return 0
         for entry in self.songs_dir.iterdir():
-            old, target = entry / "source.old", entry / "source"
+            target = entry / "source"
             try:
-                if not old.is_dir():
+                # source.old, or source.old.<id> when a leftover source.old could not be removed
+                olds = sorted((p for p in entry.glob("source.old*") if p.is_dir()),
+                              key=lambda p: p.stat().st_mtime, reverse=True)
+                if not olds:
                     continue
-                if target.exists():
-                    shutil.rmtree(old, ignore_errors=True)
-                else:
-                    os.replace(old, target)
+                if not target.exists():
+                    best = next((p for p in olds if (p / "source.json").is_file()), olds[0])
+                    os.replace(best, target)
+                    olds.remove(best)
                     n += 1
+                for p in olds:
+                    shutil.rmtree(p, ignore_errors=True)
             except OSError:
                 continue
         return n

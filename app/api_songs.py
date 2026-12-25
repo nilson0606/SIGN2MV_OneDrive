@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
@@ -155,6 +155,9 @@ def shift_source(song_dir: Path, seconds: float) -> dict:
         rec.pop("original", None)
         (work / "source.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
         old = song_dir / "source.old"
+        shutil.rmtree(old, ignore_errors=True)
+        if old.exists():   # a leftover that cannot be removed: moving onto it would fail (WinError 5)
+            old = song_dir / f"source.old.{uuid.uuid4().hex[:8]}"
         for attempt in range(8):   # Windows: a player still reading video.mp4 keeps the folder from moving
             try:
                 os.replace(src_dir, old)
@@ -363,13 +366,8 @@ def router(ctx: Context) -> APIRouter:
         info_cache[url] = out
         return out
 
-    @r.post("/api/songs/{song_id}/import/file")
-    async def import_file(song_id: str, file: UploadFile = File(...)):
-        lib, song, e = song_or_err(song_id)
-        if e:
-            return e
-        if ctx.song_busy(song_id):
-            return err("song_busy", 409)
+    async def save_upload(file: UploadFile) -> tuple[str, Path | None]:
+        """(original name, file in tmp/) or (name, None) when it is over 2 GB."""
         name = os.path.basename(file.filename or "upload")
         ctx.paths.tmp.mkdir(parents=True, exist_ok=True)
         dest = ctx.paths.tmp / f"upload_{uuid.uuid4().hex}{Path(name).suffix[:6].lower()}"
@@ -383,11 +381,66 @@ def router(ctx: Context) -> APIRouter:
                 if size > 2 * 1024 ** 3:
                     out.close()
                     dest.unlink(missing_ok=True)
-                    return err("file_too_large", 413)
+                    return name, None
                 out.write(chunk)
+        return name, dest
+
+    @r.post("/api/songs/{song_id}/import/file")
+    async def import_file(song_id: str, file: UploadFile = File(...)):
+        lib, song, e = song_or_err(song_id)
+        if e:
+            return e
+        if ctx.song_busy(song_id):
+            return err("song_busy", 409)
+        name, dest = await save_upload(file)
+        if dest is None:
+            return err("file_too_large", 413)
         return ctx.submit(kind="import", lane="cpu", script="import_media.py",
                           input={"song_dir": str(lib.song_dir(song_id)), "mode": "file", "path": str(dest),
                                  "original_name": name},
+                          title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
+
+    @r.post("/api/songs/{song_id}/import/stems")
+    async def import_stems(song_id: str, files: list[UploadFile] = File(...), roles: str = Form(...),
+                           offsets: str = Form("[]"), fit: str = Form("")):
+        """The song as its tracks: any number of files, each with a role in `roles` (a JSON list, same
+        order): "instrumental" (伴奏), "lead" (主唱) or "backing" (和聲); at least one vocal (伴奏 may be left out).
+        offsets: seconds per file (JSON list); fit=1: lengths may differ, the song is as long as the music.
+        The worker checks they are all the same length (else the job fails with stems_length_mismatch and
+        every length), sums each role and mixes them into the song's audio. Such a song is never separated."""
+        lib, song, e = song_or_err(song_id)
+        if e:
+            return e
+        if ctx.song_busy(song_id):
+            return err("song_busy", 409)
+        try:
+            role_list = json.loads(roles)
+        except ValueError:
+            return err("stems_role")
+        if not isinstance(role_list, list) or len(role_list) != len(files):
+            return err("stems_role")
+        if not 1 <= len(files) <= 16:
+            return err("stems_count")
+        try:   # seconds per file (+ later, - earlier), from the page's offset boxes / auto-align
+            off_list = [max(-30.0, min(30.0, float(v or 0))) for v in json.loads(offsets or "[]")]
+        except (ValueError, TypeError):
+            return err("stems_role")
+        off_list = (off_list + [0.0] * len(files))[:len(files)]
+        if any(r not in ("instrumental", "lead", "backing") for r in role_list):
+            return err("stems_role")
+        if not ({"lead", "backing"} & set(role_list)):   # vocals only is fine (the music is then silence)
+            return err("stems_need_vocal")
+        items: list[dict] = []
+        for f, role, off in zip(files, role_list, off_list):
+            name, dest = await save_upload(f)
+            if dest is None:
+                for it in items:
+                    Path(it["path"]).unlink(missing_ok=True)
+                return err("file_too_large", 413)
+            items.append({"path": str(dest), "name": name, "role": role, "offset": off})
+        return ctx.submit(kind="import", lane="cpu", script="import_media.py",
+                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems", "files": items,
+                                 "fit": fit in ("1", "true")},
                           title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
 
     # ---------------- separation ----------------

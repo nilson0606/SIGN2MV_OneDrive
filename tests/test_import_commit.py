@@ -39,7 +39,8 @@ def test_failed_commit_keeps_the_old_source(tmp_path, monkeypatch):
             raise PermissionError("locked")
         return real(src, dst)
     monkeypatch.setattr(import_media.os, "replace", flaky)
-    with pytest.raises(PermissionError):
+    monkeypatch.setattr("time.sleep", lambda s: None)        # the moves wait for Windows locks
+    with pytest.raises(RuntimeError, match="file_in_use"):
         import_media.commit_source(song, work)
     assert (target / "audio.wav").read_text() == "old" and not (song / "source.old").exists()
 
@@ -58,3 +59,48 @@ def test_interrupted_commit_is_recovered(tmp_path):
     (c / "source.old").mkdir(parents=True)
     import_media.recover_source(c)
     assert (c / "source").is_dir() and not (c / "source.old").exists()
+
+
+def test_a_leftover_old_source_that_cannot_be_removed_is_stepped_around(tmp_path, monkeypatch):
+    """Windows: a source.old left by an earlier import that OneDrive still held could not be removed, and
+    moving the source onto it failed with WinError 5 (access denied)."""
+    song = tmp_path / "s1"
+    target, work = _dirs(song)
+    (song / "source.old").mkdir()
+    real = import_media.shutil.rmtree
+    stuck = lambda p, ignore_errors=False: None if Path(p).name == "source.old" else real(p, ignore_errors=ignore_errors)  # noqa: E731
+    monkeypatch.setattr(import_media.shutil, "rmtree", stuck)
+    import_media.commit_source(song, work)
+    assert (target / "audio.wav").read_text() == "new"
+    assert [p.name for p in song.iterdir() if p.name.startswith("source.old")] == ["source.old"]   # only the stuck one
+
+
+def test_a_lock_that_goes_away_is_waited_for(tmp_path, monkeypatch):
+    song = tmp_path / "s1"
+    target, work = _dirs(song)
+    real, calls = os.replace, []
+
+    def busy_twice(src, dst):
+        calls.append(src)
+        if len(calls) <= 2:
+            raise PermissionError("[WinError 5] Access is denied")
+        return real(src, dst)
+    monkeypatch.setattr(import_media.os, "replace", busy_twice)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    import_media.commit_source(song, work)
+    assert (target / "audio.wav").read_text() == "new" and not any(song.glob("source.old*"))
+
+
+def test_recovery_takes_the_old_source_with_content(tmp_path):
+    song = tmp_path / "s1"
+    (song / "source.old").mkdir(parents=True)                     # stuck, empty
+    (song / "source.old.ab12cd34").mkdir()
+    (song / "source.old.ab12cd34" / "source.json").write_text("{}")
+    import_media.recover_source(song)
+    assert (song / "source" / "source.json").is_file()
+    lib = Library(tmp_path / "lib")
+    s2 = lib.songs_dir / "b"
+    (s2 / "source.old").mkdir(parents=True)
+    (s2 / "source.old.x").mkdir()
+    (s2 / "source.old.x" / "source.json").write_text("{}")
+    assert lib.recover_interrupted_imports() == 1 and (s2 / "source" / "source.json").is_file()

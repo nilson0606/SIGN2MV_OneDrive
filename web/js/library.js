@@ -5,6 +5,7 @@ import { $, el, toast, confirmDialog, choiceDialog, fmtDate, fmtTime, fmtBytes }
 import { bus, state, selectSong, songById, mediaUrl, reloadJobs } from './app-state.js';
 import { jobBox } from './jobview.js';
 import { lyricVideoBody } from './lyric-video.js';
+import * as align from './stem-align.js';
 
 let filter = '';
 let sizes = {};   // song_id -> bytes on disk
@@ -59,7 +60,7 @@ onLanguageChange(() => { renderList(); renderDetail(); });
 
 export function sourceBadge(s) {
   if (!s.source) return el('span', { class: 'badge failed' }, t('lib.no_source'));
-  return el('span', { class: 'badge' }, t(`lib.source.${s.source.type}`));
+  return el('span', { class: 'badge' }, t(s.source.vocals_only ? 'lib.source.vocals_only' : `lib.source.${s.source.type}`));
 }
 
 function renderList() {
@@ -171,6 +172,9 @@ function importSection(song) {
     // the audio arrived but the picture did not: say so (it used to pass as a plain "done")
     const noPicture = fin.status === 'succeeded' && fin.result && fin.result.video_missing;
     if (fin.status === 'succeeded') toast(t(noPicture ? 'lib.import_no_video' : 'lib.import_done'), !!noPicture, noPicture ? 12000 : undefined);
+    // backing and vocals of different lengths: say so with both lengths (the job box keeps it too)
+    if (fin.status === 'failed' && fin.error_code === 'stems_length_mismatch')
+      toast(`${errorText({ code: fin.error_code })} ${fin.error_message || ''}`, true, 15000);
     await loadSongs();
   }
   const ytBtn = el('button', { class: 'btn primary', onclick: async () => {
@@ -231,8 +235,31 @@ function importSection(song) {
     if (!f) { toast(t('lib.pick_file'), true); return; }
     const fd = new FormData();
     fd.append('file', f, f.name);
+    send(fd, 'file', f.name, f.size, bar, progress);
+  }
+  // the song as its tracks: one or more files each 伴奏 / 主唱 / 和聲; the server checks they are all the
+  // same length, sums each role and mixes them; such a song is never separated
+  async function uploadStems() {
+    const roles = stemRows.map((r) => r.role.value);
+    if (!roles.some((r) => r !== 'instrumental')) { toast(t('lib.stems_pick_both'), true); return; }
+    // any warning is asked about once more before uploading; still not the same length after lining up:
+    // the music sets the length (vocals padded or cut at the end)
+    const warns = stemWarnings();
+    const fit = stemSpread() > STEM_TOL;
+    if (warns.length && !(await confirmDialog(`${warns.join('\n')}\n\n${t(fit ? 'lib.stems_fit_confirm' : 'lib.stems_warn_confirm')}`,
+      t(fit ? 'lib.stems_fit_ok' : 'lib.import_stems')))) return;
+    if (stopPlay) { stopPlay(); stopPlay = null; playBtn.textContent = t('lib.stems_listen'); }
+    const fd = new FormData();
+    for (const r of stemRows) fd.append('files', r.file, r.file.name);
+    fd.append('roles', JSON.stringify(roles));
+    fd.append('offsets', JSON.stringify(stemRows.map((r) => r.offset)));
+    if (fit) fd.append('fit', '1');
+    send(fd, 'stems', t('lib.stems_count', stemRows.length), stemRows.reduce((n, r) => n + r.file.size, 0), sBar, sProgress);
+  }
+  function send(fd, kind, label, bytes, bar, progress) {
+    const f = { name: label, size: bytes };
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/songs/${song.song_id}/import/file`);
+    xhr.open('POST', `/api/songs/${song.song_id}/import/${kind}`);
     xhr.setRequestHeader('X-SIGN2MV', '1');
     bar.value = 0;
     bar.classList.remove('hidden');
@@ -277,11 +304,148 @@ function importSection(song) {
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) upload(f);
   });
+  // 伴奏 + 人聲 as several files (the single file above stays as it was). Each file has an offset (s, + later);
+  // auto-align finds it against the music (stem-align.js) and "listen together" checks it by ear
+  const STEM_TOL = 0.1;   // workers/import_media.STEMS_LENGTH_TOLERANCE
+  const guessRole = (name) => (/和聲|和声|harmon|backing.?vo|\bbv\b|choir|chorus|bgv/i.test(name) ? 'backing'
+    : /人聲|人声|主唱|vocal|vox|voice|lead|acapella|a cappella/i.test(name) ? 'lead' : 'instrumental');
+  const stemRows = [];
+  const stemList = el('div', { class: 'stem-list' });
+  const stemWarn = el('div', { class: 'small cv-warn hidden' });
+  const alignNote = el('div', { class: 'small muted' });
+  const sBar = el('progress', { max: 100, value: 0, class: 'hidden', style: 'width:160px' });
+  const sProgress = el('span', { class: 'muted small' });
+  const stemsBtn = el('button', { class: 'btn', disabled: true, onclick: () => uploadStems() }, t('lib.import_stems'));
+  const alignBtn = el('button', { class: 'btn', disabled: true, onclick: () => autoAlign(true) }, t('lib.stems_align'));
+  const fromBox = el('input', { type: 'number', min: 0, step: 1, value: 30, style: 'width:70px' });
+  let stopPlay = null;
+  const playBtn = el('button', { class: 'btn', disabled: true, onclick: async () => {
+    if (stopPlay) { stopPlay(); stopPlay = null; playBtn.textContent = t('lib.stems_listen'); return; }
+    try {
+      playBtn.textContent = t('lib.stems_stop');
+      stopPlay = await align.playTogether(stemRows, Math.max(0, Number(fromBox.value) || 0));
+    } catch { playBtn.textContent = t('lib.stems_listen'); toast(t('lib.stems_decode_failed'), true); }
+  } }, t('lib.stems_listen'));
+  const effLen = (r) => r.secs + r.offset;   // the file's end in song time
+  function stemSpread() {
+    const known = stemRows.filter((r) => r.secs > 0);
+    return known.length > 1 ? Math.max(...known.map(effLen)) - Math.min(...known.map(effLen)) : 0;
+  }
+  function rawSpread() {
+    const known = stemRows.filter((r) => r.secs > 0);
+    return known.length > 1 ? Math.max(...known.map((r) => r.secs)) - Math.min(...known.map((r) => r.secs)) : 0;
+  }
+  // every warning stays on screen (files that do not belong together should not slip through): the files'
+  // own lengths differ, a file could not be aligned, the lengths still differ after the offsets
+  function stemWarnings() {
+    const w = [];
+    // vocals only is allowed (the music is silence; an AI cover is then vocals only), but said, in case the
+    // music was forgotten
+    if (stemRows.length && !stemRows.some((r) => r.role.value === 'instrumental')) w.push(t('lib.stems_no_music'));
+    const raw = rawSpread();
+    if (raw > STEM_TOL) w.push(t('lib.stems_len_warn', raw.toFixed(2)));
+    const unsure = stemRows.filter((r) => r.unsure).map((r) => r.file.name);
+    if (unsure.length) w.push(t('lib.stems_align_unsure', unsure.join('、')));
+    const spread = stemSpread();
+    if (spread > STEM_TOL) w.push(t('lib.stems_len_warn2', spread.toFixed(2)));
+    return w;
+  }
+  function refreshStems() {
+    stemList.replaceChildren(...stemRows.map((r) => r.node));
+    stemsBtn.disabled = !stemRows.length;
+    alignBtn.disabled = stemRows.length < 2;
+    playBtn.disabled = !stemRows.length;
+    const spread = stemSpread();
+    const warns = stemWarnings();
+    stemWarn.replaceChildren(...warns.map((w) => el('div', {}, '⚠ ' + w)));
+    stemWarn.classList.toggle('hidden', !warns.length);
+    for (const r of stemRows) {
+      r.len.className = `small ${spread > STEM_TOL ? 'cv-warn' : 'muted'}`;
+      if (r.secs) r.len.textContent = fmtTime(r.secs);
+      if (document.activeElement !== r.offBox) r.offBox.value = r.offset.toFixed(2);
+    }
+  }
+  // find every file's offset against the first music file; only a clear match is taken
+  let aligning = false;
+  async function autoAlign(byHand) {
+    const ref = stemRows.find((r) => r.role.value === 'instrumental') || stemRows[0];   // vocals only: the first file
+    const others = stemRows.filter((r) => r !== ref);
+    if (!ref || !others.length || aligning) return;
+    aligning = true;
+    alignBtn.disabled = true;
+    alignNote.textContent = t('lib.stems_aligning');
+    try {
+      const refEnv = align.onsetEnvelope(await align.decode(ref.file));
+      const notes = [];
+      ref.offset = 0;
+      for (const r of others) {
+        await new Promise((ok) => setTimeout(ok, 0));   // keep the page responsive between files
+        const { offset, z } = align.bestOffset(refEnv, align.onsetEnvelope(await align.decode(r.file)));
+        const sure = z >= align.SURE_Z;
+        r.unsure = !sure;
+        if (sure) r.offset = Math.round(offset * 100) / 100;
+        r.alignTag.textContent = sure ? t('lib.stems_aligned', (r.offset >= 0 ? '+' : '') + r.offset.toFixed(2)) : t('lib.stems_unsure');
+        r.alignTag.className = `small ${sure ? 'muted' : 'cv-warn'}`;
+        if (!sure) notes.push(r.file.name);
+      }
+      alignNote.textContent = notes.length ? '' : t('lib.stems_align_done');   // the unsure ones are in the warnings
+    } catch {
+      alignNote.textContent = t('lib.stems_decode_failed');
+    } finally {
+      aligning = false;
+      refreshStems();
+      if (byHand) alignBtn.focus();
+    }
+  }
+  let alignTimer = null;
+  function addStemFiles(list) {
+    for (const f of list || []) {
+      if (stemRows.length >= 16) { toast(t('err.stems_count'), true); break; }
+      const role = el('select', {},
+        ...['instrumental', 'lead', 'backing'].map((v) => el('option', { value: v }, t(`lib.stems_role.${v}`))));
+      role.value = guessRole(f.name);
+      role.addEventListener('change', () => autoAlign(false));   // the music may have changed
+      const len = el('span', { class: 'muted small' }, '…');
+      const offBox = el('input', { type: 'number', step: 0.01, value: '0.00', style: 'width:80px', title: t('lib.stems_offset_tip') });
+      const alignTag = el('span', { class: 'small muted' });
+      const row = { file: f, role, len, offBox, alignTag, secs: 0, offset: 0, node: null };
+      offBox.addEventListener('input', () => { row.offset = Number(offBox.value) || 0; alignTag.textContent = t('lib.stems_by_hand'); alignTag.className = 'small muted'; refreshStems(); });
+      row.node = el('div', { class: 'row', style: 'gap:8px;align-items:center' }, role, el('span', { class: 'grow' }, f.name), len,
+        el('span', { class: 'small muted' }, t('lib.stems_offset')), offBox, alignTag,
+        el('button', { class: 'btn small', title: t('common.delete'), onclick: () => {
+          stemRows.splice(stemRows.indexOf(row), 1); refreshStems();
+        } }, '✕'));
+      align.decode(f).then((buf) => { row.secs = buf.duration; refreshStems(); }, () => { len.textContent = ''; });
+      stemRows.push(row);
+    }
+    refreshStems();
+    // line the files up on their own as soon as there is music and a vocal
+    clearTimeout(alignTimer);
+    alignTimer = setTimeout(() => autoAlign(false), 300);
+  }
+  const stemPick = el('input', { type: 'file', multiple: true, accept: 'audio/*,.flac,.m4a,.wav,.mp3' });
+  stemPick.addEventListener('change', () => { addStemFiles([...stemPick.files]); stemPick.value = ''; });
+  const stemsBox = el('div', { class: 'dropzone' },
+    el('div', { class: 'row' }, el('b', {}, t('lib.stems_title')), stemPick),
+    stemList, stemWarn,
+    el('div', { class: 'row', style: 'gap:8px;align-items:center' }, alignBtn, playBtn,
+      el('span', { class: 'small muted' }, t('lib.stems_from')), fromBox, el('span', { class: 'small muted' }, t('lib.stems_seconds'))),
+    alignNote,
+    el('div', { class: 'row' }, stemsBtn, sBar, sProgress),
+    el('div', { class: 'muted small' }, t('lib.stems_hint')));
+  stemsBox.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); stemsBox.classList.add('over'); });
+  stemsBox.addEventListener('dragleave', () => stemsBox.classList.remove('over'));
+  stemsBox.addEventListener('drop', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    stemsBox.classList.remove('over');
+    addStemFiles([...((e.dataTransfer && e.dataTransfer.files) || [])]);
+  });
   const sec = el('div', { class: 'section' },
     el('h3', {}, song.source ? t('lib.reimport') : t('lib.import')),
     el('div', { class: 'row' }, url, pasteBtn, ytBtn),
     card,
     drop,
+    stemsBox,
     el('p', { class: 'muted small' }, t('lib.import_hint')),
     jb.el);
   if (song.source) {
@@ -294,11 +458,12 @@ function importSection(song) {
 function sourceSection(song) {
   const s = song.source;
   const info = [
-    t(`lib.source.${s.type}`), fmtTime(s.duration),
+    t(s.vocals_only ? 'lib.source.vocals_only' : `lib.source.${s.type}`), fmtTime(s.duration),
     s.video_size && s.video_size[0] ? `${s.video_size[0]}×${s.video_size[1]}` : t('lib.no_video'),
   ];
   if (s.lyric_video) info.push(t('lv.info_on'));
-  if (s.original_name) info.push(s.original_name);
+  if (Array.isArray(s.stems_files)) info.push(s.stems_files.map((f) => `${t(`lib.stems_role.${f.role}`)} ${f.name}`).join('、'));
+  else if (s.original_name) info.push(s.original_name);
   const bust = (url) => `${url}?v=${encodeURIComponent(s.shifted_at || s.imported_at || '')}`;   // a shifted source keeps its file names
   const media = s.video
     ? el('video', { src: bust(mediaUrl(song.song_id, s.video)), controls: true, muted: true, style: 'max-height:240px' })

@@ -4,10 +4,14 @@ Input JSON:
   {"song_dir": "...", "mode": "youtube", "url": "https://..."}
   {"song_dir": "...", "mode": "file", "path": "<uploaded file>", "original_name": "x.mp4"}
   {"song_dir": "...", "mode": "youtube_video"}   only the picture of a YouTube song imported without one
+  {"song_dir": "...", "mode": "stems", "files": [{"path": "<file>", "name": "a.wav", "role": "instrumental"|"lead"|"backing", "offset": 0.0}, ...], "fit": false}
+                          the song as its tracks (伴奏 / 主唱 / 和聲), same length, mixed here
 Output: writes <song_dir>/source/ and returns the "source" record for song.json.
   source/original.<ext>   the file as received (local import only)
   source/audio.wav        44.1 kHz stereo float32, used by every engine
   source/video.mp4|webm   video without audio, browser-playable (if any)
+  source/instrumental.wav, vocals.wav, ...   (stems mode) the given tracks summed by role; audio.wav is their
+                          mix and separation is never run: app/stems.py uses them as they are
 """
 from __future__ import annotations
 
@@ -21,7 +25,9 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import protocol
@@ -29,6 +35,9 @@ from common import ffmpeg, probe, read_json, replace_retry, run, sha256_file, wr
 
 MAX_SECONDS = 15 * 60
 MAX_LOCAL_BYTES = 2 * 1024 ** 3
+# tracks given as separate files must be the same length: exported from one project they are, give or
+# take an encoder's padding (an mp3 adds up to ~50 ms). Within this the shorter one is padded with silence.
+STEMS_LENGTH_TOLERANCE = 0.1
 
 
 def normalize_youtube(url: str) -> tuple[str, str]:
@@ -301,6 +310,140 @@ def import_file(song_dir: Path, path: Path, original_name: str) -> dict:
     return record
 
 
+def _clock(seconds: float) -> str:
+    m, sec = divmod(max(0.0, seconds), 60)
+    return f"{int(m)}:{sec:05.2f}"
+
+
+def check_stem(path: Path) -> None:
+    if not path.is_file():
+        raise ValueError("upload_missing")
+    if path.stat().st_size > MAX_LOCAL_BYTES:
+        raise ValueError("file_too_large")
+    info = probe(path)
+    if not info["audio"]:
+        raise ValueError("no_audio_stream")
+    if info["duration"] <= 0 or info["duration"] > MAX_SECONDS + 1:
+        raise ValueError("too_long")
+
+
+STEM_ROLES = ("instrumental", "lead", "backing")   # 伴奏 / 主唱 / 和聲
+ROLE_ZH = {"instrumental": "伴奏", "lead": "主唱", "backing": "和聲"}
+MAX_STEM_FILES = 16
+
+
+class StemsMismatch(Exception):
+    """The files are not the same length (message: every file's length)."""
+
+
+def import_stems(song_dir: Path, items: list[dict], fit_to_music: bool = False) -> dict:
+    """A song given as its tracks: any number of files, each 伴奏 (instrumental), 主唱 (lead) or 和聲
+    (backing vocals). They must all be the same length; each role's files are summed and everything is
+    mixed into audio.wav. Separation is never run on such a song (app/stems.plan uses these files):
+      source/instrumental.wav  all 伴奏
+      source/vocals.wav        all 主唱 + 和聲
+      source/lead.wav          all 主唱 (only when 和聲 was given too; else vocals.wav is the lead)
+      source/backing.wav       all 和聲 (only when given)
+      source/silence.wav       silence of the same length (what a missing part, e.g. no 和聲, stands for)
+    items: [{"path", "name", "role", "offset"?}]. fit_to_music: lengths may differ; the song is as long as
+    the music and the vocals are padded or cut at the end (the page asks first)."""
+    import numpy as np
+    import soundfile as sf
+    try:
+        return _import_stems(song_dir, items, fit_to_music, np, sf)
+    finally:   # the uploads in tmp/ are only inputs: never left behind, whatever happened
+        for it in items:
+            Path(it["path"]).unlink(missing_ok=True)
+
+
+def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf) -> dict:
+    if not items or len(items) > MAX_STEM_FILES:
+        raise ValueError("stems_count")
+    roles = [it.get("role") for it in items]
+    if any(r not in STEM_ROLES for r in roles):
+        raise ValueError("stems_role")
+    if not ({"lead", "backing"} & set(roles)):   # vocals only is fine: the music is then silence
+        raise ValueError("stems_need_vocal")
+    for it in items:
+        check_stem(Path(it["path"]))
+    work = song_dir / "source.importing"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    tmp = work / "tracks"
+    tmp.mkdir()
+    import hashlib
+    h = hashlib.sha256()
+    arrays: list = []
+    for i, it in enumerate(items):
+        protocol.progress(5 + 55 * i / len(items), "convert", it.get("name", ""))
+        h.update(f"{it['role']}:{sha256_file(Path(it['path']))};".encode())
+        wav = tmp / f"{i:02d}.wav"
+        to_wav(Path(it["path"]), wav)
+        x, sr = sf.read(str(wav), dtype="float32", always_2d=True)
+        wav.unlink()
+        # offset (s): + = later (silence in front), - = earlier (the start is cut); set on the page by hand or
+        # by its auto-align (onset envelopes cross-correlated)
+        shift = int(round(float(it.get("offset") or 0) * 44100))
+        if shift > 0:
+            x = np.concatenate([np.zeros((shift, x.shape[1]), dtype=x.dtype), x])
+        elif shift < 0:
+            x = x[-shift:]
+        arrays.append(x)
+    shutil.rmtree(tmp, ignore_errors=True)
+    lengths = [x.shape[0] / 44100 for x in arrays]
+    for it, sec in zip(items, lengths):
+        protocol.log(f"stems: {it['role']} {it.get('name', '')} {sec:.3f}s")
+    fit = bool(fit_to_music)
+    if not fit and max(lengths) - min(lengths) > STEMS_LENGTH_TOLERANCE:
+        raise StemsMismatch("；".join(f"{ROLE_ZH[it['role']]} {it.get('name', '')} {_clock(sec)}"
+                                     for it, sec in zip(items, lengths))
+                            + f"（最長和最短相差 {max(lengths) - min(lengths):.2f} 秒）")
+    protocol.progress(65, "mix", "")
+    # the song is as long as the music when fitting to it (vocals padded with silence or cut at the end),
+    # else as the longest file (all within the tolerance)
+    has_music = "instrumental" in roles
+    n = (max(x.shape[0] for it, x in zip(items, arrays) if it["role"] == "instrumental") if fit and has_music
+         else max(x.shape[0] for x in arrays))
+    sums: dict[str, Any] = {}
+    for it, x in zip(items, arrays):
+        if x.shape[0] < n:
+            x = np.pad(x, ((0, n - x.shape[0]), (0, 0)))
+        elif x.shape[0] > n:
+            x = x[:n]
+        sums[it["role"]] = x if it["role"] not in sums else sums[it["role"]] + x
+    arrays.clear()
+    given = {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav",
+             "silence": "source/silence.wav"}
+    if has_music:
+        sf.write(str(work / "instrumental.wav"), sums["instrumental"], 44100, subtype="FLOAT")
+    else:   # vocals only: the music is the silence file (an AI cover of it is vocals only)
+        given["instrumental"] = "source/silence.wav"
+    lead, backing = sums.get("lead"), sums.get("backing")
+    vocals = lead + backing if lead is not None and backing is not None else (lead if lead is not None else backing)
+    sf.write(str(work / "vocals.wav"), vocals, 44100, subtype="FLOAT")
+    if lead is not None and backing is not None:
+        sf.write(str(work / "lead.wav"), lead, 44100, subtype="FLOAT")
+        given["lead"] = "source/lead.wav"
+    if backing is not None:
+        sf.write(str(work / "backing.wav"), backing, 44100, subtype="FLOAT")
+        given["backing"] = "source/backing.wav"
+    sf.write(str(work / "silence.wav"), np.zeros((n, 2), dtype="int16"), 44100, subtype="PCM_16")
+    sf.write(str(work / "audio.wav"), sums["instrumental"] + vocals if has_music else vocals, 44100, subtype="FLOAT")
+    sums.clear()
+    return finish(song_dir, work, {
+        "source_hash": "stems:" + h.hexdigest(),
+        "type": "stems",
+        "original": None,
+        "original_name": " + ".join(it.get("name", "") for it in items)[:260],
+        "stems_provided": given,
+        "stems_files": [{"name": str(it.get("name", ""))[:260], "role": it["role"], "length": round(sec, 3),
+                         **({"offset": round(float(it["offset"]), 3)} if it.get("offset") else {})}
+                        for it, sec in zip(items, lengths)],
+        **({"stems_fit_to_music": True} if fit else {}),
+        **({} if has_music else {"vocals_only": True}),
+    }, None)
+
+
 def finish(song_dir: Path, work: Path, record: dict, video: Path | None) -> dict:
     audio = work / "audio.wav"
     info = probe(audio)
@@ -321,32 +464,47 @@ def finish(song_dir: Path, work: Path, record: dict, video: Path | None) -> dict
     return record
 
 
+def old_sources(song_dir: Path) -> list[Path]:
+    """Old sources set aside by re-imports: source.old, or source.old.<id> when a leftover source.old could
+    not be removed (Windows: OneDrive or an indexer holding it; moving onto it then fails with WinError 5).
+    Newest first."""
+    found = [p for p in song_dir.glob("source.old*") if p.is_dir()]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
 def recover_source(song_dir: Path) -> None:
     """An earlier re-import stopped between moving the old source aside and putting the new one in place:
-    put the old one back (if the new one did arrive, the old copy is only left over)."""
-    target, old = song_dir / "source", song_dir / "source.old"
-    if old.is_dir():
-        if target.exists():
-            shutil.rmtree(old, ignore_errors=True)
-        else:
-            os.replace(old, target)
+    put the old one back (if the new one did arrive, the old copies are only left over)."""
+    target = song_dir / "source"
+    olds = old_sources(song_dir)
+    if olds and not target.exists():
+        best = next((p for p in olds if (p / "source.json").is_file()), olds[0])
+        replace_retry(best, target)
+        olds.remove(best)
+    for p in olds:
+        shutil.rmtree(p, ignore_errors=True)
 
 
 def commit_source(song_dir: Path, work: Path) -> None:
     """Put the new source in place. The old one is only deleted once the new one is there; if putting it in
     place fails, the old one is put back (re-importing used to delete it first, so a failure lost the song's
-    audio)."""
-    target, old = song_dir / "source", song_dir / "source.old"
+    audio). Moves wait for Windows locks (a player still reading the audio, OneDrive syncing the files just
+    written); a leftover source.old that cannot be removed is stepped around, not moved onto."""
+    target = song_dir / "source"
     recover_source(song_dir)
+    old = song_dir / "source.old"
+    if old.exists():
+        old = song_dir / f"source.old.{uuid.uuid4().hex[:8]}"
     if target.exists():
-        os.replace(target, old)
+        replace_retry(target, old, attempts=60)
     try:
-        os.replace(work, target)
+        replace_retry(work, target, attempts=60)
     except BaseException:
         if old.is_dir() and not target.exists():
-            os.replace(old, target)
+            replace_retry(old, target, attempts=60)
         raise
-    shutil.rmtree(old, ignore_errors=True)
+    for p in old_sources(song_dir):
+        shutil.rmtree(p, ignore_errors=True)
 
 
 def main() -> None:
@@ -358,8 +516,13 @@ def main() -> None:
             record = import_youtube(song_dir, data.get("url", ""))
         elif data.get("mode") == "youtube_video":
             record = fetch_youtube_video(song_dir)
+        elif data.get("mode") == "stems":
+            record = import_stems(song_dir, list(data.get("files") or []), bool(data.get("fit")))
         else:
             record = import_file(song_dir, Path(data["path"]), data.get("original_name", "file"))
+    except StemsMismatch as exc:
+        shutil.rmtree(song_dir / "source.importing", ignore_errors=True)
+        protocol.fail("stems_length_mismatch", str(exc))
     except ValueError as exc:
         shutil.rmtree(song_dir / "source.importing", ignore_errors=True)
         protocol.fail(str(exc))
