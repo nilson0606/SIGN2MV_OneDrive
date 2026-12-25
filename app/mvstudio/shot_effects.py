@@ -5,11 +5,17 @@ import math
 
 PARTICLES = ("rain", "snow", "petals", "leaves", "dust", "meteor")
 ENVIRONMENT = ("water", "mist", "curtain", "foliage")
-REGIONS = PARTICLES + ENVIRONMENT
-# Order is shared with shot_effects.glsl.
+SKY = ("aurora", "lightning", "starlight", "fireworks", "rainbow", "sky_lanterns")
+FLOATING = ("fireflies", "embers", "bubbles", "bokeh_lights", "smoke", "confetti", "hearts", "dandelion")
+ATMOSPHERE = ("candlelight", "caustics", "heat_haze", "lens_flare", "passing_light", "neon_glow", "glass_rain", "old_film")
+# Effects with a clock but no wind or travel side.
+UNDIRECTED = {"breathing", "lightning", "starlight", "fireworks", "candlelight", "caustics", "heat_haze",
+              "rainbow", "lens_flare", "neon_glow", "old_film"}
+REGIONS = PARTICLES + ENVIRONMENT + SKY + FLOATING + ATMOSPHERE
+# Order is shared with shot_effects.glsl. "gaze" stays last: the shader reads the keys before it.
 KEYS = ("light_drift", "bloom", "lens_breath", *REGIONS, "foreground", "spatial", "breathing", "hair", "gaze")
 SPEED = {"light_drift", *REGIONS, "foreground", "breathing", "hair"}
-DIRECTION = SPEED.difference({"breathing"}) | {"spatial"}
+DIRECTION = (SPEED - UNDIRECTED) | {"spatial"}
 MODES = ("director", "auto", "off")
 # A single placed meteor: path, timing in seconds of the photo run, and an optional
 # disc that removes a meteor already painted into the picture.

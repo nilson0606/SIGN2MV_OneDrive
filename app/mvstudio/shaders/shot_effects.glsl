@@ -1,15 +1,20 @@
 // Source-space effects, before title, spectrum and lyric composition.
 // fx packs (enveloped strength, seconds * speed, direction, has region).
-uniform int fxFlags;
-uniform vec4 fx[17], fxBox[10];
+// One bit per effect: 0-30 in fxFlags, the rest in fxFlags2.
+uniform int fxFlags, fxFlags2;
+uniform vec4 fx[39], fxBox[32];
 uniform vec3 fxHead[2];
 // Placed meteor: from.xy, to.xy | on, delay s, duration s, run s | erase x, y, radius, on.
 uniform vec4 meteorPath, meteorTime, meteorErase;
 uniform sampler2D people;
-bool enabled(int k) { return (fxFlags & (1 << k)) != 0; }
+bool enabled(int k) { return k<31 ? (fxFlags & (1 << k)) != 0 : (fxFlags2 & (1 << (k-31))) != 0; }
 const int LIGHT_DRIFT=0, BLOOM=1, BREATH_LENS=2, RAIN=3, SNOW=4,
           PETALS=5, LEAVES=6, DUST=7, METEOR=8, WATER=9, MIST=10, CLOTH=11,
-          TREE=12, FOREGROUND=13, TRAVEL=14, CHEST=15, HAIR=16;
+          TREE=12, AURORA=13, LIGHTNING=14, STARLIGHT=15, FIREWORKS=16,
+          RAINBOW=17, LANTERNS=18, FIREFLIES=19, EMBERS=20, BUBBLES=21, BOKEH=22,
+          SMOKE=23, CONFETTI=24, HEARTS=25, DANDELION=26, CANDLE=27, CAUSTICS=28,
+          HEAT_HAZE=29, FLARE=30, PASSING=31, NEON=32, GLASS_RAIN=33, OLD_FILM=34,
+          FOREGROUND=35, TRAVEL=36, CHEST=37, HAIR=38;
 const float TAU = 6.2831853;
 const vec2 aspect = vec2(1.7777778, 1.);
 float boxMask(int k, vec2 p) {
@@ -39,6 +44,7 @@ vec2 depthTravel(vec2 p) {
     vec2 next = q + s*orbit*(.008 + .019*z);
     return mix(q,next,1.-smoothstep(.035,.18,abs(sampleDepth(next)-z)));
 }
+// #include shot_effects_more.glsl
 vec2 materialPoint(vec2 p, vec3 mat, float shield) {
     vec2 offset = vec2(0.);
     if (enabled(WATER)) {
@@ -64,6 +70,7 @@ vec2 materialPoint(vec2 p, vec3 mat, float shield) {
         float leafMask = mix(green,1.,f.w)*boxMask(TREE,p)*(1.-shield);
         offset += f.x*leafMask*vec2(.0024*branch+.00064*leaf, .001*leaf-.0007*branch);
     }
+    if (enabled(HEAT_HAZE)) offset += heatHaze(p, shield);
     if (enabled(CHEST) || enabled(HAIR)) {
         for(int i=0;i<2;i++) {
             vec3 head = fxHead[i];
@@ -279,9 +286,31 @@ vec3 foregroundEdge(vec3 c,vec2 p,float shield) {
     return mix(c,shade*.44,f.x*min(.86,mass)*smoothstep(.0,.26,.38-x)*(1.-shield));
 }
 vec3 finishEffects(vec3 c,vec2 p,float z,float shield) {
+    // Sky lights sit behind the mist, air and foreground.
+    if(enabled(RAINBOW)) c=rainbow(c,p,z,shield);
+    if(enabled(STARLIGHT)) c=starlight(c,p,z,shield);
+    if(enabled(AURORA)) c=aurora(c,p,z,shield);
+    if(enabled(LIGHTNING)) c=lightning(c,p,z,shield);
+    if(enabled(FIREWORKS)) c=fireworks(c,p,z,shield);
+    if(enabled(LANTERNS)) c=skyLanterns(c,p,z,shield);
     c = cloudLight(c,p,z,shield);
+    if(enabled(CAUSTICS)) c=caustics(c,p,shield);
+    if(enabled(NEON)) c=neonGlow(c,p,z,shield);
+    if(enabled(PASSING)) c=passingLight(c,p,z,shield);
     for(int k=RAIN;k<=DUST;k++) if(enabled(k)) c=scatter(c,k,p,z,shield);
     if(enabled(METEOR)) c=meteors(c,p,z,shield);
+    if(enabled(CANDLE)) c=candlelight(c,p,z,shield);
+    if(enabled(SMOKE)) c=smoke(c,p,z,shield);
+    if(enabled(EMBERS)) c=embers(c,p,z,shield);
+    if(enabled(FIREFLIES)) c=fireflies(c,p,z,shield);
+    if(enabled(DANDELION)) c=dandelion(c,p,z,shield);
+    if(enabled(CONFETTI)) c=confetti(c,p,z,shield);
+    if(enabled(HEARTS)) c=hearts(c,p,z,shield);
+    if(enabled(BUBBLES)) c=bubbles(c,p,z,shield);
+    if(enabled(BOKEH)) c=bokehLights(c,p,shield);
     if(enabled(FOREGROUND)) c=foregroundEdge(c,p,shield);
+    if(enabled(FLARE)) c=lensFlare(c,p,shield);
+    if(enabled(GLASS_RAIN)) c=glassRain(c,p,shield);
+    if(enabled(OLD_FILM)) c=oldFilm(c,p,shield);
     return c;
 }

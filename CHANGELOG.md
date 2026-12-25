@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+- MV, **22 more GPU shot effects** (40 in all; `app/mvstudio/shaders/shot_effects_more.glsl`): 極光 `aurora`, 閃電 `lightning`,
+  星光閃爍 `starlight`, 煙火 `fireworks`, 彩虹 `rainbow`, 天燈 `sky_lanterns`, 螢火蟲 `fireflies`, 火星 `embers`, 泡泡 `bubbles`,
+  散景光斑 `bokeh_lights`, 煙霧 `smoke`, 彩紙 `confetti`, 愛心 `hearts`, 蒲公英 `dandelion`, 燭火光 `candlelight`,
+  水光波影 `caustics`, 熱浪 `heat_haze`, 鏡頭眩光 `lens_flare`, 掠過車燈 `passing_light`, 霓虹光 `neon_glow`,
+  玻璃雨珠 `glass_rain`, 老電影 `old_film`. All take a region and a speed. The first 18 render exactly as before.
+  - Director Rule 2.3 lists them, and now tells the AI director to use effects wherever a picture supports one
+    and to plan every picture from its lyrics and its effects together.
+
 ## v1.2.0 (2026-12-20)
 
 Run `install.bat` once after updating if you want the optional hair and clothing mask model (it is also offered by

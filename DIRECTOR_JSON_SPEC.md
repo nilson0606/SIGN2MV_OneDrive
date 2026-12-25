@@ -2,7 +2,7 @@
 
 Give this same Rule to the AI director **before** generating images for each song. Supply the exact recording to be rendered, its title and any confirmed lyrics, timings, creative brief or existing artwork. A SIGN2MV template is optional. No prior lyric import or Whisper pass is needed.
 
-**Creative freedom.** Choose the visual language, story or abstraction, casting, locations, rhythm, framing, focus and effects within the user's brief. A chorus can revisit an image or transform it. An instrumental can feature a face. A single image can carry several lines. There are no quotas for cuts, faces, scenery, camera moves or effects. Examples illustrate the format and optional techniques only.
+**Creative freedom.** Choose the visual language, story or abstraction, casting, locations, rhythm, framing, focus and effects within the user's brief. A chorus can revisit an image or transform it. An instrumental can feature a face. A single image can carry several lines. There are no quotas for cuts, faces, scenery or camera moves. Use the GPU effects wherever a picture supports one (Section 2.3). Examples illustrate the format and optional techniques only.
 
 **Delivery contract.** In the usual `external` workflow the AI director leads analysis, design, image production, inspection and script delivery. SIGN2MV assembles the supplied material. Deliver the actual images inside `分鏡/` (or the named `source_folder`) and a UTF-8 `<song_title>_director.json` alongside that folder. Save only valid `sign2mv.director.v1` JSON in the file, without Markdown or commentary. The user may load the master separately or put it beside the folder and supply its filename in `audio`. Use `prompt` or `hybrid` when local generation is requested.
 
@@ -16,8 +16,9 @@ Give this same Rule to the AI director **before** generating images for each son
 - Listen to the entire final master. Verify vocal entries, repeats, pauses, instrumentals and ending against this version. If you cannot hear it, request verified timed cues and exact duration. Never invent timestamps or lyrics.
 - For external delivery, make or use actual 16:9 pictures (recommended 1920x1080 PNG) without baked-in titles, subtitles, logos or watermarks. Place them in `source_folder` (default `分鏡/`). Open and inspect every final image before deciding camera, focus and overlays. Deliver both pictures and JSON.
 - Before delivery, parse the file and check every cue, scene and filename. Cover 0 seconds through master end continuously. Each end equals the next start. Instrumentals have empty text. An intentional hold can span many cues with the same scene and photo.
-- Framing and optional effects
-  - Inspect each finished scene and direct appropriate GPU effects in `shots[i].effects` (Section 2.3). Choose freely from light, lens, particles, environment, spatial and portrait techniques. Leave scenes still when appropriate. Never trigger weather from lyrics alone.
+- **Plan every picture from its lyrics and its GPU effects together (分鏡生成要同時考慮歌詞與特效).** For each shot decide, before generating: what the line means and feels like, which effects from Section 2.3 will carry it, and what the picture must contain for them (open sky, a window, a flame, water, dark areas, free space around the face). Write that into the image prompt, generate, then set `shots[i].effects` on the finished picture. Never finish the pictures first and add effects afterwards.
+- Framing and GPU effects
+  - Inspect each finished scene and direct appropriate GPU effects in `shots[i].effects` (Section 2.3). Use an effect whenever the picture supports one (能用則用), choosing among all 40: light, lens, particles, environment, sky, floating accents, atmosphere, spatial and portrait. Leave `effects` out only when nothing fits or stillness is a deliberate choice. Weather must fit the picture, never the lyrics alone.
   - Protect important details from the bottom 18% and top-left overlay when visible.
   - Micro-expressions (`micro_expr: true`) work best on a clear front-to-3/4 portrait with open eyes.
   - For a dual-screen memory echo (`echo`), leave space for the overlay and keep faces clear of the seam.
@@ -35,13 +36,32 @@ Give this same Rule to the AI director **before** generating images for each son
 ## 0.5 From recording to delivery
 
 1. **Map the performance.** Listen from the first sample through the tail. Identify sung lines, pickups, repetitions, breaks, solos, tempo changes and dynamics. Preserve confirmed words and timing anchors. Resolve conflicts with the master before finalizing. If audio access is unavailable, use a verified cue sheet with the exact duration or request the missing information. Never substitute another recording or evenly distribute guessed times.
-2. **Design the film.** The lyric clock tells you when words appear. Choose independently when the picture changes. Hold a frame, return to it, introduce contrast or cut wherever it serves the song. Give changing lyrics and instrumental passages distinct timing rows even when the picture holds.
+2. **Design the film.** The lyric clock tells you when words appear. Choose independently when the picture changes. Hold a frame, return to it, introduce contrast or cut wherever it serves the song. Give changing lyrics and instrumental passages distinct timing rows even when the picture holds. Plan lyrics, picture and effects as one decision for each shot (see "Lyrics and effects shape the picture" below).
 3. **Make and inspect the images.** Open every final file and review the sequence, including planned crops and transitions. Check for unintended character drift, malformed details, occlusion and accidental softness. Deliberate silhouettes, defocus and changes of identity or style are valid. If a reveal is intended, verify detail exists at its sharp phase. Revise the image or shot when needed. Decide manual motion, focus targets and overlays from the finished pixels. Recheck after replacing a file.
 4. **Assemble and verify.** Write the JSON, then run the checklist in Section 3.1 against the actual files and song. If assets or inspection tools are missing, state what remains outside the JSON and label partial output as a draft. Never claim an unperformed check.
 
-### Image preparation and optional effect guidance
+### Lyrics and effects shape the picture (分鏡生成要同時考慮歌詞與特效)
 
-Use the framing suggestions for the effects you choose. Unused effects place no demands on the subject or art style.
+**分鏡生成時，必須同時考慮歌詞與特效，不可先把圖全部畫完，再回頭加特效。** Work through these steps for every shot before generating its image, in every mode (`external`, `prompt` and `hybrid`):
+
+1. **Lyric.** Read the line in its context. Note its meaning, feeling, time and place, and its role in the song. Instrumental rows take theirs from the music and the neighbouring lines.
+2. **Effect.** Choose one to three keys from Section 2.3 that express that feeling and could exist in that place. A lyric is a reason to consider an effect, the picture is what allows it. If the line speaks of rain, plan an outdoor or window picture that can hold rain, or choose another effect.
+3. **Picture.** Compose for the chosen effects and write their needs into the image prompt. Generate the setting, not the effect itself: painted streaks, drops, sparks, lanterns or meteors stay frozen beside the moving ones.
+4. **Check.** Open the finished image. Confirm it serves the lyric and leaves the effect its place, then set `region`, `light_xy`, timing and amount from the actual pixels. If the effect has no room, change the effect or generate the image again.
+
+| Planned effects | What the picture needs |
+|---|---|
+| `aurora`, `starlight`, `fireworks`, `sky_lanterns`, `meteor`, `lightning` | A wide, open sky in the upper part, dark and free of painted stars, fireworks or bolts. Subject low or to one side. |
+| `rainbow` | Open daylight sky after rain, without a painted rainbow. |
+| `glass_rain`, `rain`, `passing_light` | A large window or a clear outdoor area. For `glass_rain` keep the pane free of painted drops. |
+| `candlelight`, `embers`, `smoke`, `lens_flare` | A visible source: flame, fire, cup, incense or low sun, with darker space around or above it. |
+| `fireflies`, `bokeh_lights`, `neon_glow` | A dim scene with dark areas beside the subject. |
+| `petals`, `leaves`, `snow`, `dust`, `bubbles`, `confetti`, `hearts`, `dandelion` | Free air around the face and a calm background so the small shapes read. |
+| `water`, `caustics`, `mist`, `foliage`, `curtain`, `hair`, `heat_haze` | The material itself, large enough to see: water, distance, leaves, hanging cloth, loose hair, hot ground. |
+
+### Image preparation and effect guidance
+
+Use the framing suggestions for the effects you choose.
 
 1. **Resolution & Format (`external` mode)**
    - Aspect ratio **16:9**, recommended **`1920x1080` RGB PNG** (lossless; JPEG/WebP also accepted and auto-converted).
@@ -56,7 +76,7 @@ Use the framing suggestions for the effects you choose. Unused effects place no 
    - **Depth separation for rack focus (`rack`)**: give shots clear foreground, midground, and background layers (e.g., rain-streaked glass, lantern, shoulder, doorway) so Depth Anything V2 produces natural cinematic bokeh.
    - **Continuity**: check recurring characters, wardrobe and lighting against the intended continuity, including deliberate changes of time, place or identity.
 4. **Local Generation Tips (`prompt` / `hybrid` mode with FLUX.2 klein 4B)**
-   - Write `shots[i].prompt` in concise, vivid **English** describing subject, lens, lighting, weather, and mood (never include text/subtitle words).
+   - Write `shots[i].prompt` in concise, vivid **English** describing subject, lens, lighting, weather, and mood (never include text/subtitle words). Derive it from the lyric **and** the effects planned for the shot: describe the sky, window, flame, water, dark area or free space those effects need.
    - Choose `people` for the intended composition. Omit it for an unrestricted subject.
 
 ---
@@ -201,9 +221,16 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 
 ---
 
-### 2.3 Directing GPU effects by scene (optional)
+### 2.3 Directing GPU effects by scene (use them wherever they fit)
 
-**AI director, consider these techniques for every image.** Listen for a musical reason, inspect the finished picture and decide what should move, what should remain still and where the viewer should look. When an effect supports the scene, write it into `shots[i].effects` yourself. Do not leave all decisions to the renderer. A quiet shot with no effects is a valid choice. You may carry a motif across shots, deliberately break realism, or build a contrast between verses. No prescribed genre, sequence, count or intensity applies.
+**AI director, consider these techniques for every image.** Listen for a musical reason, inspect the finished picture and decide what should move, what should remain still and where the viewer should look. When an effect supports the scene, write it into `shots[i].effects` yourself. Do not leave all decisions to the renderer. You may carry a motif across shots, deliberately break realism, or build a contrast between verses. No prescribed genre, sequence or intensity applies.
+
+**能用則用：畫面撐得起的特效，就主動用上。** Using effects is the default, leaving them out is the exception.
+
+- Go through the whole table for every image and ask which keys the picture can carry: its light, air, water, sky, glass, fire, fabric, hair and depth. If at least one fits, write it. Leave `effects` out only when nothing fits, when the user asks for a still picture, or when a deliberate hold serves the music.
+- One to three compatible effects usually make a rich shot: for example one light, one thing in the air and one small movement of the subject. Keep one of them leading and give the others lower amounts (`0.2` to `0.45`).
+- Vary the choice over the film. Let quiet verses use gentle keys (`light_drift`, `dust`, `starlight`, `bokeh_lights`, `breathing`) and save the strong ones (`lightning`, `fireworks`, `confetti`, `old_film`, `neon_glow`) for a chorus, a break, a memory or a turn in the story.
+- An effect must still make sense in the picture. No rain inside a room, no stars in daylight, no flare without a light. Stylised or surreal films may break this on purpose.
 
 - Reconcile the song, the actual weather, available light, depth and subject. A lyric mentioning rain does not put rain inside a room. For example, frame a window and confine rain to the view through it. Follow the same wind across connected shots unless the story changes.
 - Compose for the effect before generating, then inspect the actual files. Leave room for any moving foreground. Require visible material for water, fabric, hair or foliage. Protect eyes, mouth, subtitles and important details through the tightest crop. For a portrait reveal preserve a readable sharp phase. Do not add a blur patch to imitate a focus pull.
@@ -225,6 +252,28 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 | | `mist` | Slowly drifting haze, strongest in the distance. Keep the subject readable. |
 | | `curtain` | Gentle anchored fabric movement. Mark the hanging cloth precisely, excluding frames and people. |
 | | `foliage` | Wind through attached foliage. Mark the canopy or bushes, avoiding trunks and buildings. |
+| Sky | `aurora` | Slowly folding green and violet curtains of light in a night sky. Dreams, longing, fantasy, northern landscapes. |
+| | `lightning` | A distant bolt with branches, one weaker echo and light inside the clouds, about every 4 s at normal speed. Storms, conflict, a hard musical hit. Do not use it on quiet scenes or raise its speed for long stretches. |
+| | `starlight` | Twinkling stars, only on dark sky. Quiet nights, wishes, memory. |
+| | `fireworks` | Shells climb, burst in different colours and fall. Festivals, New Year, reunion, a final chorus. Needs open night sky. |
+| | `rainbow` | A soft arc that gathers over a few seconds. After rain, hope, relief. The arc fills the `region`, so mark the sky area it should span. |
+| | `sky_lanterns` | Glowing paper lanterns rising far away. Prayer, Lantern Festival, missing someone. |
+| Floating accents | `fireflies` | Yellow-green points wander, glow and rest. Summer night, woods, riverside, childhood. |
+| | `embers` | Orange sparks rise and die out toward the top. Campfire, forge, battlefield, burning letters. Start the `region` at the fire. |
+| | `bubbles` | Transparent soap bubbles with rainbow rims float upward. Childhood, sweetness, underwater play. |
+| | `bokeh_lights` | Large soft out-of-focus discs drift in front of the scene. City night, romance, memory. Best over dark or blurred areas. |
+| | `smoke` | Curling wisps rise from the bottom of the `region` and thin out. Stage, incense, hot tea, aftermath. Use `mist` for haze in a landscape. |
+| | `confetti` | Coloured paper turns and falls. Celebration, wedding, concert, victory. |
+| | `hearts` | Small translucent hearts float upward. Love songs, confession, playful sweetness. Best on a few shots. |
+| | `dandelion` | White seeds travel on the wind. Parting, longing, spring fields. |
+| Atmosphere | `candlelight` | Warm light flickers around a flame. Candles, oil lamps, fireplace, period interiors. A `region` centres the light on the flame, otherwise `light_xy` is used. |
+| | `caustics` | The bright net that moving water casts on walls, skin or the sea bed. Pool, seaside, underwater, boat cabin. |
+| | `heat_haze` | Rising hot air bends the distance. Summer road, desert, above a fire. People and near objects hold still. |
+| | `lens_flare` | Glow, rays and coloured rings along the line from `light_xy` through the centre. Backlight, sunset, stage lamps. Needs a visible or nearly visible light source. |
+| | `passing_light` | Headlights sweep across a room or street about every 5 s. Late night, waiting, driving. `direction` sets the travel. |
+| | `neon_glow` | Pink light from the left and cyan from the right breathe against each other. City night, retro, electronic songs. |
+| | `glass_rain` | Drops sit on glass and run down, showing the scene upside down inside them. Rainy window, heartbreak. Mark the window, or omit `region` for glass in front of the lens. |
+| | `old_film` | Faded warm print with scratches, dust, grain and slight flicker. Flashback, old photographs, history. Mark a TV or cinema screen to age only that part. |
 | Spatial composition | `foreground` | A soft near layer moving across the edge of frame. Choose the side with free space. |
 | | `spatial` | Depth-dependent camera travel. Leave framing margin and avoid edge tangencies. Omit for a locked viewpoint. |
 | People | `breathing` | Subtle upper-body respiration on a suitable visible portrait. |
@@ -234,8 +283,8 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 **Parameters.** Use a number from `0` to `1` for strength, or an object with `amount` in that range and the following optional controls. Numbers are finite. Use no additional keys.
 
 - `on` and `off` are normalized fractions with `0 <= on < off <= 1`, default `0` and `1`. Boundaries inside a shot ease in or out. Use musical phrasing to choose the interval.
-- `region` is an optional soft-edged rectangle `[left, top, right, bottom]` in the **original image**, from `0` to `1` with origin at top left. Require `left < right` and `top < bottom`. Use only for the six particle and four environment keys. For `curtain` always supply a region. If no image is available to inspect, omit precision-dependent effects until the image exists.
-- `speed` from `0.25` to `2` (default `1`) is available for `light_drift`, particles, environment, `foreground`, `breathing` and `hair`. `direction` of `-1` (left) or `1` (right) is available for the same keys except `breathing`, and for `spatial`. For `foreground` the sign chooses the occupied edge. The lens follows focus travel and gaze follows portrait timing.
+- `region` is an optional soft-edged rectangle `[left, top, right, bottom]` in the **original image**, from `0` to `1` with origin at top left. Require `left < right` and `top < bottom`. Use only for the particle, environment, sky, floating accent and atmosphere keys. The six sky keys and `meteor` draw on distant areas only, so mark the visible sky. For `curtain` always supply a region. If no image is available to inspect, omit precision-dependent effects until the image exists.
+- `speed` from `0.25` to `2` (default `1`) is available for `light_drift`, particles, environment, sky, floating accents, atmosphere, `foreground`, `breathing` and `hair`. `direction` of `-1` (left) or `1` (right) is available for the same keys and for `spatial`, except `breathing`, `lightning`, `starlight`, `fireworks`, `rainbow`, `candlelight`, `caustics`, `heat_haze`, `lens_flare`, `neon_glow` and `old_film`. For `foreground` the sign chooses the occupied edge. The lens follows focus travel and gaze follows portrait timing.
 - `meteor` alone also accepts a **placed meteor** instead of the free-running shower: `from_xy` and `to_xy` (`[x, y]` in the original image, `-0.5` to `1.5` so it may enter or leave the frame; always both), `delay_s` (seconds after the start of the continuous image run, `0` to `600`, default `0`) and `duration_s` (flight time, `0.1` to `30`, default `1.2`). One streak flies once along that line, then the sky stays clear. `erase_head_xy` (`[x, y]`, `0` to `1`) hides a meteor head already painted into the picture by filling a soft disc from the surrounding sky, for the whole image run; `erase_radius` (`0.005` to `0.2` of picture height, default `0.03`) sizes the disc. A painted tail is not removed, so generate the picture without a meteor when possible. `speed` and `direction` do not change a placed meteor.
 - Human motion is independent of optional expressive blinking and mouth movement. Unreliable facial landmarks, unsuitable crops or missing depth can suppress individual effects. Never assume a generated face can be animated. Use a still pose when that best conveys the emotion.
 
@@ -273,7 +322,8 @@ Example of a **shot fragment** for a sheltered portrait, with rain visible only 
 - [ ] Verify every `scene` is an integer from 1 through 99. Map each slot to one image. Check deliberate holds and returns separately from accidental duplicates, especially across the first vocal entrance. Count distinct files separately from timed rows.
 - [ ] For external assets, resolve every `photo` by exact filename in the delivered folder, open each file and check that it shows the intended scene. Verify the stated master filename if included. For local generation, check each required prompt and leave unverified coordinates out.
 - [ ] Check any manual movement and points against actual crops. Check rack direction and timing across a held image. For each echo verify the zero-based donor row, host interval, side and seam. Repeat after edits or reordering.
-- [ ] Review the effect choices in Section 2.3 for each image. Check the directions, materials, regions, strength, continuous timing and face clearance. Keep deliberate stillness. Use only the documented keys and remove any effects accidentally copied from another shot.
+- [ ] For each shot, confirm that the picture serves its lyric and was composed for its effects, with visible room or material for each one.
+- [ ] Review the effect choices in Section 2.3 for each image. Every shot without `effects` has a reason: nothing fits, or the stillness is deliberate. Check the directions, materials, regions, strength, continuous timing and face clearance. Use only the documented keys and remove any effects accidentally copied from another shot.
 
 ---
 

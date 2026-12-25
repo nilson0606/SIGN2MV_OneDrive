@@ -6,11 +6,29 @@ const shotFX = (() => {
     ['光影與鏡頭','Light and lens', [['light_drift','動態光影','Moving light'],['bloom','高光柔暈','Highlight bloom'],['lens_breath','鏡頭呼吸','Lens breathing']]],
     ['空氣與粒子','Particles', [['rain','雨絲','Rain'],['snow','飄雪','Snow'],['petals','花瓣','Petals'],['leaves','落葉','Falling leaves'],['dust','浮塵','Dust'],['meteor','流星','Meteors']]],
     ['環境微動','Environment', [['water','水面波紋','Ripples'],['mist','雲霧','Mist'],['curtain','窗簾','Curtain'],['foliage','樹葉搖曳','Foliage']]],
+    ['天空','Sky', [['aurora','極光','Aurora'],['lightning','閃電','Lightning'],['starlight','星光閃爍','Twinkling stars'],['fireworks','煙火','Fireworks'],['rainbow','彩虹','Rainbow'],['sky_lanterns','天燈','Sky lanterns']]],
+    ['漂浮點綴','Floating accents', [['fireflies','螢火蟲','Fireflies'],['embers','火星','Embers'],['bubbles','泡泡','Bubbles'],['bokeh_lights','散景光斑','Bokeh lights'],['smoke','煙霧','Smoke'],['confetti','彩紙','Confetti'],['hearts','愛心','Hearts'],['dandelion','蒲公英','Dandelion seeds']]],
+    ['氛圍與質感','Atmosphere', [['candlelight','燭火光','Candlelight'],['caustics','水光波影','Water caustics'],['heat_haze','熱浪','Heat haze'],['lens_flare','鏡頭眩光','Lens flare'],['passing_light','掠過車燈','Passing headlights'],['neon_glow','霓虹光','Neon glow'],['glass_rain','玻璃雨珠','Rain on glass'],['old_film','老電影','Old film']]],
     ['前景與空間','Space', [['foreground','前景遮擋','Foreground'],['spatial','空間運鏡','Spatial camera']]],
     ['人物微動','Portrait', [['breathing','人物呼吸','Breathing'],['hair','髮絲','Hair'],['gaze','眼神微動','Gaze']]]
   ];
   const keys = groups.flatMap(g => g[2]);
-  const regionKeys = groups.slice(1,3).flatMap(g => g[2].map(k => k[0]));
+  const regionKeys = groups.slice(1,6).flatMap(g => g[2].map(k => k[0]));
+  const undirected = ['bloom','lens_breath','breathing','gaze','lightning','starlight','fireworks','rainbow','candlelight','caustics','heat_haze','lens_flare','neon_glow','old_film'];
+  const tips = {
+    meteor: ['流星只出現在遠景夜空，人物與近景不受影響。建議框出天空；速度越快越頻繁，方向決定往左或往右劃過。','Meteors appear only in the distant sky and spare people and the near scene. Mark the sky; higher speed means more frequent meteors, direction sets left or right travel.'],
+    foreground: ['方向決定遮擋出現的畫面邊緣。','Direction selects the occupied edge.'],
+    lens_flare: ['光圈從分鏡的 light_xy 光源點排開，未指定時由程式判斷光源。','The flare starts at the light_xy of the shot, or at the light found in the picture.'],
+    candlelight: ['框選火焰周圍，光會以框的中心搖曳。未框選時以畫面的主要光源為準。','Mark the area around the flame: the light flickers from its centre. Without a region it uses the main light in the picture.'],
+    glass_rain: ['框出窗戶時雨珠貼在窗上。未框選時像拍攝鏡頭前的玻璃。','Mark a window to put the drops on it. Without a region the glass is in front of the lens.'],
+    heat_haze: ['只扭動遠景，人物與近景保持穩定。','Bends the distance only. People and near objects hold still.'],
+    passing_light: ['約每 5 秒掃過一次，方向決定燈光行進方向。','One pass about every 5 seconds. Direction sets its travel.'],
+    lightning: ['約每 4 秒一次，只打在遠景天空。建議框出天空。','About one strike every 4 seconds, in the distant sky only. Mark the sky.'],
+    smoke: ['煙從框選範圍的底部升起，往上變淡。','Smoke rises from the bottom of the region and thins out.'],
+    old_film: ['可框出畫面中的電視或銀幕，只讓那裡變成老電影。','Mark a TV or screen in the picture to age only that part.']
+  };
+  for (const k of ['aurora','starlight','fireworks','rainbow','sky_lanterns'])
+    tips[k] = ['只出現在遠景天空，人物與近景不受影響。建議框出天空。','Appears only in the distant sky and spares people and the near scene. Mark the sky.'];
   const label = k => {const row = keys.find(a => a[0] === k); return row ? T(row[1],row[2]) : k};
   const strength = v => typeof v === 'object' ? v.amount : v;
   const pct = v => Math.round(100*v);
@@ -42,7 +60,7 @@ const shotFX = (() => {
     $('Save').disabled = $('Policy').value==='follow' && !Object.hasOwn(own,k);
     $('Params').hidden = !custom;
     $('RateBox').hidden = ['bloom','lens_breath','spatial','gaze'].includes(k);
-    $('DirBox').hidden = ['bloom','lens_breath','breathing','gaze'].includes(k);
+    $('DirBox').hidden = undirected.includes(k);
     const url = seg && segPhotoUrl(seg);
     $('Crop').hidden = !custom || !regionKeys.includes(k) || !url;
     if (!$('Crop').hidden) $('Image').firstElementChild.src = url;
@@ -56,8 +74,7 @@ const shotFX = (() => {
       if (k==='lens_breath') tip = T('鏡頭呼吸隨實際景深轉焦變動。定焦時畫面維持穩定。','Lens breathing follows focus changes. A held focus stays steady.');
       if (k==='spatial') tip = T('需要景深模型與可分辨的前後景。','Requires a depth model and distinct depth layers.');
       if (['hair','gaze','breathing'].includes(k)) tip = T('人物定位或材質辨識不足時自動略過，避免拉扯五官。','Skipped when the face or required material cannot be identified.');
-      if (k==='meteor') tip=T('流星只出現在遠景夜空，人物與近景不受影響。建議框出天空；速度越快越頻繁，方向決定往左或往右劃過。','Meteors appear only in the distant sky and spare people and the near scene. Mark the sky; higher speed means more frequent meteors, direction sets left or right travel.');
-      if (k==='foreground') tip=T('方向決定遮擋出現的畫面邊緣。','Direction selects the occupied edge.');
+      if (tips[k]) tip = T(...tips[k]);
     }
     $('Hint').textContent=tip;
   }
@@ -100,7 +117,7 @@ const shotFX = (() => {
       director ? new Option(T('依導演劇本','Director cues'),'director')
                : new Option(T('手動設定','Manual'),'manual'),
       new Option(director ? T('導演＋本機自動補選','Director + auto') : T('本機自動補選','Local auto'),'auto'),
-      new Option(T('關閉這 18 項特效','Disable all 18 effects'),'off')
+      new Option(T(`關閉這 ${keys.length} 項特效`,`Disable all ${keys.length} effects`),'off')
     );
     if (mode==='auto'||mode==='off') $('Mode').value=mode;
     $('Edit').hidden=mode==='off';

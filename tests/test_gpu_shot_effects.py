@@ -27,22 +27,24 @@ def test_gpu_fx_frames():
             assert session.ctx.error == 'GL_NO_ERROR'
             return np.frombuffer(session.fb_views[0].read(components=3, alignment=1),np.uint8).reshape(1080,1920,3)
 
-        base=render({})
         for name in shot_effects.KEYS:
             spec = dict(amount=.96)
             if name in shot_effects.REGIONS:
                 spec['region'] = [.03,.05,.57,.96]
-            new = render({name:spec})
+            # Lightning and headlights come and go. Look where they are on screen.
+            phase = {'lightning': .23, 'passing_light': .2}.get(name, .48)
+            base = render({}, phase)
+            new = render({name:spec}, phase)
             assert np.any(new != base), f"No pixel change for {name}"
             if name in shot_effects.REGIONS:
                 assert np.array_equal(new[:,1120:],base[:,1120:]), f"Outside source region for {name}"
             if name in ('hair','breathing'):
                 assert np.array_equal(new[307:357,856:1064],base[307:357,856:1064])
-            assert np.array_equal(render({name:dict(spec,on=.67)}),base), f"Early start for {name}"
-            assert np.array_equal(render({name:spec}),new), f"Nondeterministic frame for {name}"
-        assert np.array_equal(render({}),base)
+            assert np.array_equal(render({name:dict(spec,on=.67)}, phase),base), f"Early start for {name}"
+            assert np.array_equal(render({name:spec}, phase),new), f"Nondeterministic frame for {name}"
+        assert np.array_equal(render({}, phase),base)
 
 
 if __name__ == "__main__":
     test_gpu_fx_frames()
-    print("GPU 18 effects, region and timing isolation, portrait protection, deterministic frames passed")
+    print("GPU 40 effects, region and timing isolation, portrait protection, deterministic frames passed")

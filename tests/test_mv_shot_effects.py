@@ -16,10 +16,17 @@ def test_rule_ui_and_director_import_use_one_vocabulary(root):
     doc = (ROOT / 'DIRECTOR_JSON_SPEC.md').read_text(encoding='utf8')
     section = doc.split('### 2.3')[1].split('## 3.')[0]
     fields = re.findall(r'^\|[^|]*\| `([a-z_]+)` \|', section, re.M)
-    assert tuple(fields) == fx.KEYS and len(fields) == 18
+    assert tuple(fields) == fx.KEYS and len(fields) == 40
     ui = (ROOT / 'web/mv/shot-effects.js').read_text(encoding='utf8')
     for field in fields:
         assert f"['{field}','" in ui
+    # The panel offers a region and a direction exactly where the validator accepts them.
+    groups = re.findall(r"^    \['[^']+','[^']+', \[(\[.*?\])\]\],?$", ui, re.M)
+    assert [k for g in groups[1:6] for k in re.findall(r"\['([a-z_]+)','", g)] == list(fx.REGIONS)
+    undirected = re.search(r"undirected = \[(.*?)\]", ui)[1].replace("'", '').split(',')
+    assert set(undirected) == set(fx.KEYS) - fx.DIRECTION
+    page = (ROOT / 'web/mv/index.html').read_text(encoding='utf8')
+    assert '<span class="fx-count">40 種</span>' in page and '第 2.3 節的 40 種' in page
     fragment, example = [json.loads(s) for s in re.findall(r'```json\s*({.*?)```', doc, re.S)]
     example['shots'][0].update(fragment)
     plan = director.normalize_director_payload(example)
@@ -128,3 +135,37 @@ def test_placed_meteor_and_erase():
             fx.validate({'meteor': dict(amount=.5, **bad)})
     with pytest.raises(ValueError, match='不支援'):
         fx.validate({'snow': dict(amount=.5, delay_s=1)})
+
+
+FIRST_18 = ('light_drift', 'bloom', 'lens_breath', 'rain', 'snow', 'petals', 'leaves', 'dust', 'meteor',
+            'water', 'mist', 'curtain', 'foliage', 'foreground', 'spatial', 'breathing', 'hair', 'gaze')
+
+
+def test_effects_are_only_added():
+    assert set(FIRST_18) <= set(fx.KEYS) and fx.KEYS[-1] == 'gaze'
+    old = {k: dict(amount=.5, region=[0, 0, 1, .5]) if k in fx.REGIONS else .5 for k in FIRST_18}
+    assert director.normalize_director_payload({'shots': [{'scene': 1, 'effects': old}]})['shots'][0]['effects'] == old
+
+
+def test_shader_constants_follow_the_key_order():
+    glsl = (ROOT / 'app/mvstudio/shaders/shot_effects.glsl').read_text(encoding='utf8')
+    names = dict(re.findall(r'\b([A-Z_]+)=(\d+)', glsl.split('const int')[1].split(';')[0]))
+    assert sorted(map(int, names.values())) == list(range(fx.KEYS.index('gaze')))
+    short = {'lens_breath': 'BREATH_LENS', 'curtain': 'CLOTH', 'foliage': 'TREE', 'spatial': 'TRAVEL', 'breathing': 'CHEST',
+             'sky_lanterns': 'LANTERNS', 'bokeh_lights': 'BOKEH', 'candlelight': 'CANDLE', 'lens_flare': 'FLARE',
+             'passing_light': 'PASSING', 'neon_glow': 'NEON'}
+    for i, key in enumerate(fx.KEYS[:-1]):
+        assert int(names[short.get(key, key.upper())]) == i, key
+    assert f'fx[{len(fx.KEYS) - 1}], fxBox[{len(fx.REGIONS)}]' in glsl
+
+
+def test_new_effects_round_trip_and_reject_unknown_controls():
+    new = [k for k in fx.KEYS if k not in FIRST_18]
+    assert len(new) == 22
+    cue = {k: dict(amount=.6, region=[.1, 0, .9, .5], speed=.8, on=.1, off=.9) for k in new}
+    assert fx.validate(cue) == cue
+    assert fx.validate({'embers': dict(amount=.5, direction=-1)})
+    with pytest.raises(ValueError, match='不支援 direction'):
+        fx.validate({'fireworks': dict(amount=.5, direction=1)})
+    mask, params, boxes = fx.frame(cue, .5, 2.)
+    assert mask == sum(1 << fx.KEYS.index(k) for k in new) and len(boxes) == len(fx.REGIONS)
