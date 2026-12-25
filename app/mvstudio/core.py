@@ -868,21 +868,21 @@ def render_overlay_rgba(proj: Dict[str, Any], seg: Dict[str, Any]) -> Image.Imag
     if text.strip():
         # [Claude 2026-10-26] 位置計算抽成 subtitle_layout，逐字跳金的金字條用同一套，才會剛好蓋在白字上
         clean_lyric, curr_font, lx, ly = subtitle_layout(text, seg_type)
-        is_instrumental = clean_lyric.startswith("～") or seg_type in ("intro", "interlude", "outro", "solo")
         bbox = ImageDraw.Draw(_layer()).textbbox((0, 0), clean_lyric, font=curr_font)
         lw = bbox[2] - bbox[0]
-        lh = bbox[3] - bbox[1]
-        pad_x, pad_y = 52, 16
+        # [Claude 2026-12-21] 框的上下以字的實際筆畫置中（原本 ly-16 到 ly+lh+20，中文字頂部本身有留白，字看起來偏下）。
+        # 用「國」當基準，各句框高一致；有超出的字（英文下伸部、標點）再往外撐。
+        ref = curr_font.getbbox("國")
+        ink_top, ink_bot = ly + min(ref[1], bbox[1]), ly + max(ref[3], bbox[3])
+        pad_x, pad_y = 52, 18
         sub_box = _layer()
-        ImageDraw.Draw(sub_box).rounded_rectangle([lx - pad_x, ly - pad_y, lx + lw + pad_x, ly + lh + pad_y + 4], radius=16, fill=(10, 14, 24, 215), outline=(235, 195, 115, 240), width=2)
+        ImageDraw.Draw(sub_box).rounded_rectangle([lx - pad_x, ink_top - pad_y, lx + lw + pad_x, ink_bot + pad_y], radius=16, fill=(10, 14, 24, 215), outline=(235, 195, 115, 240), width=2)
         ov = Image.alpha_composite(ov, sub_box)
         stext = _layer()
         draw = ImageDraw.Draw(stext)
         draw.text((lx + 2, ly + 2), clean_lyric, font=curr_font, fill=(0, 0, 0, 255))
-        if is_instrumental:
-            draw.text((lx, ly), clean_lyric, font=curr_font, fill=(255, 235, 160, 255))
-        else:
-            lyric_style.draw(stext, (lx, ly), clean_lyric, curr_font, proj, lyric_style.base_role(proj))
+        # [Claude 2026-12-21] 前奏／間奏／尾奏的字跟歌詞字幕同一套字型、大小與顏色（原本細體 40 號淡金色）
+        lyric_style.draw(stext, (lx, ly), clean_lyric, curr_font, proj, lyric_style.base_role(proj))
         ov = Image.alpha_composite(ov, stext)
     return ov
 
@@ -1681,7 +1681,13 @@ def karaoke_steps(text: str, times: List[Optional[float]]) -> List[Tuple[float, 
 
 
 def karaoke_enabled_for(seg: Dict[str, Any]) -> bool:
-    return _is_plain_lyric(seg) and bool(str(seg.get("text", "")).strip())
+    # [Claude 2026-12-22] 前奏／間奏／尾奏的字也跟歌詞一樣漸變（逐字變色、動態漸層），使用者要求
+    return bool(str(seg.get("text", "")).strip())
+
+
+def karaoke_words_for(seg: Dict[str, Any], words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """[Claude 2026-12-22] 前奏／間奏／尾奏不跟人聲（那段 Whisper 多半是幻聽）：整段平均漸變"""
+    return words if _is_plain_lyric(seg) else []
 
 
 KARAOKE_STRIP_Y, KARAOKE_STRIP_H = 840, 150
@@ -1690,8 +1696,7 @@ KARAOKE_STRIP_Y, KARAOKE_STRIP_H = 840, 150
 def subtitle_layout(text: str, seg_type: str):
     """字幕字型與位置（跟 render_overlay_rgba 完全一樣）"""
     clean = sanitize_no_ai(text, text)
-    inst = clean.startswith("～") or seg_type in ("intro", "interlude", "outro", "solo")
-    font = _font(False, 40) if inst else _font(True, 50)
+    font = _font(True, 50)   # [Claude 2026-12-21] 前奏／間奏／尾奏也用歌詞字幕的字
     bbox = ImageDraw.Draw(Image.new("RGBA", (8, 8))).textbbox((0, 0), clean, font=font)
     return clean, font, (FRAME_W - (bbox[2] - bbox[0])) // 2, FRAME_H - 180
 
@@ -2369,7 +2374,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
                     for _i, _sg in enumerate(timeline):
                         if karaoke_enabled_for(_sg):
                             _clean = subtitle_layout(str(_sg.get("text", "")), str(_sg.get("type", "lyric")))[0]
-                            _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), _words, _lead, _kmode, karaoke_advance(proj))
+                            _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), karaoke_words_for(_sg, _words), _lead, _kmode, karaoke_advance(proj))
                             _st = karaoke_steps(_clean, _tm)
                             if _st:
                                 _kara_steps[_i] = _st
@@ -2568,7 +2573,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any]) -> Dict[str, Any]:
         for _i, _sg in enumerate(timeline):
             if karaoke_enabled_for(_sg):
                 _clean = subtitle_layout(str(_sg.get("text", "")), str(_sg.get("type", "lyric")))[0]
-                _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), _words, _lead, _mode, karaoke_advance(proj))
+                _tm = karaoke_char_times(_clean, float(_sg["start"]), float(_sg["end"]), karaoke_words_for(_sg, _words), _lead, _mode, karaoke_advance(proj))
                 _st = karaoke_steps(_clean, _tm)
                 if _st:
                     kara_steps[_i], kara_text[_i] = _st, _clean

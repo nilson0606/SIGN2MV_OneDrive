@@ -338,7 +338,8 @@
     .live-layer .lv-sub { position: absolute; left: 50%; top: 81.8%; transform: translateX(-50%); max-width: 94%;
       padding: .8cqw 2.7cqw; border-radius: .85cqw; background: rgba(10,14,24,.84); border: 2px solid rgba(235,195,115,.94);
       color: #fff; font-weight: 800; font-size: 2.6cqw; white-space: nowrap; text-shadow: .1cqw .1cqw 0 #000; }
-    .live-layer .lv-sub.inst { color: #ffeba0; font-weight: 400; font-size: 2.1cqw; }
+    /* [Claude 2026-12-21] 字的筆畫在金框裡上下置中（--lv-ink-dy 由 lvInkCenter 依字型量出來） */
+    .live-layer .lv-sub .lyric-ink { transform: translateY(var(--lv-ink-dy, 0)); }
     /* 頻譜位置跟合成一樣：x 600、y 992、720x72（1920x1080 座標） */
     #liveSpec { position: absolute; left: 31.25%; top: 91.85%; width: 37.5%; height: 6.67%; z-index: 4; pointer-events: none; }
     .live-hud { position: absolute; right: 1%; top: 1.5%; z-index: 5; font-size: 12px; color: #fde68a; background: rgba(0,0,0,.55);
@@ -5067,6 +5068,20 @@
         <div class="lv-title">${liveEsc(title)}${badge}</div>
         <div class="lv-credit">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}</div>`;
     }
+    // [Claude 2026-12-21] 中文字的筆畫通常比行框的中線低：量出差多少，讓即時預覽的字在金框裡上下置中（跟合成一樣）
+    (function lvInkCenter() {
+      const fit = () => {
+        const stage = document.querySelector('.live-stage') || document.body;
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = '800 100px ' + getComputedStyle(stage).fontFamily;
+        const m = ctx.measureText('國');
+        if (!m.fontBoundingBoxAscent) return;
+        const dy = ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) - (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent)) / 200;
+        document.documentElement.style.setProperty('--lv-ink-dy', dy.toFixed(3) + 'em');
+      };
+      fit();
+      if (document.fonts) document.fonts.ready.then(fit);
+    })();
     function liveFillLayer(el, idx) {
       const seg = currentProject.timeline[idx]; if (!seg) { el.innerHTML = ''; return; }
       const p = currentProject, type = seg.type || 'lyric', text = String(seg.text || '');
@@ -5080,9 +5095,9 @@
           <div class="c1">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}</div>
           <div class="c2">${sign2mvLabel(p, 'original')}${liveEsc(p.original_singer || '')}${(p.cover_singer || MV_BRAND.singer) ? '　　' + sign2mvLabel(p, 'cover') + liveEsc(p.cover_singer || MV_BRAND.singer) : ''}</div></div>`;
       }
-      const kd = (p.karaoke_enabled !== false && !inst) ? liveKara[idx] : null;
-      if (text.trim() && inst) html += `<div class="lv-sub inst">${liveEsc(text)}</div>`;
-      else if (text.trim()) {
+      // [Claude 2026-12-22] 前奏／間奏／尾奏跟歌詞字幕同一個樣式與漸變（逐字變色、動態漸層）
+      const kd = (p.karaoke_enabled !== false) ? liveKara[idx] : null;
+      if (text.trim()) {
         const follow = !!(kd && kd.text);
         const ink = lyricInk(p,liveEsc(follow ? kd.text : text),follow);
         html += `<div class="lv-sub"${follow ? ' data-kara="' + idx + '"' : ''}>${ink}</div>`;
