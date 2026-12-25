@@ -650,6 +650,8 @@ class GpuFrameSession:
         trans_kind: int = -1,
         trans_s: float = 0.0,
         sign_x: float = 1.0,
+        trans_strength: float = 1.0,
+        trans_softness: float = 0.0,
         echo_params: Optional[Dict[str, Any]] = None,
         ov_a_tex=None,
         ov_b_tex=None,
@@ -684,6 +686,8 @@ class GpuFrameSession:
             transKind=int(trans_kind),
             s=float(trans_s),
             signX=float(sign_x),
+            transStrength=float(trans_strength),
+            transSoftness=float(trans_softness),
             echoStrength=float(ep.get("strength", 0.0)),
             echoPeak=float(ep.get("peak", 1.0)),
             echoSide=float(ep.get("side", 1.0)),
@@ -797,6 +801,7 @@ def render_mv_gpu(
     run_prints: Sequence[Optional[str]] = (),
     header_sig: str = "",
     captions=None,
+    trans_specs: Optional[Sequence[Dict[str, Any]]] = None,
 ) -> Tuple[str, int, int, Dict[str, Any]]:
     """Render full MV on GPU (16-bit ModernGL -> hardware encoder), returning
     (encoder_used, cache_reused, cache_total, stats_dict).
@@ -1258,14 +1263,29 @@ def render_mv_gpu(
             lead=(bounds[first][0]-start)/fps, push_in=bool(views) and area(views[-1]) < .96*area(views[0]),
         )
 
-    def _effective_transition(idx: int) -> Tuple[int, float]:
-        d_ov = line_director[idx]
-        tr_name = str(d_ov.get("transition") or (trans_plan[idx] if idx < len(trans_plan) else "fade"))
-        if cinema_on and not d_ov.get("transition") and tr_name == "fade" and proj.get("transition_mode") in (None, "fixed"):
+    def _effective_transition(idx: int) -> Tuple[int, float, float, float]:
+        sp = trans_specs[idx] if (trans_specs is not None and idx < len(trans_specs)) else None
+        if sp is not None:
+            tr_name = str(sp.get("style") or "fade")
+            explicit = bool(sp.get("explicit_style"))
+            tr_str = float(sp.get("strength", 1.0))
+            tr_soft = float(sp.get("softness", 0.0))
+        else:
+            d_ov = line_director[idx]
+            raw_d = d_ov.get("transition")
+            explicit = bool(raw_d)
+            if isinstance(raw_d, dict):
+                tr_name = str(raw_d.get("style") or (trans_plan[idx] if idx < len(trans_plan) else "fade"))
+                tr_str = float(raw_d.get("strength", 1.0))
+                tr_soft = float(raw_d.get("softness", 0.0))
+            else:
+                tr_name = str(raw_d or (trans_plan[idx] if idx < len(trans_plan) else "fade"))
+                tr_str, tr_soft = 1.0, 0.0
+        if cinema_on and not explicit and tr_name == "fade" and proj.get("transition_mode") in (None, "fixed"):
             # Upgrade plain fade softly in cinema mode when warm mood
             if moods[idx]["warm"] >= 0.65:
                 tr_name = "warmfade"
-        return TRANSITION_INDEX.get(tr_name, 0), (-1.0 if idx % 2 == 1 else 1.0)
+        return TRANSITION_INDEX.get(tr_name, 0), (-1.0 if idx % 2 == 1 else 1.0), tr_str, tr_soft
 
     def _render_frame_bytes(sess: GpuFrameSession, frame_idx: int, line_idx: int) -> bytes:
         fhs, fhe, fte = bounds[line_idx]
@@ -1371,9 +1391,9 @@ def render_mv_gpu(
                     micro_total=max(.5, (r1_b-r0_b)/fps), micro_mood=moods[next_idx]["mood"],
                     micro_strength=micro_strength if animate_b else 0.,
                 )
-                tr_kind, sign_x = _effective_transition(line_idx)
+                tr_kind, sign_x, tr_str, tr_soft = _effective_transition(line_idx)
             else:
-                tr_kind, sign_x = -1, 1.0
+                tr_kind, sign_x, tr_str, tr_soft = -1, 1.0, 1.0, 0.0
 
             oka, ova = _get_ov(line_idx, with_gold_end=True)
             okb, ovb = _get_ov(next_idx, with_gold_end=False)
@@ -1382,7 +1402,7 @@ def render_mv_gpu(
             kara_tex = None
             ov_blend = sm
         else:
-            tr_kind, sign_x, sm = -1, 1.0, 0.0
+            tr_kind, sign_x, sm, tr_str, tr_soft = -1, 1.0, 0.0, 1.0, 0.0
             oka, ova = _get_ov(line_idx, with_gold_end=False)
             ov_a_tex = sess.upload_overlay(oka, ova)
             ov_b_tex = None
@@ -1404,6 +1424,8 @@ def render_mv_gpu(
             trans_kind=tr_kind,
             trans_s=sm,
             sign_x=sign_x,
+            trans_strength=tr_str,
+            trans_softness=tr_soft,
             echo_params=echo_uniforms,
             ov_a_tex=ov_a_tex,
             ov_b_tex=ov_b_tex,
@@ -1433,7 +1455,7 @@ def render_mv_gpu(
                 seg.get("type"), seg.get("text"), seg.get("display"),
                 eff_mplan[run_of[li]], spans[run_of[li]], amounts[run_of[li]], turns.get(run_of[li]),
                 photo_shas.get(pk),
-                trans_plan[li] if li < len(trans_plan) else "",
+                trans_specs[li] if (trans_specs is not None and li < len(trans_specs)) else (trans_plan[li] if li < len(trans_plan) else ""),
                 kara_lookup[li],
                 line_cinema[li],
                 line_director[li],

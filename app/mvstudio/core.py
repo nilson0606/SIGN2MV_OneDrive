@@ -359,6 +359,22 @@ def save_project_dict(proj: Dict[str, Any], *, new_storyboard: bool = False) -> 
         proj["transition_mode"] = "fixed"
     if proj.get("transition_style") is not None and proj.get("transition_style") not in TRANSITION_KEYS:
         proj["transition_style"] = "fade"
+    if proj.get("trans_duration") is not None:
+        try:
+            td = float(proj["trans_duration"])
+            if math.isfinite(td):
+                proj["trans_duration"] = round(max(TRANSITION_DUR_MIN, min(TRANSITION_DUR_MAX, td)), 3)
+            else:
+                proj["trans_duration"] = 0.40
+        except (TypeError, ValueError):
+            proj["trans_duration"] = 0.40
+    for seg in proj.get("timeline", []):
+        if "transition" in seg:
+            clean_tr = normalize_transition_spec(seg.get("transition"), strict=False)
+            if clean_tr is None:
+                seg.pop("transition", None)
+            else:
+                seg["transition"] = clean_tr
     if "spectrum_enabled" in proj:
         proj["spectrum_enabled"] = bool(proj["spectrum_enabled"])
     if "karaoke_enabled" in proj:
@@ -926,8 +942,113 @@ TRANSITION_STYLES = [
 OLD_TRANSITION_COUNT = len(TRANSITION_STYLES)     # what a project without transition_pool draws from
 TRANSITION_STYLES += transitions_more.STYLES      # [2026-12-24] ten more; add new ones at the end only
 TRANSITION_KEYS = [k for k, _ in TRANSITION_STYLES]
+ALL_TRANSITION_KEYS = tuple(TRANSITION_KEYS) + ("warmfade", "softwipe")
+TRANSITION_DUR_MIN, TRANSITION_DUR_MAX = 0.05, 3.0
+TRANSITION_STRENGTH_MIN, TRANSITION_STRENGTH_MAX = 0.0, 2.0
+TRANSITION_SOFTNESS_MIN, TRANSITION_SOFTNESS_MAX = 0.0, 1.0
+_TRANSITION_SPEC_KEYS = frozenset({"style", "duration", "strength", "softness"})
 BLINDS_N = 10
 BLUR_MAX_PX = 20.0   # 1920 寬時的最大模糊半徑
+
+
+def normalize_transition_spec(raw: Any, *, strict: bool = False) -> Optional[Dict[str, Any]]:
+    """Normalize a per-shot transition override (string style or dict with style/duration/strength/softness)."""
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return None
+        return {"style": s if s in ALL_TRANSITION_KEYS else "fade"}
+    if not isinstance(raw, dict):
+        if strict:
+            raise ValueError("必須是轉場名稱字串或包含 style/duration/strength/softness 的物件")
+        return None
+    if not raw:
+        return None
+    if strict:
+        unknown = sorted(set(raw.keys()) - _TRANSITION_SPEC_KEYS)
+        if unknown:
+            raise ValueError(f"不支援的欄位：{', '.join(unknown)}")
+    out: Dict[str, Any] = {}
+    if "style" in raw and raw["style"] is not None and raw["style"] != "":
+        st = str(raw["style"]).strip()
+        if st:
+            if strict and not isinstance(raw["style"], str):
+                raise ValueError("style 必須是字串")
+            out["style"] = st if st in ALL_TRANSITION_KEYS else "fade"
+    for key, lo, hi, label in (
+        ("duration", TRANSITION_DUR_MIN, TRANSITION_DUR_MAX, "duration（秒數）"),
+        ("strength", TRANSITION_STRENGTH_MIN, TRANSITION_STRENGTH_MAX, "strength（強度）"),
+        ("softness", TRANSITION_SOFTNESS_MIN, TRANSITION_SOFTNESS_MAX, "softness（柔化程度）"),
+    ):
+        if key not in raw or raw[key] is None or raw[key] == "":
+            continue
+        val = raw[key]
+        if isinstance(val, bool) or not isinstance(val, (int, float, str)):
+            if strict:
+                raise ValueError(f"{label} 必須是數字")
+            continue
+        try:
+            fv = float(val)
+        except (TypeError, ValueError):
+            if strict:
+                raise ValueError(f"{label} 必須是數字")
+            continue
+        if not math.isfinite(fv):
+            if strict:
+                raise ValueError(f"{label} 必須是有限數值")
+            continue
+        if strict and not (lo <= fv <= hi):
+            raise ValueError(f"{label} 必須介於 {lo} 到 {hi} 之間（目前為 {fv}）")
+        out[key] = round(max(lo, min(hi, fv)), 3)
+    return out or None
+
+
+def transition_specs(proj: Dict[str, Any], timeline: Optional[Sequence[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Resolved per-boundary transition specs (len == max(0, len(tl) - 1)).
+
+    Precedence (field-by-field): project defaults -> director shot override -> manual timeline[i]['transition'].
+    """
+    tl = list(proj.get("timeline") or []) if timeline is None else list(timeline)
+    n = max(0, len(tl) - 1)
+    if n == 0:
+        return []
+    from . import cinema
+    base_plan = transition_plan(proj, n)
+    try:
+        base_dur = float(proj.get("trans_duration", 0.40) or 0.40)
+        if not math.isfinite(base_dur):
+            base_dur = 0.40
+    except (TypeError, ValueError):
+        base_dur = 0.40
+    base_dur = round(max(0.10, min(TRANSITION_DUR_MAX, base_dur)), 3)
+    out: List[Dict[str, Any]] = []
+    for i in range(n):
+        spec: Dict[str, Any] = {
+            "style": base_plan[i],
+            "duration": base_dur,
+            "strength": 1.0,
+            "softness": 0.0,
+            "explicit_style": False,
+        }
+        d_ov = cinema.director_shot_override(proj, i, tl[i])
+        d_spec = normalize_transition_spec(d_ov.get("transition"), strict=False) if isinstance(d_ov, dict) else None
+        if d_spec:
+            for k in ("style", "duration", "strength", "softness"):
+                if k in d_spec:
+                    spec[k] = d_spec[k]
+            if "style" in d_spec:
+                spec["explicit_style"] = True
+        m_spec = normalize_transition_spec(tl[i].get("transition"), strict=False) if isinstance(tl[i], dict) else None
+        if m_spec:
+            for k in ("style", "duration", "strength", "softness"):
+                if k in m_spec:
+                    spec[k] = m_spec[k]
+            if "style" in m_spec:
+                spec["explicit_style"] = True
+        out.append(spec)
+    return out
 
 
 def _mix32(x: int) -> int:
@@ -984,18 +1105,27 @@ def transition_steps(trans_duration: float, fps: int = 60) -> int:
     return max(1, int(round(float(trans_duration) * int(fps))))
 
 
-def frame_bounds(durations: Sequence[float], trans_duration: float, fps: int,
+def frame_bounds(durations: Sequence[float], trans_duration: Union[float, Sequence[float]], fps: int,
                  transitions: bool = True) -> List[Tuple[int, int, int]]:
     """[SIGN2MV 2026-11-29] Per line of the MV: (first frame of its hold, first frame of the transition out of
     it, first frame of the next line). Found from the running time, so nothing drifts: every picture of every
     list starts on a whole frame and lasts whole frames. Before, the lists gave seconds (0.0333 for one frame
     at 30 fps, holds of any length): two transition pictures could land on one frame and one was lost (the
     picture jumped), and the gold text strip drifted from the pictures under it. The last line (and every line
-    of a lyric video, which has no transitions) has no transition: its last two numbers are equal."""
+    of a lyric video, which has no transitions) has no transition: its last two numbers are equal.
+    Supports either a scalar global trans_duration or a per-boundary sequence of durations."""
     out: List[Tuple[int, int, int]] = []
     pos, last = 0.0, len(durations) - 1
+    per_boundary = isinstance(trans_duration, (list, tuple))
     for i, d in enumerate(durations):
-        tr = float(trans_duration) if (transitions and i != last) else 0.0
+        if transitions and i != last:
+            if per_boundary:
+                raw_tr = float(trans_duration[i]) if i < len(trans_duration) else 0.40
+                tr = min(max(0.0, raw_tr), max(0.0, float(d) - 0.05))
+            else:
+                tr = float(trans_duration)
+        else:
+            tr = 0.0
         hold = float(d) if tr == 0.0 else max(0.05, float(d) - tr)
         out.append((int(round(pos * fps)), int(round((pos + hold) * fps)), int(round((pos + hold + tr) * fps))))
         pos += hold + tr
@@ -1037,76 +1167,234 @@ def _grids(h: int, w: int):
         return _GRID_CACHE[key]
 
 
-def apply_bg_transition(style: str, A: np.ndarray, B: np.ndarray, s: float) -> np.ndarray:
-    """照片轉場：A＝前一張、B＝下一張（float32 HxWx3），s＝0..1（已平滑）。回傳 float32。"""
+def _soft_ease(s: float, softness: float) -> float:
+    if softness <= 1e-6:
+        return s
+    sm = s * s * s * (s * (s * 6.0 - 15.0) + 10.0)
+    return s + (sm - s) * softness
+
+
+def _smoothstep_arr(a, b, x):
+    span = max(1e-6, b - a) if np.isscalar(a) and np.isscalar(b) else np.maximum(1e-6, b - a)
+    t = np.clip((x - a) / span, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _sample_shift_x(arr: np.ndarray, dx: np.ndarray) -> np.ndarray:
+    h, w = arr.shape[:2]
+    xx = (np.arange(w, dtype=np.float32)[None, :] + 0.5) / w
+    u = np.clip(xx + dx, 0.0, 1.0) * w - 0.5
+    u = np.clip(u, 0.0, w - 1.0)
+    x0 = u.astype(np.int32)
+    x1 = np.minimum(x0 + 1, w - 1)
+    fx = (u - x0)[..., None]
+    return arr[:, x0[0]] * (1.0 - fx) + arr[:, x1[0]] * fx if dx.ndim == 0 else (
+        np.take_along_axis(arr, x0[..., None], axis=1) * (1.0 - fx)
+        + np.take_along_axis(arr, x1[..., None], axis=1) * fx
+    )
+
+
+def _sample_shift_y(arr: np.ndarray, dy: float) -> np.ndarray:
+    h, w = arr.shape[:2]
+    yy = (np.arange(h, dtype=np.float32)[:, None] + 0.5) / h
+    v = np.clip(yy + dy, 0.0, 1.0) * h - 0.5
+    v = np.clip(v, 0.0, h - 1.0)
+    y0 = v.astype(np.int32)
+    y1 = np.minimum(y0 + 1, h - 1)
+    fy = (v - y0)[..., None]
+    return arr[y0[:, 0]] * (1.0 - fy) + arr[y1[:, 0]] * fy
+
+
+def apply_bg_transition(style: str, A: np.ndarray, B: np.ndarray, s: float,
+                        strength: float = 1.0, softness: float = 0.0, sign_x: float = 1.0) -> np.ndarray:
+    """照片轉場：A＝前一張、B＝下一張（float32 HxWx3），s＝0..1（已平滑）。支援 strength (0..2) 與 softness (0..1)。"""
+    if s <= 0.00001:
+        return A
+    if s >= 0.99999:
+        return B
+    st = max(TRANSITION_STRENGTH_MIN, min(TRANSITION_STRENGTH_MAX, float(strength)))
+    sf = max(TRANSITION_SOFTNESS_MIN, min(TRANSITION_SOFTNESS_MAX, float(softness)))
     if style in transitions_more.KEYS:
-        return transitions_more.apply(style, A, B, s)
+        return transitions_more.apply(style, A, B, s, strength=st, softness=sf)
     h, w = A.shape[:2]
+    q = _soft_ease(float(s), sf)
+    q_s = q + (q * q * (3.0 - 2.0 * q) - q) * (st - 1.0) if st > 1.0 else q
     if style == "fade":
-        return A * (1 - s) + B * s
-    if style == "fadeblack":
-        return A * (1 - 2 * s) if s < 0.5 else B * (2 * s - 1)
-    if style == "fadewhite":
-        return A + (255.0 - A) * (2 * s) if s < 0.5 else 255.0 + (B - 255.0) * (2 * s - 1)
+        return A * (1.0 - q_s) + B * q_s
+    if style in ("fadeblack", "fadewhite"):
+        target = 0.0 if style == "fadeblack" else 255.0
+        if abs(st - 1.0) < 1e-4 and sf < 1e-4:
+            if style == "fadeblack":
+                return A * (1.0 - 2.0 * q) if q < 0.5 else B * (2.0 * q - 1.0)
+            return A + (255.0 - A) * (2.0 * q) if q < 0.5 else 255.0 + (B - 255.0) * (2.0 * q - 1.0)
+        hold = max(0.0, st - 1.0) * 0.25
+        edge = max(0.05, 0.5 - hold)
+        w_lin = max(0.0, min(1.0, (0.5 - abs(q - 0.5)) / edge))
+        w_sm = w_lin * w_lin * (3.0 - 2.0 * w_lin)
+        wf = w_lin * (1.0 - sf) + w_sm * sf
+        src = A if q < 0.5 else B
+        through = src * (1.0 - wf) + target * wf
+        if st < 1.0:
+            base = A * (1.0 - q) + B * q
+            return base * (1.0 - st) + through * st
+        return through
     if style in ("slideleft", "slideright"):
-        off = int(round(s * w))
-        out = np.empty_like(A)
+        if sf < 1e-4 and abs(st - 1.0) < 1e-4:
+            off = int(round(q * w))
+            out = np.empty_like(A)
+            if style == "slideleft":
+                out[:, :w - off] = A[:, off:]
+                out[:, w - off:] = B[:, :off]
+            else:
+                out[:, off:] = A[:, :w - off]
+                out[:, :off] = B[:, w - off:]
+            return out
+        off = round(q_s * w) / float(w)
+        xx = (np.arange(w, dtype=np.float32)[None, :] + 0.5) / w
         if style == "slideleft":
-            out[:, :w - off] = A[:, off:]
-            out[:, w - off:] = B[:, :off]
+            cut = 1.0 - off
+            sA = _sample_shift_x(A, np.float32(off))
+            sB = _sample_shift_x(B, np.float32(-(1.0 - off)))
+            d = xx - cut
         else:
-            out[:, off:] = A[:, :w - off]
-            out[:, :off] = B[:, w - off:]
+            cut = off
+            sA = _sample_shift_x(A, np.float32(-off))
+            sB = _sample_shift_x(B, np.float32(1.0 - off))
+            d = cut - xx
+        if sf >= 1e-4:
+            fw = 0.14 * sf * math.sin(math.pi * q_s)
+            m = _smoothstep_arr(-fw, fw, d)[..., None] if fw > 1e-5 else (d >= 0.0).astype(np.float32)[..., None]
+        else:
+            m = (d >= 0.0).astype(np.float32)[..., None]
+        out = sA * (1.0 - m) + sB * m
+        if st < 1.0:
+            base = A * (1.0 - q) + B * q
+            return base * (1.0 - st) + out * st
         return out
     if style in ("slideup", "slidedown"):
-        off = int(round(s * h))
-        out = np.empty_like(A)
+        if sf < 1e-4 and abs(st - 1.0) < 1e-4:
+            off = int(round(q * h))
+            out = np.empty_like(A)
+            if style == "slideup":
+                out[:h - off] = A[off:]
+                out[h - off:] = B[:off]
+            else:
+                out[off:] = A[:h - off]
+                out[:off] = B[h - off:]
+            return out
+        off = round(q_s * h) / float(h)
+        yy = (np.arange(h, dtype=np.float32)[:, None] + 0.5) / h
         if style == "slideup":
-            out[:h - off] = A[off:]
-            out[h - off:] = B[:off]
+            cut = 1.0 - off
+            sA = _sample_shift_y(A, off)
+            sB = _sample_shift_y(B, -(1.0 - off))
+            d = yy - cut
         else:
-            out[off:] = A[:h - off]
-            out[:off] = B[h - off:]
+            cut = off
+            sA = _sample_shift_y(A, -off)
+            sB = _sample_shift_y(B, 1.0 - off)
+            d = cut - yy
+        if sf >= 1e-4:
+            fw = 0.14 * sf * math.sin(math.pi * q_s)
+            m = _smoothstep_arr(-fw, fw, d)[..., None] if fw > 1e-5 else (d >= 0.0).astype(np.float32)[..., None]
+        else:
+            m = (d >= 0.0).astype(np.float32)[..., None]
+        out = sA * (1.0 - m) + sB * m
+        if st < 1.0:
+            base = A * (1.0 - q) + B * q
+            return base * (1.0 - st) + out * st
         return out
-    if style in ("dooropen",):
-        out = B.copy()
-        half = w // 2
-        off = int(round(s * half))
-        if off < half:
-            out[:, 0:half - off] = A[:, off:half]
-            out[:, half + off:] = A[:, half:w - off]
+    if style == "dooropen":
+        if sf < 1e-4 and abs(st - 1.0) < 1e-4:
+            out = B.copy()
+            half = w // 2
+            off = int(round(q * half))
+            if off < half:
+                out[:, 0:half - off] = A[:, off:half]
+                out[:, half + off:] = A[:, half:w - off]
+            return out
+        half = float(w // 2)
+        off = round(q_s * half) / float(w)
+        xx = (np.arange(w, dtype=np.float32)[None, :] + 0.5) / w
+        dx = np.abs(xx - 0.5)
+        left_mask = (xx < 0.5)[..., None]
+        sA_l = _sample_shift_x(A, np.float32(off))
+        sA_r = _sample_shift_x(A, np.float32(-off))
+        sA = np.where(left_mask, sA_l, sA_r)
+        if sf >= 1e-4:
+            fw = 0.14 * sf * math.sin(math.pi * q_s)
+            mA = _smoothstep_arr(-fw, fw, dx - off)[..., None] if fw > 1e-5 else (dx >= off).astype(np.float32)[..., None]
+        else:
+            mA = (dx >= off).astype(np.float32)[..., None]
+        out = B * (1.0 - mA) + sA * mA
+        if st < 1.0:
+            base = A * (1.0 - q) + B * q
+            return base * (1.0 - st) + out * st
         return out
     if style == "zoomin":
-        return _scale_center(A, 1.0 + 0.3 * s) * (1 - s) + B * s
+        return _scale_center(A, 1.0 + 0.3 * st * q) * (1.0 - q) + B * q
     if style == "zoomout":
-        return A * (1 - s) + _scale_center(B, 1.3 - 0.3 * s) * s
+        return A * (1.0 - q) + _scale_center(B, 1.0 + 0.3 * st * (1.0 - q)) * q
     if style == "blur":
-        return _blur(A, s * BLUR_MAX_PX * w / 1920.0) * (1 - s) + _blur(B, (1 - s) * BLUR_MAX_PX * w / 1920.0) * s
+        rad = BLUR_MAX_PX * st * w / 1920.0
+        extra = 0.25 * sf * math.sin(math.pi * q)
+        return _blur(A, (q + extra) * rad) * (1.0 - q) + _blur(B, ((1.0 - q) + extra) * rad) * q
     xx, yy, dist, theta = _grids(h, w)
     R = float(np.hypot(w / 2.0, h / 2.0))
+    if style == "warmfade":
+        xn = (xx + 0.5) / w
+        yn = (yy + 0.5) / h
+        x = xn if sign_x > 0.0 else (1.0 - xn)
+        c = A * (1.0 - q) + B * q
+        spread = 0.398 * (1.0 + 1.2 * sf)
+        f = math.sin(math.pi * q) * np.exp(-((x - 0.29 * yn - 1.25 * q + 0.32) / spread) ** 2)
+        tint = np.float32([0.146, 0.101, 0.072])
+        return np.clip(c + tint * (st * f)[..., None] * (255.0 - np.clip(c, 0.0, 255.0)), 0.0, 255.0)
+    if style == "softwipe":
+        xn = (xx + 0.5) / w
+        yn = (yy + 0.5) / h
+        x = xn if sign_x > 0.0 else (1.0 - xn)
+        grain = 0.012 * np.cos(xn * 9.0 + yn * 6.0) * math.sin(math.pi * q) * min(st, 1.5)
+        span = 0.82 / (1.0 + 1.4 * sf)
+        lo = 0.04 + 0.25 * max(0.0, st - 1.0)
+        hi = 0.96 - 0.25 * max(0.0, st - 1.0)
+        k = _smoothstep_arr(lo, hi, q * (1.0 + span) - span * x + grain)
+        if st < 1.0:
+            k = q + (k - q) * st
+        k = k[..., None]
+        return A * (1.0 - k) + B * k
     if style == "wipe_lr":
-        m = xx + 0.5 < s * w
+        f = (xx + 0.5) / w
     elif style == "wipe_rl":
-        m = xx + 0.5 > (1 - s) * w
+        f = 1.0 - (xx + 0.5) / w
     elif style == "wipe_tb":
-        m = yy + 0.5 < s * h
+        f = (yy + 0.5) / h
     elif style == "circleopen":
-        m = dist < s * R
+        f = dist / R
     elif style == "circleclose":
-        m = ~(dist < (1 - s) * R)
+        f = 1.0 - dist / R
     elif style == "hblinds":
         band = h / BLINDS_N
-        m = np.mod(yy + 0.5, band) < s * band
+        f = np.mod(yy + 0.5, band) / band
     elif style == "vblinds":
         band = w / BLINDS_N
-        m = np.mod(xx + 0.5, band) < s * band
+        f = np.mod(xx + 0.5, band) / band
     elif style == "diagonal":
-        m = ((xx + 0.5) / w + (yy + 0.5) / h) < 2 * s
+        f = ((xx + 0.5) / w + (yy + 0.5) / h) * 0.5
     elif style == "radial":
-        m = theta < s
+        f = theta
     else:
-        return A * (1 - s) + B * s
-    return np.where(m[..., None], B, A)
+        return A * (1.0 - q_s) + B * q_s
+    if sf < 1e-4:
+        m = ((f <= q_s) if style == "circleclose" else (f < q_s)).astype(np.float32)
+    else:
+        fw = (0.35 if style in ("hblinds", "vblinds") else 0.22) * sf
+        edge = q_s * (1.0 + 2.0 * fw) - fw
+        m = 1.0 - _smoothstep_arr(edge - fw, edge + fw, f)
+    if st < 1.0:
+        m = q + (m - q) * st
+    m = m[..., None]
+    return A * (1.0 - m) + B * m
 
 
 def _premul_overlay(ov: Image.Image) -> Tuple[np.ndarray, np.ndarray]:
@@ -1118,9 +1406,11 @@ def _premul_overlay(ov: Image.Image) -> Tuple[np.ndarray, np.ndarray]:
 
 def _compose_transition_fast(style: str, bgA_arr: np.ndarray, bgB_arr: Optional[np.ndarray],
                              premA: np.ndarray, aA: np.ndarray, premB: np.ndarray, aB: np.ndarray,
-                             s: float, same_photo: bool) -> Image.Image:
+                             s: float, same_photo: bool, strength: float = 1.0,
+                             softness: float = 0.0, sign_x: float = 1.0) -> Image.Image:
     """Bit-identical accelerated version of compose_transition_frame using precomputed arrays."""
-    bg = bgA_arr if (same_photo or bgB_arr is None) else apply_bg_transition(style, bgA_arr, bgB_arr, s)
+    bg = bgA_arr if (same_photo or bgB_arr is None) else apply_bg_transition(
+        style, bgA_arr, bgB_arr, s, strength=strength, softness=softness, sign_x=sign_x)
     prem = premA * (1.0 - s) + premB * s
     alpha = aA * (1.0 - s) + aB * s
     out = bg * (1.0 - alpha) + prem
@@ -1128,13 +1418,15 @@ def _compose_transition_fast(style: str, bgA_arr: np.ndarray, bgB_arr: Optional[
 
 
 def compose_transition_frame(style: str, bgA: Image.Image, bgB: Image.Image, ovA: Image.Image, ovB: Image.Image,
-                             s: float, same_photo: bool) -> Image.Image:
+                             s: float, same_photo: bool, strength: float = 1.0,
+                             softness: float = 0.0, sign_x: float = 1.0) -> Image.Image:
     """轉場中的一格：照片依樣式轉場（同一張照片就不轉），文字層用淡入淡出（premultiplied 混合，標題不會閃）"""
     A = np.asarray(bgA, dtype=np.float32)
     B = None if same_photo else np.asarray(bgB, dtype=np.float32)
     premA, aA = _premul_overlay(ovA)
     premB, aB = _premul_overlay(ovB)
-    return _compose_transition_fast(style, A, B, premA, aA, premB, aB, s, same_photo)
+    return _compose_transition_fast(style, A, B, premA, aA, premB, aB, s, same_photo,
+                                    strength=strength, softness=softness, sign_x=sign_x)
 
 
 
@@ -1264,7 +1556,8 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
                     old_sigs: Dict[str, Any], new_sigs: Dict[str, Any], concat_lines: List[str],
                     bg_cache: Dict[Any, Image.Image], overlay: Callable[[int], Image.Image],
                     gold_at: Optional[Callable[[int], int]], fps: int = 60,
-                    line_slices: Optional[Dict[str, Any]] = None) -> Tuple[str, List[Tuple[int, int, Any]]]:
+                    line_slices: Optional[Dict[str, Any]] = None,
+                    tspecs: Optional[Sequence[Dict[str, Any]]] = None) -> Tuple[str, List[Tuple[int, int, Any]]]:
     """The two streams of an MV whose photos move.
     concat_lines gets the photo stream: each line's photo alone for its hold (ffmpeg moves it), then the
     transition frames drawn here (photos at their pose, text fading as always). The text stream (a concat
@@ -1277,7 +1570,8 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
     FPS = int(fps)
     RATE = rate_line(FPS)
     last = len(base_frames) - 1
-    bounds = frame_bounds([bf[5] for bf in base_frames], trans_duration, FPS)
+    tr_durs = [float(sp["duration"]) for sp in tspecs] if tspecs is not None else trans_duration
+    bounds = frame_bounds([bf[5] for bf in base_frames], tr_durs, FPS)
     spans: List[Tuple[int, int]] = []                # per run: first and end frame the photo is seen
     for r, i0 in enumerate(run_first):
         i1 = run_first[r + 1] - 1 if r + 1 < len(run_first) else last
@@ -1319,11 +1613,16 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
                 line_text[idx].append((text_paths[idx], fhe - fhs))
             if idx == last or fte <= fhe:
                 continue
-            style = plan[idx]
+            sp = tspecs[idx] if (tspecs is not None and idx < len(tspecs)) else None
+            style = sp["style"] if sp else plan[idx]
+            pair_dur = float(sp["duration"]) if sp else trans_duration
+            pair_str = float(sp["strength"]) if sp else 1.0
+            pair_soft = float(sp["softness"]) if sp else 0.0
+            pair_sign_x = -1.0 if idx % 2 == 1 else 1.0
             rb = run_of[idx + 1]
             same = rb == r
             update_progress(True, "render", 30 + int((idx + 1) / n_pairs * 35),
-                            f"✨ [階段 2/4] 正在生成 {trans_duration:.2f}s 轉場（{dict(TRANSITION_STYLES).get(style, style)}），照片跟著運鏡 ({idx + 1}/{n_pairs} 組)", "")
+                            f"✨ [階段 2/4] 正在生成 {pair_dur:.2f}s 轉場（{dict(TRANSITION_STYLES).get(style, style)}），照片跟著運鏡 ({idx + 1}/{n_pairs} 組)", "")
             n_tr = fte - fhe
             pieces.append((fhe, fte, None))
             line_pieces[idx].append((fhe, fte, None))
@@ -1331,9 +1630,12 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
             line_text[idx].append((empty, n_tr))
             steps = [(k, fhe + k - 1, fhe + k) for k in range(1, n_tr + 1)]       # one picture per frame
             gold_end = gold_at(idx) if gold_at else 0
-            sig = "|".join([str(base_frames[idx][6]), str(base_frames[idx + 1][6]), style, f"{trans_duration:.3f}", str(trans_steps),
-                            str(int(same)), f"{amt}", f"e{int(eased)}", repr(mplan[r]), repr(mplan[rb]), f"{n_tr}", f"k{gold_end}",
-                            f"{fhe - spans[r][0]},{spans[r][1] - spans[r][0]},{fhe - spans[rb][0]},{spans[rb][1] - spans[rb][0]}"])
+            sig_parts = [str(base_frames[idx][6]), str(base_frames[idx + 1][6]), style, f"{pair_dur:.3f}", str(n_tr),
+                         str(int(same)), f"{amt}", f"e{int(eased)}", repr(mplan[r]), repr(mplan[rb]), f"{n_tr}", f"k{gold_end}",
+                         f"{fhe - spans[r][0]},{spans[r][1] - spans[r][0]},{fhe - spans[rb][0]},{spans[rb][1] - spans[rb][0]}"]
+            if abs(pair_str - 1.0) >= 1e-4 or pair_soft >= 1e-4:
+                sig_parts.append(f"p{pair_str:.3f},{pair_soft:.3f}")
+            sig = "|".join(sig_parts)
             key = f"mtrans_{idx:03d}"
             new_sigs[key] = sig
             paths = [os.path.join(frames_dir, f"mtrans_{idx:03d}_{k:02d}.png") for k, _, _ in steps]
@@ -1354,7 +1656,8 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
                     wa = motion.warp(bgA, at(r, mid))
                     A_arr = np.asarray(wa, dtype=np.float32)
                     B_arr = None if same else np.asarray(motion.warp(bgB, at(rb, mid)), dtype=np.float32)
-                    _compose_transition_fast(style, A_arr, B_arr, premA, aA, premB, aB, sm, same).save(out_p, compress_level=1)
+                    _compose_transition_fast(style, A_arr, B_arr, premA, aA, premB, aB, sm, same,
+                                             strength=pair_str, softness=pair_soft, sign_x=pair_sign_x).save(out_p, compress_level=1)
 
                 if workers == 1 or len(steps) <= 2:
                     for item in zip(steps, paths):
@@ -2409,10 +2712,11 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
             _gpu_ok, _gpu_info = False, str(_g_exc)
         if _gpu_ok:
             try:
-                _tr_dur = max(0.1, float(proj.get("trans_duration", 0.40) or 0.40))
+                _tspecs = transition_specs(proj, timeline)
+                _tr_durs = [sp["duration"] for sp in _tspecs]
                 _durs = [max(0.1, float(s["end"]) - float(s["start"])) for s in timeline]
-                _bounds = frame_bounds(_durs, _tr_dur, FPS, transitions=True)
-                _tplan = transition_plan(proj, max(0, len(timeline) - 1))
+                _bounds = frame_bounds(_durs, _tr_durs, FPS, transitions=True)
+                _tplan = [sp["style"] for sp in _tspecs]
 
                 _kara_on = not captions and bool(proj.get("karaoke_enabled", True))
                 _kara_steps: Dict[int, List[Tuple[float, int]]] = {}
@@ -2442,10 +2746,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                     return n
 
                 _positions: List[Tuple[float, float]] = []
-                _pos = 0.0
-                for _i, _d in enumerate(_durs):
-                    _positions.append((_pos, _pos + _d))
-                    _pos += (max(0.05, _d - _tr_dur) + _tr_dur) if _i < len(_durs) - 1 else _d
+                for _i, (_fhs, _fhe, _fte) in enumerate(_bounds):
+                    _positions.append((_fhs / float(FPS), _fte / float(FPS)))
                 _spec_ranges = spectrum_ranges(timeline, _positions) if proj.get("spectrum_enabled", True) else []
                 _spec_color = spectrum_color_hex(proj)
                 _attempts = [a for a in RENDER_ENCODERS if a[0] == "libx264" or not os.environ.get("SIGN2MV_FORCE_CPU")]
@@ -2472,6 +2774,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                     m_amt=m_amt,
                     eased=motion.ease(proj),
                     trans_plan=_tplan,
+                    trans_specs=_tspecs,
                     kara_on=_kara_on,
                     kara_frames_fn=_g_kara_frames,
                     gold_end_fn=_g_gold_end,
@@ -2607,9 +2910,11 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
     concat_lines = []
     TRANS_DURATION = max(0.1, float(proj.get("trans_duration", 0.40) or 0.40))
     TRANS_STEPS = transition_steps(TRANS_DURATION, FPS)
-    bounds = frame_bounds([bf[5] for bf in base_frames], TRANS_DURATION, FPS, transitions=not lyric_video)
+    tspecs = transition_specs(proj, timeline)
+    tr_durs = [sp["duration"] for sp in tspecs]
+    bounds = frame_bounds([bf[5] for bf in base_frames], tr_durs, FPS, transitions=not lyric_video)
     total_trans_pairs = max(1, len(base_frames) - 1)
-    plan = transition_plan(proj, max(0, len(base_frames) - 1))
+    plan = [sp["style"] for sp in tspecs]
 
     # [Claude 2026-10-26] 逐字跳金（使用者：一個字一個字跳金）：每句算出每個字變金的時間；
     # 停留畫面用另一條透明「金字條」影片疊上去（不用每個字重畫整張圖）；轉場畫面則把當下已變金的字畫進去
@@ -2653,7 +2958,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                                                   motion.ease(proj), plan,
                                                   TRANS_DURATION, TRANS_STEPS, frames_dir, old_sigs, new_sigs, concat_lines,
                                                   bg_cache, _overlay, _gold_end if kara_on else None, FPS,
-                                                  line_slices=line_slices)
+                                                  line_slices=line_slices, tspecs=tspecs)
         m_head = motion_head(m_pieces, m_amt, motion.ease(proj), FPS, 3 if kara_on else 2)
     else:
         line_photo_nm: List[List[Tuple[str, int]]] = [[] for _ in base_frames]
@@ -2674,21 +2979,28 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                             update_progress(True, "render", 65, "✨ [階段 2/4] 沒有照片：不做轉場，歌詞直接換句", "")
                         _hold_line(curr_path, fhe - fhs, idx)
                         continue
-                    style = plan[idx]
+                    sp = tspecs[idx] if idx < len(tspecs) else {"style": "fade", "duration": TRANS_DURATION, "strength": 1.0, "softness": 0.0}
+                    style = sp["style"]
+                    pair_dur = float(sp["duration"])
+                    pair_str = float(sp["strength"])
+                    pair_soft = float(sp["softness"])
+                    pair_sign_x = -1.0 if idx % 2 == 1 else 1.0
                     style_label = dict(TRANSITION_STYLES).get(style, style)
                     pct = 30 + int((idx + 1) / total_trans_pairs * 35)
+                    n_tr = fte - fhe                                   # one picture per frame of the transition
                     update_progress(
                         True, "render", pct,
-                        f"✨ [階段 2/4] 正在生成 {TRANS_DURATION:.2f}s 轉場（{style_label}）({idx + 1}/{total_trans_pairs} 組)",
-                        f"已合成 {(idx + 1) * TRANS_STEPS}/{total_trans_pairs * TRANS_STEPS} 張過渡幀"
+                        f"✨ [階段 2/4] 正在生成 {pair_dur:.2f}s 轉場（{style_label}）({idx + 1}/{total_trans_pairs} 組)",
+                        f"正在合成 {n_tr} 張過渡幀"
                     )
                     next_path, next_sc, next_scp, _, _, _, next_sig = base_frames[idx + 1]
                     # [Claude 2026-10-26] 以實際照片檔判斷（間奏用專屬照片時，跟同 Scene 的歌詞段要照常轉場）
                     same_photo = (curr_scp == next_scp) if (curr_scp or next_scp) else (curr_sc == next_sc)
                     _hold_line(curr_path, fhe - fhs, idx)
-                    n_tr = fte - fhe                                   # one picture per frame of the transition
 
-                    pair_sig = f"{curr_sig}_{next_sig}_{style}_{TRANS_DURATION:.3f}_{n_tr}_{int(same_photo)}"
+                    pair_sig = f"{curr_sig}_{next_sig}_{style}_{pair_dur:.3f}_{n_tr}_{int(same_photo)}"
+                    if abs(pair_str - 1.0) >= 1e-4 or pair_soft >= 1e-4:
+                        pair_sig += f"_p{pair_str:.3f}_{pair_soft:.3f}"
                     gold_end = _gold_end(idx) if kara_on else 0
                     if gold_end:
                         pair_sig += f"_k{gold_end}"
@@ -2710,7 +3022,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                         def _draw_nm(item):
                             step, tp = item
                             sm = 0.5 - 0.5 * math.cos((step / float(n_tr)) * math.pi)
-                            _compose_transition_fast(style, A_arr, B_arr, premA, aA, premB, aB, sm, same_photo).save(tp, compress_level=1)
+                            _compose_transition_fast(style, A_arr, B_arr, premA, aA, premB, aB, sm, same_photo,
+                                                     strength=pair_str, softness=pair_soft, sign_x=pair_sign_x).save(tp, compress_level=1)
 
                         items = list(enumerate(trans_paths, start=1))
                         if workers == 1 or len(items) <= 2:
@@ -2750,13 +3063,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
     # 原本的備援把 cmd[9]（音檔路徑）換成 libx264、cmd[11] 換成 veryfast，必失敗；而且兩次都不檢查結果。
     tmp_out = os.path.splitext(output_mv)[0] + ".rendering.mp4"
 
-    # 成品裡每段的位置（跟 concat 一樣從 0 累加）
-    positions: List[Tuple[float, float]] = []
-    _pos = 0.0
-    for _i, _bf in enumerate(base_frames):
-        _d = _bf[5]
-        positions.append((_pos, _pos + _d))
-        _pos += (max(0.05, _d - TRANS_DURATION) + TRANS_DURATION) if _i < len(base_frames) - 1 and not lyric_video else _d
+    # 成品裡每段的位置（跟 frame_bounds 一致）
+    positions: List[Tuple[float, float]] = [(_fhs / float(FPS), _fte / float(FPS)) for _fhs, _fhe, _fte in bounds]
     spec_ranges = spectrum_ranges(timeline, positions) if proj.get("spectrum_enabled", True) else []
 
     # 金字條影片：跟照片串同樣的時間切法；停留時照每個字的時間換圖，轉場期間是空的（轉場畫面自己帶金字）

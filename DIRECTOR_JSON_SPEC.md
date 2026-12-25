@@ -201,7 +201,7 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
   - `waterline`: normalized Y horizon for water reflection (`0.0` if none)
   - `face`: `true` | `false` (whether a clear portrait subject is present)
 - **Transitions, Rack Focus & Micro-Expression**:
-  - `transition`: how this shot changes into the next picture. One name string from the table in Section 2.2.1. Do NOT use numeric codes.
+  - `transition`: how this shot changes into the next picture. Either one name string from the table in Section 2.2.1 (e.g. `"filmburn"`), OR an object with optional per-shot parameters: `{"style": "filmburn", "duration": 1.1, "strength": 0.75, "softness": 0.60}` (`duration`: `0.05`–`3.0` s, default project `trans_duration`; `strength`: `0.0`–`2.0`, default `1.0`; `softness`: `0.0`–`1.0`, default `0.0`). Do NOT use numeric codes.
   - `rack`: `false` or `{"on": 0.14, "off": 0.54, "reverse": false}`
   - `micro_expr`: `true` | `false` (enable/disable safety-gated portrait micro-expression on this shot)
 - **Dual-Screen Memory Overlay (`echo`)**:
@@ -227,7 +227,14 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 
 ### 2.2.1 Choosing a transition
 
-`transition` on a shot is the change **from this shot to the next one**. It applies only where the picture changes: put it on the last row that holds an image. The last shot of the film has none. All changes share the project's transition length (0.4 s by default). Omit the field to leave the choice to the project setting. Use the exact lowercase names below; an unknown name is drawn as `fade`.
+`transition` on a shot is the change **from this shot to the next one**. It applies only where the picture changes: put it on the last row that holds an image. The last shot of the film has none. By default, changes share the project's transition length (`0.4` s by default). To fine-tune a single boundary, pass an object instead of a string—for example `{"style": "filmburn", "duration": 1.1, "strength": 0.75, "softness": 0.6}`—where any omitted key falls back to the project setting:
+
+- `style`: lowercase name from the table below (an unknown name is drawn as `fade`).
+- `duration`: transition length in seconds (`0.05`–`3.0`; clamped to `shot_duration - 0.05` so holds never collapse and audio timing never drifts). Default: project `trans_duration`.
+- `strength`: transition effect intensity (`0.0`–`2.0`; default `1.0`). Lower values soften toward a clean dissolve; higher values accentuate flash/zoom/blur/ripple/glow/wipe contrast.
+- `softness`: edge feathering & ease smoothing (`0.0`–`1.0`; default `0.0`). Raises edge softness on wipes/shapes/slides/blinds and applies smoother quintic easing.
+
+Omit `transition` entirely to leave the choice to the project setting. Use the exact lowercase names below; an unknown name is drawn as `fade`.
 
 | Name | What the viewer sees and when it suits |
 |---|---|

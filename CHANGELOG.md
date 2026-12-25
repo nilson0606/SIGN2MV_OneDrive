@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- MV, **per-shot transition parameters** (`duration`, `strength`, `softness`): customize each boundary's transition style, duration (`0.05`–`3.00` s), intensity (`0.0`–`2.0`), and edge/easing softness (`0.0`–`1.0`) via the new `🎛️ 逐鏡轉場` modal (with looping live preview canvas) or per-row `🎞️` buttons in the timeline editor, and via object syntax in `director.json` (`"transition": {"style": "filmburn", "duration": 1.1, "strength": 0.75, "softness": 0.6}`).
+  - Implemented consistently across `app/mvstudio/core.py` (`normalize_transition_spec`, `transition_specs`, per-boundary `frame_bounds`), `app/mvstudio/transitions_more.py`, `app/mvstudio/shaders/transitions.frag`, `app/mvstudio/shaders/transitions_more.glsl`, `app/mvstudio/gpu_render.py`, `app/mvstudio/director.py`, `app/api_mv.py`, `web/mv/transitions-gl.js`, and `web/mv/index.html` (`tests/test_mv_transition_params.py`). Default `(strength=1.0, softness=0.0)` matches prior renders identically.
 - `DIRECTOR_JSON_SPEC.md` §0 & §2.2.1: clarified that `transition` is selectable across all 32 names and should match each scene's mood/context while maintaining variety across the film (avoiding monotonous repeated `fade` joins).
 - `DIRECTOR_JSON_SPEC.md` §2.3: added a validator-verified **118-recipe Parameter Variations table** (`參數變身配方`) showing how `color`, `size`, `density`, `speed`, `direction`, `region`, and `on`/`off` transform the 40 GPU effects into 100+ distinct looks, backed by `test_rule_parameter_variations_all_validate()` in `tests/test_mv_shot_effects.py`.
 - MV, **22 more GPU shot effects** (40 in all; `app/mvstudio/shaders/shot_effects_more.glsl`): 極光 `aurora`, 閃電 `lightning`,

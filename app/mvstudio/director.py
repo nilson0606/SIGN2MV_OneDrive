@@ -547,12 +547,20 @@ def _normalize_shot(
             "reverse": bool(rack.get("reverse", False)),
         }
 
-    # Transition
+    # Transition (string style, legacy int, or dict with style/duration/strength/softness)
     tr = raw.get("transition")
-    if isinstance(tr, int):
+    if isinstance(tr, int) and not isinstance(tr, bool):
         out["transition"] = _MY_SONG_TRANS.get(tr, "fade")
-    elif isinstance(tr, str) and tr.strip():
-        out["transition"] = tr.strip()
+    elif tr is not None and tr != "":
+        try:
+            tr_spec = core.normalize_transition_spec(tr, strict=True)
+        except ValueError as exc:
+            raise ValueError(f"第 {idx + 1} 段 transition 欄位無效：{exc}") from None
+        if tr_spec:
+            if set(tr_spec.keys()) == {"style"}:
+                out["transition"] = tr_spec["style"]
+            else:
+                out["transition"] = tr_spec
 
     # Dual-screen independent-motion echo overlay
     ev = raw.get("echo")
@@ -824,6 +832,7 @@ def _copy_cuts(timeline):
     for row in rows:
         row.pop("fx_manual", None)
         row.pop("fx_print", None)
+        row.pop("transition", None)
     return rows
 
 
@@ -1270,6 +1279,15 @@ def build_director_template(proj: Dict[str, Any]) -> Dict[str, Any]:
         artist = cinema.director_shot_override(proj, idx, seg)
         if artist.get("effects"):
             shots[-1]["effects"] = copy.deepcopy(artist["effects"])
+        merged_tr: Dict[str, Any] = {}
+        d_tr = core.normalize_transition_spec(artist.get("transition"), strict=False) if artist.get("transition") is not None else None
+        m_tr = core.normalize_transition_spec(seg.get("transition"), strict=False) if seg.get("transition") is not None else None
+        if d_tr:
+            merged_tr.update(d_tr)
+        if m_tr:
+            merged_tr.update(m_tr)
+        if merged_tr:
+            shots[-1]["transition"] = merged_tr["style"] if set(merged_tr.keys()) == {"style"} else merged_tr
     credits_out: Dict[str, str] = {}
     for ck in ("lyricist", "composer", "arranger", "original_singer", "cover_singer", "studio"):
         val = str(proj.get(ck) or "").strip()

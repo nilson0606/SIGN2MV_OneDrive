@@ -1579,7 +1579,7 @@
         <div style="margin-top:10px; padding:9px 12px; background:#0b111e; border:1px solid rgba(245,215,135,0.35); border-radius:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12.5px;">
           <div style="display:flex; align-items:center; gap:6px;">
             <span style="color:var(--gold); font-weight:800;">✨ 轉場時間：</span>
-            <input type="number" id="inpTransDur" value="0.40" step="0.05" min="0.10" max="1.50" style="width:66px; padding:4px 6px;" onchange="onTransitionSettingChanged()" />
+            <input type="number" id="inpTransDur" value="0.40" step="0.05" min="0.10" max="3.00" style="width:66px; padding:4px 6px;" onchange="onTransitionSettingChanged()" />
             <span style="color:var(--text-muted);">秒</span>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" title="只有照片做轉場，標題與字幕淡入淡出；前後同一張照片時照片不轉場">
@@ -1591,6 +1591,7 @@
             </select>
             <select id="selTransStyle" onchange="onTransitionSettingChanged()" style="padding:4px 6px;"></select>
             <button type="button" class="btn btn-sm" id="btnTransReshuffle" onclick="reshuffleTransitions()" title="隨機模式：重新抽一組轉場（同一組每次合成結果都一樣）">🎲 重新抽</button>
+            <button type="button" class="btn btn-sm" id="btnShotTransModal" onclick="openShotTransModal()" title="針對單一交界設定專屬轉場樣式、秒數、強度與柔化程度">🎛️ 逐鏡轉場<span id="shotTransCountBadge" style="margin-left:4px; color:var(--gold); font-weight:800;"></span></button>
           </div>
           <!-- [SIGN2MV 2026-11-27] camera motion (app/mvstudio/motion.py): on by default for new projects (random, 20% strong) -->
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" title="勾選後照片會慢慢推近、拉遠或平移；歌名、字幕、金色字和頻譜不動。每張照片也可以在照片卡上自己選">
@@ -1937,6 +1938,74 @@
     </div>
   </div>
 
+  <!-- Per-Shot Transition Editor Modal -->
+  <div id="shotTransModal" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:rgba(3,7,18,0.78); z-index:9990; align-items:center; justify-content:center; padding:16px;" onclick="if (event.target === this) closeShotTransModal()">
+    <div style="background:#0f172a; border:1px solid rgba(245,215,135,0.45); border-radius:14px; width:min(760px, 96vw); max-height:92vh; overflow:auto; padding:18px 20px; box-shadow:0 24px 60px rgba(0,0,0,0.65); color:#e2e8f0;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+        <div style="font-size:17px; font-weight:800; color:var(--gold);">🎛️ 逐鏡轉場設定（秒數・強度・柔化）</div>
+        <button type="button" class="btn btn-sm" onclick="closeShotTransModal()">✕ 關閉</button>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px;">
+        <button type="button" class="btn btn-sm" onclick="stepShotTransIdx(-1)">◀ 上一處</button>
+        <select id="selShotTransIdx" onchange="loadShotTransEditor(parseInt(this.value) || 0)" style="flex:1; min-width:220px; padding:5px 8px;"></select>
+        <button type="button" class="btn btn-sm" onclick="stepShotTransIdx(1)">下一處 ▶</button>
+        <span id="shotTransSourcePill" class="pill" style="font-size:11.5px;">專案預設</span>
+      </div>
+      <div style="display:grid; grid-template-columns:minmax(260px, 1fr) 320px; gap:16px; align-items:start;">
+        <div style="display:flex; flex-direction:column; gap:12px; font-size:12.5px;">
+          <label style="display:flex; flex-direction:column; gap:4px;">
+            <span style="color:var(--gold); font-weight:700;">轉場樣式</span>
+            <select id="selShotTransStyle" onchange="onShotTransInput()" style="padding:5px 8px;"></select>
+          </label>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span style="color:var(--gold); font-weight:700;">轉場秒數：<span id="lblShotTransDurVal">0.40s</span></span>
+              <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; color:#cbd5e1;">
+                <input type="checkbox" id="chkShotTransDurDefault" onchange="onShotTransDurDefaultToggle()" />
+                <span>沿用專案預設</span>
+              </label>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <input type="range" id="rngShotTransDur" min="0.05" max="3.00" step="0.05" value="0.40" oninput="syncShotTransDur('range')" style="flex:1;" />
+              <input type="number" id="inpShotTransDur" min="0.05" max="3.00" step="0.05" value="0.40" onchange="syncShotTransDur('input')" style="width:72px; padding:4px 6px;" />
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:5px;">
+              <button type="button" class="btn btn-sm" onclick="setShotTransDurPreset(0.25)">0.25s</button>
+              <button type="button" class="btn btn-sm" onclick="setShotTransDurPreset(0.40)">0.40s</button>
+              <button type="button" class="btn btn-sm" onclick="setShotTransDurPreset(0.80)">0.80s</button>
+              <button type="button" class="btn btn-sm" onclick="setShotTransDurPreset(1.20)">1.20s</button>
+              <button type="button" class="btn btn-sm" onclick="setShotTransDurPreset(1.80)">1.80s</button>
+            </div>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:4px;">
+            <span style="color:var(--gold); font-weight:700;">轉場強度：<span id="lblShotTransStrengthVal">100%</span></span>
+            <input type="range" id="rngShotTransStrength" min="0" max="200" step="5" value="100" oninput="onShotTransInput()" />
+            <span style="font-size:11px; color:#94a3b8;">0%＝最柔和淡化 · 100%＝標準效果 · 200%＝加強特效</span>
+          </label>
+          <label style="display:flex; flex-direction:column; gap:4px;">
+            <span style="color:var(--gold); font-weight:700;">邊緣柔化：<span id="lblShotTransSoftnessVal">0%</span></span>
+            <input type="range" id="rngShotTransSoftness" min="0" max="100" step="5" value="0" oninput="onShotTransInput()" />
+            <span style="font-size:11px; color:#94a3b8;">0%＝標準邊緣 · 100%＝最柔滑暈染與緩入緩出</span>
+          </label>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <canvas id="shotTransPreview" width="320" height="180" style="width:320px; height:180px; border-radius:8px; border:1px solid rgba(148,163,184,0.35); background:#020617;"></canvas>
+          <div id="shotTransPreviewMeta" style="font-size:11.5px; color:#94a3b8; line-height:1.45;">循環預覽目前交界的轉場效果。</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid rgba(148,163,184,0.2);">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" onclick="resetCurrentShotTrans()">還原此鏡為預設</button>
+          <button type="button" class="btn btn-sm" onclick="clearAllManualShotTrans()" style="color:#fca5a5; border-color:rgba(248,113,113,0.45);">清除全部手動轉場</button>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-sm" onclick="closeShotTransModal()">關閉</button>
+          <button type="button" class="btn btn-sm btn-gold" onclick="applyCurrentShotTrans()">套用此鏡</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden file inputs for audio, single scene & batch scene upload -->
   <input type="file" id="hiddenAudioUpload" accept=".wav,.mp3,.m4a,.flac,audio/*" style="display:none;" onchange="onAudioFileSelected(event)" />
   <input type="file" id="hiddenSceneUpload" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif" style="display:none;" onchange="onSceneFileSelected(event)" />
@@ -1946,7 +2015,7 @@
   <input type="file" id="hiddenProjectJsonImport" accept=".json,application/json" style="display:none;" onchange="onProjectJsonFileSelected(event)" />
 
   <script src="sign2mv-mv.js"></script>
-  <script src="transitions-gl.js?v=1"></script>
+  <script src="transitions-gl.js?v=2"></script>
   <script src="shot-effects.js?v=5"></script>
   <script src="lyric-motion.js?v=2"></script>
   <script>
@@ -3639,10 +3708,84 @@
       ['pageturn', '翻頁'], ['heart', '愛心展開'],
     ];
     const TRANSITION_KEYS = TRANSITION_STYLES.map(x => x[0]);
+    const EXTRA_TRANSITION_STYLES = [['warmfade', '暖光淡化'], ['softwipe', '柔邊擦除']];
+    const ALL_TRANSITION_STYLES = TRANSITION_STYLES.concat(EXTRA_TRANSITION_STYLES);
+    const ALL_TRANSITION_KEYS = ALL_TRANSITION_STYLES.map(x => x[0]);
     // 依序／隨機從前幾種裡選（同 core.transition_pool）：舊專案沒有 transition_pool，維持原本 20 種，重新輸出不會變
     function transitionPool(p) { return Math.max(20, Math.min(TRANSITION_KEYS.length, parseInt(p && p.transition_pool) || 20)); }
     const BLINDS_N = 10, BLUR_MAX_PX = 20;
-    function transitionLabel(k) { const f = TRANSITION_STYLES.find(x => x[0] === k); return f ? f[1] : k; }
+    function transitionLabel(k) { const f = ALL_TRANSITION_STYLES.find(x => x[0] === k); return f ? f[1] : k; }
+    function normalizeTransitionSpec(raw) {
+      if (raw == null || raw === '') return null;
+      if (typeof raw === 'string') {
+        const s = raw.trim();
+        return s ? { style: ALL_TRANSITION_KEYS.includes(s) ? s : 'fade' } : null;
+      }
+      if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+      const out = {};
+      if (raw.style != null && raw.style !== '') {
+        const s = String(raw.style).trim();
+        if (s) out.style = ALL_TRANSITION_KEYS.includes(s) ? s : 'fade';
+      }
+      for (const [k, lo, hi] of [['duration', 0.05, 3.0], ['strength', 0.0, 2.0], ['softness', 0.0, 1.0]]) {
+        if (raw[k] == null || raw[k] === '' || typeof raw[k] === 'boolean') continue;
+        const v = Number(raw[k]);
+        if (Number.isFinite(v)) out[k] = Math.round(Math.max(lo, Math.min(hi, v)) * 1000) / 1000;
+      }
+      return Object.keys(out).length ? out : null;
+    }
+    function directorShotOverrideJS(p, idx, seg) {
+      const shots = p && p.director_plan && Array.isArray(p.director_plan.shots) ? p.director_plan.shots : null;
+      if (!shots || !seg) return {};
+      const sc = String(seg.scene ?? '');
+      if (!/^\d+$/.test(sc) || parseInt(sc, 10) < 1) return {};
+      const matches = shots.filter((sh, n) => sh && typeof sh === 'object' && /^\d+$/.test(String(sh.scene ?? n + 1)) && parseInt(sh.scene ?? n + 1, 10) === parseInt(sc, 10));
+      if (matches.length === 1) return matches[0];
+      if (!matches.length) return {};
+      for (const [field, key] of [['start', 'start'], ['lyric', 'text']]) {
+        if (seg[key] !== '' && seg[key] != null) {
+          const exact = matches.filter(s => s[field] === seg[key]);
+          if (exact.length === 1) return exact[0];
+        }
+      }
+      if (idx >= 0 && idx < shots.length && matches.includes(shots[idx]) && seg.start == null) return shots[idx];
+      return {};
+    }
+    function transitionSpecAt(p, idx, plan) {
+      const tl = (p && p.timeline) || [];
+      const seg = tl[idx];
+      const baseDur = Math.max(0.10, Math.min(3.0, parseFloat(p && p.trans_duration) || 0.40));
+      const spec = { style: (plan && plan[idx]) || 'fade', duration: baseDur, strength: 1.0, softness: 0.0, source: 'project', explicitStyle: false };
+      if (!seg) return spec;
+      const dOv = directorShotOverrideJS(p, idx, seg);
+      const dSpec = normalizeTransitionSpec(dOv.transition);
+      if (dSpec) {
+        Object.assign(spec, dSpec);
+        spec.source = 'director';
+        if (dSpec.style) spec.explicitStyle = true;
+      }
+      const mSpec = normalizeTransitionSpec(seg.transition);
+      if (mSpec) {
+        Object.assign(spec, mSpec);
+        spec.source = 'manual';
+        if (mSpec.style) spec.explicitStyle = true;
+      }
+      return spec;
+    }
+    function countCustomTransitions(p) {
+      const tl = (p && p.timeline) || [];
+      let n = 0;
+      for (let i = 0; i < Math.max(0, tl.length - 1); i++) {
+        if (normalizeTransitionSpec(tl[i].transition) || normalizeTransitionSpec(directorShotOverrideJS(p, i, tl[i]).transition)) n++;
+      }
+      return n;
+    }
+    function updateShotTransButtonBadge() {
+      const badge = document.getElementById('shotTransCountBadge');
+      if (!badge) return;
+      const c = countCustomTransitions(currentProject);
+      badge.textContent = c > 0 ? `(${c})` : '';
+    }
     function mix32(x) {
       x = x >>> 0;
       x = (x ^ (x >>> 16)) >>> 0; x = Math.imul(x, 0x45D9F3B) >>> 0;
@@ -4316,6 +4459,7 @@
       document.getElementById('selTransMode').value = ['fixed', 'sequence', 'random'].includes(p.transition_mode) ? p.transition_mode : 'fixed';
       sel.value = TRANSITION_KEYS.includes(p.transition_style) ? p.transition_style : 'fade';
       updateTransitionControlsUI();
+      updateShotTransButtonBadge();
       document.getElementById('chkSpectrum').checked = p.spectrum_enabled !== false;
       loadLyricPaint(p);
       { const ka = parseFloat(p.karaoke_advance); document.getElementById('inpKaraokeAdvance').value = (Number.isFinite(ka) ? ka : 0.30).toFixed(2); }
@@ -4623,6 +4767,7 @@
     function onTransitionSettingChanged() {
       syncProjectFields();
       updateTransitionControlsUI();
+      updateShotTransButtonBadge();
       liveRefreshKaraoke(100);
       liveLayerKeys = ['', '', ''];
       scheduleAutoSave();
@@ -4729,8 +4874,202 @@
       }
     }
 
+    let shotTransCurrentIdx = 0, shotTransRaf = 0, shotTransStartMs = 0;
+    function _populateShotTransStyleSelect() {
+      const sel = document.getElementById('selShotTransStyle');
+      if (!sel || sel.options.length) return;
+      const defOpt = document.createElement('option'); defOpt.value = ''; defOpt.textContent = '沿用預設'; sel.appendChild(defOpt);
+      ALL_TRANSITION_STYLES.forEach(([k, lab], i) => {
+        const o = document.createElement('option'); o.value = k; o.textContent = `${i + 1}. ${lab} (${k})`; sel.appendChild(o);
+      });
+    }
+    function _shotTransBoundaryOptions() {
+      const tl = (currentProject && currentProject.timeline) || [];
+      const plan = transitionPlan(currentProject, Math.max(0, tl.length - 1));
+      const sel = document.getElementById('selShotTransIdx');
+      if (!sel) return 0;
+      sel.innerHTML = '';
+      for (let i = 0; i < Math.max(0, tl.length - 1); i++) {
+        const a = tl[i], b = tl[i + 1];
+        const sp = transitionSpecAt(currentProject, i, plan);
+        const mark = sp.source === 'manual' ? '★ ' : (sp.source === 'director' ? '◆ ' : '');
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = `${mark}${i + 1}→${i + 2} (${secToMmss(a.end)} · Scene ${a.scene}→${b.scene}) ${transitionLabel(sp.style)} ${sp.duration.toFixed(2)}s`;
+        sel.appendChild(o);
+      }
+      return Math.max(0, tl.length - 1);
+    }
+    function _readShotTransDraft() {
+      const style = document.getElementById('selShotTransStyle').value;
+      const useDefDur = document.getElementById('chkShotTransDurDefault').checked;
+      const dur = Math.max(0.05, Math.min(3.0, parseFloat(document.getElementById('inpShotTransDur').value) || 0.40));
+      const strength = Math.max(0.0, Math.min(2.0, (parseFloat(document.getElementById('rngShotTransStrength').value) || 0) / 100));
+      const softness = Math.max(0.0, Math.min(1.0, (parseFloat(document.getElementById('rngShotTransSoftness').value) || 0) / 100));
+      const out = {};
+      if (style) out.style = style;
+      if (!useDefDur) out.duration = +dur.toFixed(3);
+      if (Math.abs(strength - 1.0) >= 0.001) out.strength = +strength.toFixed(3);
+      if (softness >= 0.001) out.softness = +softness.toFixed(3);
+      return out;
+    }
+    function _updateShotTransLabels() {
+      const useDefDur = document.getElementById('chkShotTransDurDefault').checked;
+      const baseDur = Math.max(0.10, Math.min(3.0, parseFloat(currentProject && currentProject.trans_duration) || 0.40));
+      const dur = useDefDur ? baseDur : Math.max(0.05, Math.min(3.0, parseFloat(document.getElementById('inpShotTransDur').value) || 0.40));
+      document.getElementById('lblShotTransDurVal').textContent = `${dur.toFixed(2)}s${useDefDur ? '（預設）' : ''}`;
+      document.getElementById('rngShotTransDur').disabled = useDefDur;
+      document.getElementById('inpShotTransDur').disabled = useDefDur;
+      document.getElementById('lblShotTransStrengthVal').textContent = `${document.getElementById('rngShotTransStrength').value}%`;
+      document.getElementById('lblShotTransSoftnessVal').textContent = `${document.getElementById('rngShotTransSoftness').value}%`;
+    }
+    function loadShotTransEditor(idx) {
+      const tl = (currentProject && currentProject.timeline) || [];
+      const maxB = Math.max(0, tl.length - 1);
+      if (!maxB) return;
+      shotTransCurrentIdx = Math.max(0, Math.min(maxB - 1, idx));
+      const selIdx = document.getElementById('selShotTransIdx');
+      if (selIdx) selIdx.value = String(shotTransCurrentIdx);
+      const plan = transitionPlan(currentProject, maxB);
+      const sp = transitionSpecAt(currentProject, shotTransCurrentIdx, plan);
+      const seg = tl[shotTransCurrentIdx];
+      const mSpec = normalizeTransitionSpec(seg.transition);
+      const dSpec = normalizeTransitionSpec(directorShotOverrideJS(currentProject, shotTransCurrentIdx, seg).transition);
+      const pill = document.getElementById('shotTransSourcePill');
+      if (pill) {
+        pill.textContent = sp.source === 'manual' ? '手動自訂' : (sp.source === 'director' ? '導演劇本' : '專案預設');
+      }
+      document.getElementById('selShotTransStyle').value = (mSpec && mSpec.style) || (dSpec && dSpec.style) || '';
+      const hasCustomDur = (mSpec && mSpec.duration != null) || (dSpec && dSpec.duration != null);
+      document.getElementById('chkShotTransDurDefault').checked = !hasCustomDur;
+      document.getElementById('rngShotTransDur').value = sp.duration.toFixed(2);
+      document.getElementById('inpShotTransDur').value = sp.duration.toFixed(2);
+      document.getElementById('rngShotTransStrength').value = String(Math.round(sp.strength * 100));
+      document.getElementById('rngShotTransSoftness').value = String(Math.round(sp.softness * 100));
+      _updateShotTransLabels();
+      shotTransStartMs = performance.now();
+    }
+    function syncShotTransDur(src) {
+      const rng = document.getElementById('rngShotTransDur'), inp = document.getElementById('inpShotTransDur');
+      const v = Math.max(0.05, Math.min(3.0, parseFloat(src === 'range' ? rng.value : inp.value) || 0.40));
+      rng.value = v.toFixed(2); inp.value = v.toFixed(2);
+      document.getElementById('chkShotTransDurDefault').checked = false;
+      _updateShotTransLabels();
+    }
+    function setShotTransDurPreset(v) {
+      document.getElementById('chkShotTransDurDefault').checked = false;
+      document.getElementById('rngShotTransDur').value = v.toFixed(2);
+      document.getElementById('inpShotTransDur').value = v.toFixed(2);
+      _updateShotTransLabels();
+    }
+    function onShotTransDurDefaultToggle() {
+      if (document.getElementById('chkShotTransDurDefault').checked) {
+        const baseDur = Math.max(0.10, Math.min(3.0, parseFloat(currentProject && currentProject.trans_duration) || 0.40));
+        document.getElementById('rngShotTransDur').value = baseDur.toFixed(2);
+        document.getElementById('inpShotTransDur').value = baseDur.toFixed(2);
+      }
+      _updateShotTransLabels();
+    }
+    function onShotTransInput() { _updateShotTransLabels(); }
+    function stepShotTransIdx(delta) {
+      const tl = (currentProject && currentProject.timeline) || [];
+      const maxB = Math.max(0, tl.length - 1);
+      if (!maxB) return;
+      loadShotTransEditor((shotTransCurrentIdx + delta + maxB) % maxB);
+    }
+    function _shotTransLoop(now) {
+      const modal = document.getElementById('shotTransModal');
+      if (!modal || modal.style.display === 'none' || !currentProject) { shotTransRaf = 0; return; }
+      const cv = document.getElementById('shotTransPreview');
+      const ctx = cv.getContext('2d');
+      const tl = currentProject.timeline || [];
+      const idx = shotTransCurrentIdx;
+      const segA = tl[idx], segB = tl[idx + 1];
+      if (segA && segB) {
+        const plan = transitionPlan(currentProject, Math.max(0, tl.length - 1));
+        const baseSpec = transitionSpecAt(currentProject, idx, plan);
+        const draft = _readShotTransDraft();
+        const style = draft.style || plan[idx] || baseSpec.style || 'fade';
+        const dur = draft.duration != null ? draft.duration : Math.max(0.10, parseFloat(currentProject.trans_duration) || 0.40);
+        const strength = draft.strength != null ? draft.strength : 1.0;
+        const softness = draft.softness != null ? draft.softness : 0.0;
+        const pauseMs = 380, durMs = Math.max(150, dur * 1000), cycleMs = pauseMs + durMs + pauseMs;
+        const t = (now - shotTransStartMs) % cycleMs;
+        let s = 0;
+        if (t >= pauseMs && t < pauseMs + durMs) {
+          const p = (t - pauseMs) / durMs;
+          s = 0.5 - 0.5 * Math.cos(p * Math.PI);
+        } else if (t >= pauseMs + durMs) {
+          s = 1;
+        }
+        const imgA = liveImg(segPhotoUrl(segA)), imgB = liveImg(segPhotoUrl(segB));
+        const same = ((segPhotoUrl(segA) || segPhotoUrl(segB)) ? segPhotoUrl(segA) === segPhotoUrl(segB) : parseInt(segA.scene) === parseInt(segB.scene));
+        if (same || s <= 0) liveDrawPhoto(ctx, imgA, segA.scene, 0, 0, cv.width, cv.height, null);
+        else if (s >= 1) liveDrawPhoto(ctx, imgB, segB.scene, 0, 0, cv.width, cv.height, null);
+        else liveDrawTransition(ctx, cv.width, cv.height, imgA, imgB, segA.scene, segB.scene, style, s, null, null, strength, softness);
+        const meta = document.getElementById('shotTransPreviewMeta');
+        if (meta) meta.textContent = same ? '提醒：前後為同一張照片，實際輸出時照片不會轉場（只換字幕）。' : `${transitionLabel(style)} · ${dur.toFixed(2)}s · 強度 ${Math.round(strength * 100)}% · 柔化 ${Math.round(softness * 100)}%`;
+      }
+      shotTransRaf = requestAnimationFrame(_shotTransLoop);
+    }
+    function openShotTransModal(idx = 0) {
+      if (!currentProject || !currentProject.timeline || currentProject.timeline.length < 2) {
+        showToast('至少需要 2 段時間軸才能設定逐鏡轉場', true);
+        return;
+      }
+      _populateShotTransStyleSelect();
+      _shotTransBoundaryOptions();
+      const modal = document.getElementById('shotTransModal');
+      modal.style.display = 'flex';
+      loadShotTransEditor(idx);
+      if (shotTransRaf) cancelAnimationFrame(shotTransRaf);
+      shotTransRaf = requestAnimationFrame(_shotTransLoop);
+    }
+    function closeShotTransModal() {
+      const modal = document.getElementById('shotTransModal');
+      if (modal) modal.style.display = 'none';
+      if (shotTransRaf) { cancelAnimationFrame(shotTransRaf); shotTransRaf = 0; }
+    }
+    function applyCurrentShotTrans() {
+      if (!currentProject || !currentProject.timeline || !currentProject.timeline[shotTransCurrentIdx]) return;
+      const draft = _readShotTransDraft();
+      const seg = currentProject.timeline[shotTransCurrentIdx];
+      if (!Object.keys(draft).length) delete seg.transition;
+      else seg.transition = draft;
+      _shotTransBoundaryOptions();
+      loadShotTransEditor(shotTransCurrentIdx);
+      updateShotTransButtonBadge();
+      renderTimelineTable();
+      liveLayerKeys = ['', '', ''];
+      scheduleAutoSave();
+      showToast(`✔ 已更新第 ${shotTransCurrentIdx + 1}→${shotTransCurrentIdx + 2} 處轉場設定`);
+    }
+    function resetCurrentShotTrans() {
+      if (!currentProject || !currentProject.timeline || !currentProject.timeline[shotTransCurrentIdx]) return;
+      delete currentProject.timeline[shotTransCurrentIdx].transition;
+      _shotTransBoundaryOptions();
+      loadShotTransEditor(shotTransCurrentIdx);
+      updateShotTransButtonBadge();
+      renderTimelineTable();
+      liveLayerKeys = ['', '', ''];
+      scheduleAutoSave();
+      showToast(`✔ 已還原第 ${shotTransCurrentIdx + 1}→${shotTransCurrentIdx + 2} 處的手動轉場設定`);
+    }
+    function clearAllManualShotTrans() {
+      if (!currentProject || !currentProject.timeline) return;
+      currentProject.timeline.forEach(s => delete s.transition);
+      _shotTransBoundaryOptions();
+      loadShotTransEditor(shotTransCurrentIdx);
+      updateShotTransButtonBadge();
+      renderTimelineTable();
+      liveLayerKeys = ['', '', ''];
+      scheduleAutoSave();
+      showToast('✔ 已清除所有手動轉場設定');
+    }
+
     function renderTimelineTable() {
       updateBoardControls();
+      updateShotTransButtonBadge();
       shotFX.refresh();
       const tbody = document.getElementById('timelineTbody');
       tbody.innerHTML = '';
@@ -4797,6 +5136,13 @@
           <td>
             <div style="display:flex; gap:4px; align-items:center;">
               <button class="btn btn-sm btn-gold" onclick="previewSegmentFrame(${idx})" title="即時合成此幕 1080p 畫面">👁️ 預覽</button>
+              ${idx < currentProject.timeline.length - 1 ? (() => {
+                const _plan = transitionPlan(currentProject, Math.max(0, currentProject.timeline.length - 1));
+                const _sp = transitionSpecAt(currentProject, idx, _plan);
+                const _custom = _sp.source !== 'project';
+                const _tip = `逐鏡轉場：${transitionLabel(_sp.style)} ${_sp.duration.toFixed(2)}s / 強度 ${Math.round(_sp.strength * 100)}% / 柔化 ${Math.round(_sp.softness * 100)}%`;
+                return `<button class="btn btn-sm" style="${_custom ? 'background:rgba(245,215,135,0.22); color:var(--gold); border-color:var(--gold);' : ''}" onclick="openShotTransModal(${idx})" title="${_tip}">🎞️</button>`;
+              })() : ''}
               <button class="btn btn-sm" style="${seg.locked ? 'background:rgba(34,197,94,0.25); color:#86efac; border-color:#86efac; font-weight:800;' : ''}" onclick="toggleSegmentLock(${idx})" title="${seg.locked ? '已定錨鎖定（重跑 Whisper 對齊時時間絕對不動，點擊解除）' : '點擊定錨鎖定此段時間'}">
                 ${seg.locked ? '🔒' : '🔓'}
               </button>
@@ -5094,8 +5440,17 @@
       let pos = 0; const out = [];
       tl.forEach((seg, i) => {
         const dur = Math.max(0.1, (parseFloat(seg.end) || 0) - (parseFloat(seg.start) || 0));
-        if (i < tl.length - 1) { const hold = Math.max(0.05, dur - TR); out.push({ i, from: pos, holdEnd: pos + hold, to: pos + hold + TR, style: plan[i] }); pos += hold + TR; }
-        else { out.push({ i, from: pos, holdEnd: pos + dur, to: pos + dur, style: '' }); pos += dur; }
+        if (i < tl.length - 1) {
+          const sp = transitionSpecAt(currentProject, i, plan);
+          const tr = Math.min(Math.max(0.0, sp.duration), Math.max(0.0, dur - 0.05));
+          const hold = tr <= 0 ? dur : Math.max(0.05, dur - tr);
+          out.push({ i, from: pos, holdEnd: pos + hold, to: pos + hold + tr, tr, steps: transitionSteps(tr),
+                     style: sp.style, strength: sp.strength, softness: sp.softness, source: sp.source });
+          pos += hold + tr;
+        } else {
+          out.push({ i, from: pos, holdEnd: pos + dur, to: pos + dur, tr: 0, steps: 0, style: '', strength: 1.0, softness: 0.0, source: 'project' });
+          pos += dur;
+        }
       });
       return { out, TR, STEPS };
     }
@@ -5175,57 +5530,99 @@
       ctx.fillStyle = '#ebcd87'; ctx.font = `bold ${Math.round(w * 0.024)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(`Scene ${String(sceneId).padStart(2, '0')}（尚無照片）`, x + w / 2, y + h / 2);
     }
-    // 照片轉場（同 apply_bg_transition）：A＝前一張、B＝下一張、s＝0..1（已平滑）
-    function liveDrawTransition(ctx, W, H, A, B, scA, scB, style, s, poseA, poseB) {
+    function liveSoftEase(s, sf) {
+      if (sf <= 1e-6) return s;
+      const sm = s * s * s * (s * (s * 6 - 15) + 10);
+      return s + (sm - s) * sf;
+    }
+    // 照片轉場（同 apply_bg_transition）：A＝前一張、B＝下一張、s＝0..1（已平滑），支援 strength (0..2)、softness (0..1)
+    function liveDrawTransition(ctx, W, H, A, B, scA, scB, style, s, poseA, poseB, strength = 1.0, softness = 0.0) {
       const drawA = (x, y, w, h) => liveDrawPhoto(ctx, A, scA, x, y, w, h, poseA), drawB = (x, y, w, h) => liveDrawPhoto(ctx, B, scB, x, y, w, h, poseB);
       const dA = () => drawA(0, 0, W, H), dB = () => drawB(0, 0, W, H);
       const clipDraw = (path, drawInside) => { ctx.save(); ctx.beginPath(); path(); ctx.clip(); drawInside(); ctx.restore(); };
+      const st = Math.max(0, Math.min(2, Number.isFinite(strength) ? strength : 1.0));
+      const sf = Math.max(0, Math.min(1, Number.isFinite(softness) ? softness : 0.0));
+      const q = liveSoftEase(s, sf);
+      const qs = st > 1 ? q + (q * q * (3 - 2 * q) - q) * (st - 1) : q;
       const R = Math.hypot(W / 2, H / 2);
       ctx.globalAlpha = 1; ctx.filter = 'none';
+      const drawSoftOverlay = (drawMain) => {
+        if (st < 1) { dA(); ctx.globalAlpha = q; dB(); ctx.globalAlpha = st; drawMain(); ctx.globalAlpha = 1; }
+        else drawMain();
+      };
       switch (style) {
         case 'fadeblack': case 'fadewhite': {
           const col = style === 'fadeblack' ? '#000' : '#fff';
-          if (s < 0.5) { dA(); ctx.globalAlpha = 2 * s; } else { dB(); ctx.globalAlpha = 2 - 2 * s; }
-          ctx.fillStyle = col; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; return;
+          const hold = Math.max(0, st - 1) * 0.25, edge = Math.max(0.05, 0.5 - hold);
+          const wLin = Math.max(0, Math.min(1, (0.5 - Math.abs(q - 0.5)) / edge));
+          const wSm = wLin * wLin * (3 - 2 * wLin);
+          const wf = wLin * (1 - sf) + wSm * sf;
+          drawSoftOverlay(() => {
+            if (q < 0.5) dA(); else dB();
+            ctx.globalAlpha = (st < 1 ? st : 1) * wf;
+            ctx.fillStyle = col; ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = 1;
+          });
+          return;
         }
-        case 'slideleft': { const o = Math.round(s * W); drawA(-o, 0, W, H); drawB(W - o, 0, W, H); return; }
-        case 'slideright': { const o = Math.round(s * W); drawA(o, 0, W, H); drawB(o - W, 0, W, H); return; }
-        case 'slideup': { const o = Math.round(s * H); drawA(0, -o, W, H); drawB(0, H - o, W, H); return; }
-        case 'slidedown': { const o = Math.round(s * H); drawA(0, o, W, H); drawB(0, o - H, W, H); return; }
-        case 'dooropen': {
-          dB(); const half = W / 2, o = s * half;
+        case 'slideleft': drawSoftOverlay(() => { const o = Math.round(qs * W); drawA(-o, 0, W, H); drawB(W - o, 0, W, H); }); return;
+        case 'slideright': drawSoftOverlay(() => { const o = Math.round(qs * W); drawA(o, 0, W, H); drawB(o - W, 0, W, H); }); return;
+        case 'slideup': drawSoftOverlay(() => { const o = Math.round(qs * H); drawA(0, -o, W, H); drawB(0, H - o, W, H); }); return;
+        case 'slidedown': drawSoftOverlay(() => { const o = Math.round(qs * H); drawA(0, o, W, H); drawB(0, o - H, W, H); }); return;
+        case 'dooropen': drawSoftOverlay(() => {
+          dB(); const half = W / 2, o = qs * half;
           if (o < half) {
             clipDraw(() => ctx.rect(0, 0, half - o, H), () => drawA(-o, 0, W, H));
             clipDraw(() => ctx.rect(half + o, 0, half - o, H), () => drawA(o, 0, W, H));
           }
-          return;
-        }
-        case 'zoomin': { const z = 1 + 0.3 * s; drawA((W - W * z) / 2, (H - H * z) / 2, W * z, H * z); ctx.globalAlpha = s; dB(); ctx.globalAlpha = 1; return; }
-        case 'zoomout': { const z = 1.3 - 0.3 * s; dA(); ctx.globalAlpha = s; drawB((W - W * z) / 2, (H - H * z) / 2, W * z, H * z); ctx.globalAlpha = 1; return; }
+        }); return;
+        case 'zoomin': { const z = 1 + 0.3 * st * q; drawA((W - W * z) / 2, (H - H * z) / 2, W * z, H * z); ctx.globalAlpha = q; dB(); ctx.globalAlpha = 1; return; }
+        case 'zoomout': { const z = 1 + 0.3 * st * (1 - q); dA(); ctx.globalAlpha = q; drawB((W - W * z) / 2, (H - H * z) / 2, W * z, H * z); ctx.globalAlpha = 1; return; }
         case 'blur': {
-          const k = BLUR_MAX_PX * W / 1920;
-          ctx.filter = `blur(${(s * k).toFixed(2)}px)`; dA();
-          ctx.filter = `blur(${((1 - s) * k).toFixed(2)}px)`; ctx.globalAlpha = s; dB();
+          const k = BLUR_MAX_PX * st * W / 1920, ex = 0.25 * sf * Math.sin(Math.PI * q);
+          ctx.filter = `blur(${((q + ex) * k).toFixed(2)}px)`; dA();
+          ctx.filter = `blur(${(((1 - q) + ex) * k).toFixed(2)}px)`; ctx.globalAlpha = q; dB();
           ctx.filter = 'none'; ctx.globalAlpha = 1; return;
         }
-        case 'wipe_lr': dA(); clipDraw(() => ctx.rect(0, 0, s * W, H), dB); return;
-        case 'wipe_rl': dA(); clipDraw(() => ctx.rect((1 - s) * W, 0, s * W, H), dB); return;
-        case 'wipe_tb': dA(); clipDraw(() => ctx.rect(0, 0, W, s * H), dB); return;
-        case 'circleopen': dA(); clipDraw(() => ctx.arc(W / 2, H / 2, Math.max(0.01, s * R), 0, Math.PI * 2), dB); return;
-        case 'circleclose': dB(); clipDraw(() => ctx.arc(W / 2, H / 2, Math.max(0.01, (1 - s) * R), 0, Math.PI * 2), dA); return;
-        case 'hblinds': { const band = H / BLINDS_N; dA(); clipDraw(() => { for (let i = 0; i < BLINDS_N; i++) ctx.rect(0, i * band, W, s * band); }, dB); return; }
-        case 'vblinds': { const band = W / BLINDS_N; dA(); clipDraw(() => { for (let i = 0; i < BLINDS_N; i++) ctx.rect(i * band, 0, s * band, H); }, dB); return; }
-        case 'diagonal': dA(); clipDraw(() => { ctx.moveTo(0, 0); ctx.lineTo(2 * s * W, 0); ctx.lineTo(0, 2 * s * H); ctx.closePath(); }, dB); return;
-        case 'radial': dA(); if (s > 0) clipDraw(() => { ctx.moveTo(W / 2, H / 2); ctx.arc(W / 2, H / 2, R + 2, -Math.PI / 2, -Math.PI / 2 + s * Math.PI * 2); ctx.closePath(); }, dB); return;
+        case 'warmfade': {
+          dA(); ctx.globalAlpha = q; dB(); ctx.globalAlpha = 1;
+          const glow = Math.min(1, st * 0.28 * Math.sin(Math.PI * q));
+          if (glow > 0.002) {
+            const g = ctx.createLinearGradient(0, 0, W, H);
+            const pos = Math.max(0, Math.min(1, q));
+            g.addColorStop(Math.max(0, pos - 0.35 - 0.2 * sf), 'rgba(255,195,120,0)');
+            g.addColorStop(pos, `rgba(255,205,135,${glow.toFixed(3)})`);
+            g.addColorStop(Math.min(1, pos + 0.35 + 0.2 * sf), 'rgba(255,195,120,0)');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+          }
+          return;
+        }
+        case 'softwipe': {
+          dA();
+          const fe = (0.14 + 0.24 * sf) * W;
+          const edge = qs * (W + fe) - fe * 0.5;
+          clipDraw(() => ctx.rect(0, 0, Math.max(0, edge), H), () => { ctx.globalAlpha = st < 1 ? st : 1; dB(); ctx.globalAlpha = 1; });
+          if (st < 1) { ctx.globalAlpha = q * (1 - st); dB(); ctx.globalAlpha = 1; }
+          return;
+        }
+        case 'wipe_lr': drawSoftOverlay(() => { dA(); clipDraw(() => ctx.rect(0, 0, qs * W, H), dB); }); return;
+        case 'wipe_rl': drawSoftOverlay(() => { dA(); clipDraw(() => ctx.rect((1 - qs) * W, 0, qs * W, H), dB); }); return;
+        case 'wipe_tb': drawSoftOverlay(() => { dA(); clipDraw(() => ctx.rect(0, 0, W, qs * H), dB); }); return;
+        case 'circleopen': drawSoftOverlay(() => { dA(); clipDraw(() => ctx.arc(W / 2, H / 2, Math.max(0.01, qs * R), 0, Math.PI * 2), dB); }); return;
+        case 'circleclose': drawSoftOverlay(() => { dB(); clipDraw(() => ctx.arc(W / 2, H / 2, Math.max(0.01, (1 - qs) * R), 0, Math.PI * 2), dA); }); return;
+        case 'hblinds': drawSoftOverlay(() => { const band = H / BLINDS_N; dA(); clipDraw(() => { for (let i = 0; i < BLINDS_N; i++) ctx.rect(0, i * band, W, qs * band); }, dB); }); return;
+        case 'vblinds': drawSoftOverlay(() => { const band = W / BLINDS_N; dA(); clipDraw(() => { for (let i = 0; i < BLINDS_N; i++) ctx.rect(i * band, 0, qs * band, H); }, dB); }); return;
+        case 'diagonal': drawSoftOverlay(() => { dA(); clipDraw(() => { ctx.moveTo(0, 0); ctx.lineTo(2 * qs * W, 0); ctx.lineTo(0, 2 * qs * H); ctx.closePath(); }, dB); }); return;
+        case 'radial': drawSoftOverlay(() => { dA(); if (qs > 0) clipDraw(() => { ctx.moveTo(W / 2, H / 2); ctx.arc(W / 2, H / 2, R + 2, -Math.PI / 2, -Math.PI / 2 + qs * Math.PI * 2); ctx.closePath(); }, dB); }); return;
         default:   // fade，或 transitions-gl.js 的新轉場（還沒載入、沒有 WebGL 2 時先用淡化代替）
           if (style !== 'fade' && window.transitionsGL && transitionsGL.draw(ctx, W, H, style, s,
-              c => liveDrawPhoto(c, A, scA, 0, 0, W, H, poseA), c => liveDrawPhoto(c, B, scB, 0, 0, W, H, poseB))) return;
-          dA(); ctx.globalAlpha = s; dB(); ctx.globalAlpha = 1; return;
+              c => liveDrawPhoto(c, A, scA, 0, 0, W, H, poseA), c => liveDrawPhoto(c, B, scB, 0, 0, W, H, poseB), st, sf)) return;
+          dA(); ctx.globalAlpha = qs; dB(); ctx.globalAlpha = 1; return;
       }
     }
     function liveRenderAt(t) {
       if (!liveMode || !currentProject) return;
-      const { out, TR, STEPS } = liveSchedule();
+      const { out } = liveSchedule();
       const cv = document.getElementById('liveCanvas'), Hd = document.getElementById('liveHeader');
       const A = document.getElementById('liveLayerA'), B = document.getElementById('liveLayerB');
       const hud = document.getElementById('liveHud'), info = document.getElementById('liveInfo');
@@ -5240,9 +5637,9 @@
       let k = out.findIndex(o => t < o.to); if (k < 0) k = out.length - 1;
       const cur = out[k], segIdx = cur.i, nextIdx = (k + 1 < out.length) ? out[k + 1].i : -1;
       let sm = 0;
-      if (nextIdx >= 0 && t >= cur.holdEnd) {
-        const step = Math.min(STEPS, Math.floor((t - cur.holdEnd) / (TR / STEPS)) + 1);
-        sm = 0.5 - 0.5 * Math.cos((step / STEPS) * Math.PI);
+      if (nextIdx >= 0 && t >= cur.holdEnd && cur.tr > 0 && cur.steps > 0) {
+        const step = Math.min(cur.steps, Math.floor((t - cur.holdEnd) / (cur.tr / cur.steps)) + 1);
+        sm = 0.5 - 0.5 * Math.cos((step / cur.steps) * Math.PI);
       }
       const tl = currentProject.timeline, seg = tl[segIdx], nseg = nextIdx >= 0 ? tl[nextIdx] : null;
       const hk = [currentProject.title, currentProject.lyricist, currentProject.composer, currentProject.arranger].join('|');
@@ -5258,14 +5655,15 @@
       const samePhoto = !!nseg && ((urlA || urlB) ? urlA === urlB : parseInt(seg.scene) === parseInt(nseg.scene));
       const mp = liveMotionPoses(out, t), poseA = mp && mp(segIdx), poseB = mp && nseg ? mp(nextIdx) : null;
       if (!nseg || sm <= 0 || samePhoto) liveDrawPhoto(ctx, imgA, seg.scene, 0, 0, W, H, poseA);
-      else liveDrawTransition(ctx, W, H, imgA, imgB, seg.scene, nseg.scene, cur.style, sm, poseA, poseB);
-      window.__liveState = { segIdx, nextIdx, style: cur.style, s: sm, samePhoto, urlA, urlB, poseA, poseB };
+      else liveDrawTransition(ctx, W, H, imgA, imgB, seg.scene, nseg.scene, cur.style, sm, poseA, poseB, cur.strength, cur.softness);
+      window.__liveState = { segIdx, nextIdx, style: cur.style, s: sm, tr: cur.tr, strength: cur.strength, softness: cur.softness, samePhoto, urlA, urlB, poseA, poseB };
       liveDrawSpectrum(seg);
       if (separate) lyricMotion.live(caption, out, k, t);
       else liveUpdateKaraoke(A, segIdx, t);
-      const transNote = (nseg && sm > 0) ? `　→ ${samePhoto ? '同一張照片' : transitionLabel(cur.style)}` : '';
+      const transParamNote = (cur.source !== 'project') ? ` ${cur.tr.toFixed(2)}s/${Math.round(cur.strength * 100)}%/${Math.round(cur.softness * 100)}%` : '';
+      const transNote = (nseg && sm > 0) ? `　→ ${samePhoto ? '同一張照片' : transitionLabel(cur.style) + transParamNote}` : '';
       hud.textContent = `${secToMmss(t)}　第 ${segIdx + 1} 段 · Scene ${String(seg.scene).padStart(2, '0')}${seg.locked ? ' 🔒' : ''}${poseA ? '　🎥 ' + motionLabel(poseA.kind) : ''}${transNote}`;
-      info.textContent = `第 ${segIdx + 1} 段 ${secToMmss(seg.start)} ~ ${secToMmss(seg.end)}：「${seg.text || ''}」　下一個轉場：${nseg ? (samePhoto ? '同一張照片（只換字幕）' : transitionLabel(cur.style)) : '（片尾）'}`;
+      info.textContent = `第 ${segIdx + 1} 段 ${secToMmss(seg.start)} ~ ${secToMmss(seg.end)}：「${seg.text || ''}」　下一個轉場：${nseg ? (samePhoto ? '同一張照片（只換字幕）' : transitionLabel(cur.style) + transParamNote) : '（片尾）'}`;
       const pb = document.getElementById('btnLivePlay'); if (pb) pb.textContent = audioEl.paused ? '▶ 播放' : '⏸ 暫停';
       liveSeekShow(t);
     }

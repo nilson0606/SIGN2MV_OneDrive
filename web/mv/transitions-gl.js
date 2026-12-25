@@ -8,12 +8,13 @@ void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) *
   const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D texA, texB; uniform vec2 canvasSize; uniform int transKind; uniform float s;
+uniform float transStrength; uniform float transSoftness;
 out vec4 frag;
 `;
   const MAIN = `
 void main() {
   vec2 p = gl_FragCoord.xy / canvasSize;
-  frag = vec4(moreTransition(transKind, vec2(p.x, 1.0 - p.y), s, canvasSize.x / canvasSize.y), 1.0);
+  frag = vec4(moreTransition(transKind, vec2(p.x, 1.0 - p.y), s, canvasSize.x / canvasSize.y, transStrength, transSoftness), 1.0);
 }`;
   let state = null, info = null, asked = false;
   const canvas = () => document.createElement('canvas');
@@ -39,7 +40,8 @@ void main() {
       gl.uniform1i(at(name), i);
       return canvas();
     });
-    return { gl, slots, size: at('canvasSize'), kind: at('transKind'), s: at('s') };
+    return { gl, slots, size: at('canvasSize'), kind: at('transKind'), s: at('s'),
+             strength: at('transStrength'), softness: at('transSoftness') };
   }
 
   function load() {
@@ -49,7 +51,7 @@ void main() {
   }
 
   // paintA / paintB(ctx) draw the photo before / after at W x H
-  function draw(ctx, W, H, style, s, paintA, paintB) {
+  function draw(ctx, W, H, style, s, paintA, paintB, strength = 1.0, softness = 0.0) {
     load();
     const kind = info ? info.more.indexOf(style) : -1;
     if (kind < 0 || state === false) return false;
@@ -66,6 +68,8 @@ void main() {
       });
       gl.viewport(0, 0, W, H);
       gl.uniform2f(state.size, W, H); gl.uniform1i(state.kind, info.first_kind + kind); gl.uniform1f(state.s, s);
+      gl.uniform1f(state.strength, Number.isFinite(strength) ? strength : 1.0);
+      gl.uniform1f(state.softness, Number.isFinite(softness) ? softness : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       ctx.drawImage(gl.canvas, 0, 0);
       return true;

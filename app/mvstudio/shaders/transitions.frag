@@ -7,6 +7,8 @@ uniform vec2 canvasSize;
 uniform int transKind;     // -1: none, 0..19: SIGN2MV TRANSITION_KEYS, 20: warmfade, 21: softwipe, 22..31: transitions_more.glsl
 uniform float s;           // 0..1 eased transition progress
 uniform float signX;
+uniform float transStrength; // 0..2 (default 1.0)
+uniform float transSoftness; // 0..1 (default 0.0)
 
 // Dual-screen independent-motion echo overlay uniforms
 uniform float echoStrength, echoPeak, echoSide, echoSeam, echoFeather, echoProgress, echoVeil, echoMist;
@@ -38,104 +40,156 @@ vec3 blurSample(sampler2D tex, vec2 p, float radPx) {
     return acc / wSum;
 }
 
+float softMask(float f, float q, float sf, float widthScale, bool inclEq) {
+    if (sf < 0.0001) {
+        return inclEq ? (f <= q ? 1.0 : 0.0) : (f < q ? 1.0 : 0.0);
+    }
+    float fw = max(0.0001, widthScale * sf);
+    float edge = q * (1.0 + 2.0 * fw) - fw;
+    return 1.0 - smoothstep(edge - fw, edge + fw, f);
+}
+
 vec3 applyTransition() {
     vec3 A = texture(texA, uv).rgb;
     if (transKind < 0 || s <= 0.00001) return A;
     vec3 B = texture(texB, uv).rgb;
     if (s >= 0.99999) return B;
 
+    float st = clamp(transStrength, 0.0, 2.0);
+    float sf = clamp(transSoftness, 0.0, 1.0);
     float w = canvasSize.x;
     float h = canvasSize.y;
+    if (transKind >= 22) {
+        return moreTransition(transKind, uv, s, w / h, st, sf);
+    }
+
+    float q = tmSoft(s, sf);
+    float qs = st > 1.0 ? q + (q * q * (3.0 - 2.0 * q) - q) * (st - 1.0) : q;
     float px = uv.x * w;
     float py = uv.y * h;
 
     if (transKind == 0) { // fade
-        return mix(A, B, s);
-    } else if (transKind == 1) { // fadeblack
-        return s < 0.5 ? A * (1.0 - 2.0 * s) : B * (2.0 * s - 1.0);
-    } else if (transKind == 2) { // fadewhite
-        return s < 0.5 ? mix(A, vec3(1.0), 2.0 * s) : mix(vec3(1.0), B, 2.0 * s - 1.0);
-    } else if (transKind == 3) { // slideleft
-        float off = floor(s * w + 0.5) / w;
-        return uv.x < 1.0 - off
-            ? texture(texA, vec2(uv.x + off, uv.y)).rgb
-            : texture(texB, vec2(uv.x - (1.0 - off), uv.y)).rgb;
-    } else if (transKind == 4) { // slideright
-        float off = floor(s * w + 0.5) / w;
-        return uv.x >= off
-            ? texture(texA, vec2(uv.x - off, uv.y)).rgb
-            : texture(texB, vec2(uv.x + (1.0 - off), uv.y)).rgb;
-    } else if (transKind == 5) { // slideup
-        float off = floor(s * h + 0.5) / h;
-        return uv.y < 1.0 - off
-            ? texture(texA, vec2(uv.x, uv.y + off)).rgb
-            : texture(texB, vec2(uv.x, uv.y - (1.0 - off))).rgb;
-    } else if (transKind == 6) { // slidedown
-        float off = floor(s * h + 0.5) / h;
-        return uv.y >= off
-            ? texture(texA, vec2(uv.x, uv.y - off)).rgb
-            : texture(texB, vec2(uv.x, uv.y + (1.0 - off))).rgb;
-    } else if (transKind == 7) { // wipe_lr
-        return px < s * w ? B : A;
-    } else if (transKind == 8) { // wipe_rl
-        return px > (1.0 - s) * w ? B : A;
-    } else if (transKind == 9) { // wipe_tb
-        return py < s * h ? B : A;
-    } else if (transKind == 10) { // circleopen
-        float R = length(vec2(w * 0.5, h * 0.5));
-        float dist = length(vec2(px - w * 0.5, py - h * 0.5));
-        return dist < s * R ? B : A;
-    } else if (transKind == 11) { // circleclose
-        float R = length(vec2(w * 0.5, h * 0.5));
-        float dist = length(vec2(px - w * 0.5, py - h * 0.5));
-        return dist >= (1.0 - s) * R ? B : A;
-    } else if (transKind == 12) { // zoomin
-        float sc = 1.0 + 0.3 * s;
-        vec2 pA = (uv - 0.5) / sc + 0.5;
-        return mix(texture(texA, pA).rgb, B, s);
-    } else if (transKind == 13) { // zoomout
-        float sc = 1.3 - 0.3 * s;
-        vec2 pB = (uv - 0.5) / sc + 0.5;
-        return mix(A, texture(texB, pB).rgb, s);
-    } else if (transKind == 14) { // hblinds
-        float band = h / BLINDS_N;
-        return mod(py, band) < s * band ? B : A;
-    } else if (transKind == 15) { // vblinds
-        float band = w / BLINDS_N;
-        return mod(px, band) < s * band ? B : A;
-    } else if (transKind == 16) { // diagonal
-        return (uv.x + uv.y) < 2.0 * s ? B : A;
-    } else if (transKind == 17) { // radial
-        float ang = atan(px - w * 0.5, -(py - h * 0.5));
-        float theta = mod(ang, 2.0 * PI) / (2.0 * PI);
-        return theta < s ? B : A;
+        return mix(A, B, qs);
+    } else if (transKind == 1 || transKind == 2) { // fadeblack / fadewhite
+        vec3 target = transKind == 1 ? vec3(0.0) : vec3(1.0);
+        if (abs(st - 1.0) < 0.0001 && sf < 0.0001) {
+            return q < 0.5 ? mix(A, target, 2.0 * q) : mix(target, B, 2.0 * q - 1.0);
+        }
+        float hold = max(0.0, st - 1.0) * 0.25;
+        float edge = max(0.05, 0.5 - hold);
+        float wLin = clamp((0.5 - abs(q - 0.5)) / edge, 0.0, 1.0);
+        float wSm = wLin * wLin * (3.0 - 2.0 * wLin);
+        float wf = mix(wLin, wSm, sf);
+        vec3 src = q < 0.5 ? A : B;
+        vec3 through = mix(src, target, wf);
+        if (st < 1.0) return mix(mix(A, B, q), through, st);
+        return through;
+    } else if (transKind >= 3 && transKind <= 6) { // slides
+        vec3 outc;
+        vec3 sA, sB;
+        float d;
+        if (transKind == 3) { // slideleft
+            float off = floor(qs * w + 0.5) / w;
+            sA = textureLod(texA, clamp(vec2(uv.x + off, uv.y), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            sB = textureLod(texB, clamp(vec2(uv.x - (1.0 - off), uv.y), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            d = uv.x - (1.0 - off);
+        } else if (transKind == 4) { // slideright
+            float off = floor(qs * w + 0.5) / w;
+            sA = textureLod(texA, clamp(vec2(uv.x - off, uv.y), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            sB = textureLod(texB, clamp(vec2(uv.x + (1.0 - off), uv.y), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            d = off - uv.x;
+        } else if (transKind == 5) { // slideup
+            float off = floor(qs * h + 0.5) / h;
+            sA = textureLod(texA, clamp(vec2(uv.x, uv.y + off), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            sB = textureLod(texB, clamp(vec2(uv.x, uv.y - (1.0 - off)), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            d = uv.y - (1.0 - off);
+        } else { // slidedown
+            float off = floor(qs * h + 0.5) / h;
+            sA = textureLod(texA, clamp(vec2(uv.x, uv.y - off), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            sB = textureLod(texB, clamp(vec2(uv.x, uv.y + (1.0 - off)), vec2(0.0), vec2(1.0)), 0.0).rgb;
+            d = off - uv.y;
+        }
+        float fw = 0.14 * sf * sin(PI * qs);
+        float m = (sf >= 0.0001 && fw > 0.00001) ? smoothstep(-fw, fw, d) : (d >= 0.0 ? 1.0 : 0.0);
+        outc = mix(sA, sB, m);
+        if (st < 1.0) return mix(mix(A, B, q), outc, st);
+        return outc;
     } else if (transKind == 18) { // dooropen
         float halfW = floor(w * 0.5);
-        float off = floor(s * halfW + 0.5);
-        if (px < halfW - off) {
-            return texture(texA, vec2((px + off) / w, uv.y)).rgb;
-        } else if (px >= halfW + off) {
-            return texture(texA, vec2((px - off) / w, uv.y)).rgb;
-        }
-        return B;
+        float off = floor(qs * halfW + 0.5) / w;
+        float dx = abs(uv.x - 0.5);
+        vec3 sA = uv.x < 0.5
+            ? textureLod(texA, clamp(vec2(uv.x + off, uv.y), vec2(0.0), vec2(1.0)), 0.0).rgb
+            : textureLod(texA, clamp(vec2(uv.x - off, uv.y), vec2(0.0), vec2(1.0)), 0.0).rgb;
+        float fw = 0.14 * sf * sin(PI * qs);
+        float mA = (sf >= 0.0001 && fw > 0.00001) ? smoothstep(-fw, fw, dx - off) : (dx >= off ? 1.0 : 0.0);
+        vec3 outc = mix(B, sA, mA);
+        if (st < 1.0) return mix(mix(A, B, q), outc, st);
+        return outc;
+    } else if (transKind == 12) { // zoomin
+        float sc = 1.0 + 0.3 * st * q;
+        vec2 pA = (uv - 0.5) / sc + 0.5;
+        return mix(texture(texA, pA).rgb, B, q);
+    } else if (transKind == 13) { // zoomout
+        float sc = 1.0 + 0.3 * st * (1.0 - q);
+        vec2 pB = (uv - 0.5) / sc + 0.5;
+        return mix(A, texture(texB, pB).rgb, q);
     } else if (transKind == 19) { // blur
-        float rA = s * BLUR_MAX_PX * (w / 1920.0);
-        float rB = (1.0 - s) * BLUR_MAX_PX * (w / 1920.0);
-        return mix(blurSample(texA, uv, rA), blurSample(texB, uv, rB), s);
+        float rad = BLUR_MAX_PX * st * (w / 1920.0);
+        float extra = 0.25 * sf * sin(PI * q);
+        return mix(blurSample(texA, uv, (q + extra) * rad), blurSample(texB, uv, ((1.0 - q) + extra) * rad), q);
     } else if (transKind == 20) { // cinema warmfade
         float x = signX > 0.0 ? uv.x : 1.0 - uv.x;
-        vec3 c = mix(A, B, s);
-        float f = sin(PI * s) * exp(-sq((x - 0.29 * uv.y - 1.25 * s + 0.32) / 0.398));
-        return c + vec3(0.146, 0.101, 0.072) * f * (1.0 - clamp(c, 0.0, 1.0));
+        vec3 c = mix(A, B, q);
+        float spread = 0.398 * (1.0 + 1.2 * sf);
+        float f = sin(PI * q) * exp(-sq((x - 0.29 * uv.y - 1.25 * q + 0.32) / spread));
+        return clamp(c + vec3(0.146, 0.101, 0.072) * (st * f) * (1.0 - clamp(c, 0.0, 1.0)), 0.0, 1.0);
     } else if (transKind == 21) { // cinema softwipe
         float x = signX > 0.0 ? uv.x : 1.0 - uv.x;
-        float grain = 0.012 * cos(uv.x * 9.0 + uv.y * 6.0);
-        float k = smoothstep(0.04, 0.96, s * 1.82 - 0.82 * x + grain * sin(PI * s));
+        float grain = 0.012 * cos(uv.x * 9.0 + uv.y * 6.0) * sin(PI * q) * min(st, 1.5);
+        float span = 0.82 / (1.0 + 1.4 * sf);
+        float lo = 0.04 + 0.25 * max(0.0, st - 1.0);
+        float hi = max(lo + 0.001, 0.96 - 0.25 * max(0.0, st - 1.0));
+        float k = smoothstep(lo, hi, q * (1.0 + span) - span * x + grain);
+        if (st < 1.0) k = mix(q, k, st);
         return mix(A, B, k);
-    } else if (transKind >= 22) {
-        return moreTransition(transKind, uv, s, w / h);
     }
-    return mix(A, B, s);
+
+    float R = length(vec2(w * 0.5, h * 0.5));
+    float dist = length(vec2(px - w * 0.5, py - h * 0.5));
+    float f = 0.0;
+    float wScale = 0.22;
+    bool inclEq = false;
+    if (transKind == 7) { // wipe_lr
+        f = uv.x;
+    } else if (transKind == 8) { // wipe_rl
+        f = 1.0 - uv.x;
+    } else if (transKind == 9) { // wipe_tb
+        f = uv.y;
+    } else if (transKind == 10) { // circleopen
+        f = dist / R;
+    } else if (transKind == 11) { // circleclose
+        f = 1.0 - dist / R;
+        inclEq = true;
+    } else if (transKind == 14) { // hblinds
+        float band = h / BLINDS_N;
+        f = mod(py, band) / band;
+        wScale = 0.35;
+    } else if (transKind == 15) { // vblinds
+        float band = w / BLINDS_N;
+        f = mod(px, band) / band;
+        wScale = 0.35;
+    } else if (transKind == 16) { // diagonal
+        f = (uv.x + uv.y) * 0.5;
+    } else if (transKind == 17) { // radial
+        float ang = atan(px - w * 0.5, -(py - h * 0.5));
+        f = mod(ang, 2.0 * PI) / (2.0 * PI);
+    } else {
+        return mix(A, B, qs);
+    }
+    float m = softMask(f, qs, sf, wScale, inclEq);
+    if (st < 1.0) m = mix(q, m, st);
+    return mix(A, B, m);
 }
 
 void main() {

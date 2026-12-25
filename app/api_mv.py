@@ -225,6 +225,12 @@ def router(ctx: Context) -> APIRouter:
     def api_list_transitions():
         return {"styles": [{"key": k, "label": lab} for k, lab in TRANSITION_STYLES], "blinds": BLINDS_N,
                 "blur_max_px": BLUR_MAX_PX,
+                "extra": [{"key": "warmfade", "label": "暖光淡化"}, {"key": "softwipe", "label": "柔邊擦除"}],
+                "limits": {
+                    "duration": [core.TRANSITION_DUR_MIN, core.TRANSITION_DUR_MAX],
+                    "strength": [core.TRANSITION_STRENGTH_MIN, core.TRANSITION_STRENGTH_MAX],
+                    "softness": [core.TRANSITION_SOFTNESS_MIN, core.TRANSITION_SOFTNESS_MAX],
+                },
                 # the live preview draws these with the render's own shader (web/mv/transitions-gl.js)
                 "more": transitions_more.KEYS, "first_kind": transitions_more.FIRST_KIND,
                 "glsl": transitions_more.GLSL_FILE.read_text(encoding="utf-8")}
@@ -1416,8 +1422,9 @@ def router(ctx: Context) -> APIRouter:
         hints = {}
         if tl and cinema.cinema_enabled(proj) and proj.get("cinema_mood_auto", True):
             _, fps = core.render_spec(proj)
+            tr_durs = [sp["duration"] for sp in core.transition_specs(proj, tl)]
             bounds = core.frame_bounds([max(.1, float(s["end"])-float(s["start"])) for s in tl],
-                                       max(.1, float(proj.get("trans_duration") or .40)), fps)
+                                       tr_durs, fps)
             first = []
             previous = None
             for i, s in enumerate(tl):
