@@ -10,6 +10,8 @@
   玻璃雨珠 `glass_rain`, 老電影 `old_film`. All take a region and a speed. The first 18 render exactly as before.
   - Director Rule 2.3 lists them, and now tells the AI director to use effects wherever a picture supports one
     and to plan every picture from its lyrics and its effects together.
+  - Effects take optional `color` (one to three), `size` and `density` where they suit; leaving them out keeps the built-in
+    look. The effects panel has the same controls, and the Rule has a table of pairings by mood.
 
 ## v1.2.0 (2026-12-20)
 

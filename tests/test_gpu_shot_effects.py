@@ -38,6 +38,11 @@ def test_gpu_fx_frames():
             assert np.any(new != base), f"No pixel change for {name}"
             if name in shot_effects.REGIONS:
                 assert np.array_equal(new[:,1120:],base[:,1120:]), f"Outside source region for {name}"
+            for option, value in (('size', 1.7), ('density', 2), ('color', ['#20ff40', '#ff20c0'])):
+                if name in getattr(shot_effects, option.upper()):
+                    styled = render({name:dict(spec, **{option: value})}, phase)
+                    assert np.any(styled != new), f"{option} does nothing for {name}"
+                    assert np.array_equal(styled[:,1120:],base[:,1120:]), f"{option} leaves the region for {name}"
             if name in ('hair','breathing'):
                 assert np.array_equal(new[307:357,856:1064],base[307:357,856:1064])
             assert np.array_equal(render({name:dict(spec,on=.67)}, phase),base), f"Early start for {name}"

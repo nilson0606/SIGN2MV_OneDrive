@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_rule_ui_and_director_import_use_one_vocabulary(root):
     doc = (ROOT / 'DIRECTOR_JSON_SPEC.md').read_text(encoding='utf8')
-    section = doc.split('### 2.3')[1].split('## 3.')[0]
+    section = doc.split('### 2.3')[1].split('**Parameters.**')[0]
     fields = re.findall(r'^\|[^|]*\| `([a-z_]+)` \|', section, re.M)
     assert tuple(fields) == fx.KEYS and len(fields) == 40
     ui = (ROOT / 'web/mv/shot-effects.js').read_text(encoding='utf8')
@@ -169,3 +169,40 @@ def test_new_effects_round_trip_and_reject_unknown_controls():
         fx.validate({'fireworks': dict(amount=.5, direction=1)})
     mask, params, boxes = fx.frame(cue, .5, 2.)
     assert mask == sum(1 << fx.KEYS.index(k) for k in new) and len(boxes) == len(fx.REGIONS)
+
+
+def test_look_options_reach_the_shader():
+    cue = {'fireworks': dict(amount=.8, size=1.5, density=2, color=['#FF0000', '#00ff10'], region=[0, 0, 1, .5]),
+           'smoke': dict(amount=.4, color='#0000ff')}
+    assert director.normalize_director_payload({'shots': [{'scene': 1, 'effects': cue}]})['shots'][0]['effects'] == cue
+    shapes, tints = fx.styles(cue)
+    i, j = fx.REGIONS.index('fireworks'), fx.REGIONS.index('smoke')
+    assert shapes[i] == (1.5, 2.) and tints[i] == (0xff0000, 0x00ff10, 0, 2) and tints[j] == (255, 0, 0, 1)
+    assert fx.styles({'rain': .5, 'snow': dict(amount=.3)}) == ([(1., 1.)] * len(fx.REGIONS), [(0., 0., 0., 0.)] * len(fx.REGIONS))
+    assert fx.SIZE | fx.DENSITY | fx.COLOR <= set(fx.REGIONS)
+
+
+@pytest.mark.parametrize('bad', [
+    {'hearts': dict(amount=.5, size=3)}, {'hearts': dict(amount=.5, density=0)}, {'hearts': dict(amount=.5, color='red')},
+    {'hearts': dict(amount=.5, color=[])}, {'hearts': dict(amount=.5, color=['#ffffff'] * 4)}, {'hearts': dict(amount=.5, color=[1])},
+    {'aurora': dict(amount=.5, size=1)}, {'smoke': dict(amount=.5, density=1)}, {'rainbow': dict(amount=.5, color='#ffffff')},
+    {'bloom': dict(amount=.5, color='#ffffff')},
+])
+def test_bad_look_options(bad):
+    with pytest.raises(ValueError, match='effects'):
+        fx.validate(bad)
+
+
+def test_look_options_match_panel_and_rule():
+    ui = (ROOT / 'web/mv/shot-effects.js').read_text(encoding='utf8')
+    listed = lambda name: set(re.search(rf"const {name} = \[(.*?)\]", ui)[1].replace("'", '').split(','))
+    assert listed('sizeable') == fx.SIZE and listed('colorable') == fx.COLOR
+    doc = (ROOT / 'DIRECTOR_JSON_SPEC.md').read_text(encoding='utf8')
+    for name, keys in (('size', fx.SIZE), ('color', fx.COLOR)):
+        line = re.search(rf'^  - `{name}` .*$', doc, re.M)[0].split('Available for ')[1].split('. ')[0]
+        assert set(re.findall(r'`([a-z_]+)`', line)) == keys
+    for block in re.findall(r'partners = \{(.*?)\};', ui, re.S):
+        assert set(re.findall(r"'([a-z_]+)'", block)) | set(re.findall(r'([a-z_]+):\[', block)) <= set(fx.KEYS)
+    pairs = doc.split('特效搭配建議')[1].split('Avoid pairs')[0]
+    rows = [r.split('|')[2:4] for r in pairs.splitlines() if r.startswith('| ') and '`' in r]
+    assert len(rows) == 20 and {k for r in rows for c in r for k in re.findall(r'`([a-z_]+)`', c)} <= set(fx.KEYS)

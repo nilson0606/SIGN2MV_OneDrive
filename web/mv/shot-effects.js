@@ -29,10 +29,89 @@ const shotFX = (() => {
   };
   for (const k of ['aurora','starlight','fireworks','rainbow','sky_lanterns'])
     tips[k] = ['只出現在遠景天空，人物與近景不受影響。建議框出天空。','Appears only in the distant sky and spares people and the near scene. Mark the sky.'];
+  // Same lists as SIZE, DENSITY and COLOR in shot_effects.py.
+  const sizeable = ['rain','snow','petals','leaves','dust','starlight','fireworks','sky_lanterns','fireflies','embers','bubbles','bokeh_lights','smoke','confetti','hearts','dandelion','caustics','glass_rain'];
+  const countable = sizeable.filter(k => k!=='smoke' && k!=='caustics');
+  const colorable = ['petals','leaves','aurora','lightning','starlight','fireworks','sky_lanterns','fireflies','embers','bokeh_lights','smoke','confetti','hearts','candlelight','caustics','lens_flare','passing_light','neon_glow'];
+  const oneColor = ['lightning','smoke','candlelight','caustics','passing_light'];
+  const partners = {
+    glass_rain:['neon_glow','bokeh_lights','passing_light'], neon_glow:['glass_rain','bokeh_lights','rain'], bokeh_lights:['glass_rain','hearts'],
+    passing_light:['bokeh_lights','dust'], starlight:['meteor','mist'], meteor:['starlight','mist'], fireflies:['starlight','foliage'],
+    sky_lanterns:['starlight','water'], fireworks:['confetti','bloom'], confetti:['fireworks','bloom'], hearts:['bokeh_lights','bloom'],
+    bubbles:['light_drift','foliage'], dandelion:['light_drift','hair'], leaves:['mist','hair'], petals:['light_drift','hair'],
+    candlelight:['smoke','dust'], embers:['smoke','lightning'], smoke:['candlelight','embers'], lightning:['rain','mist'], rain:['lightning','mist'],
+    lens_flare:['dust','light_drift'], heat_haze:['lens_flare'], caustics:['bubbles','water'], aurora:['starlight','mist'],
+    old_film:['dust','light_drift'], rainbow:['light_drift','foliage'], snow:['mist','hair']
+  };
   const label = k => {const row = keys.find(a => a[0] === k); return row ? T(row[1],row[2]) : k};
   const strength = v => typeof v === 'object' ? v.amount : v;
   const pct = v => Math.round(100*v);
   let projectKey, runs = [], region, drag;
+  // Colour, size and density controls, built here so both languages stay together.
+  const look = (() => {
+    const box = document.createElement('div');
+    box.className = 'fx-grid fx-look';
+    const slider = min => {
+      const row = document.createElement('label'), head = document.createElement('span'), name = document.createElement('span');
+      const out = document.createElement('output'), input = document.createElement('input');
+      Object.assign(input, {type:'range', min, max:200, step:5, value:100});
+      input.oninput = () => {out.textContent = (input.value/100).toFixed(2)+'×'};
+      head.append(name,' ',out); row.append(head,input); box.append(row);
+      return {row, name, input, set: v => {input.value = Math.round(v*100); input.oninput()}};
+    };
+    const size = slider(50), density = slider(25);
+    const row = document.createElement('div'), title = document.createElement('label'), name = document.createElement('span');
+    const count = document.createElement('select'), wells = document.createElement('div');
+    row.className = 'fx-colors'; wells.className = 'fx-wells';
+    const starters = ['#ff5c8a','#ffb84d','#5ab4ff'];
+    const pickers = starters.map(value => {
+      const input = document.createElement('input');
+      Object.assign(input, {type:'color', value});
+      wells.append(input);
+      return input;
+    });
+    const show = () => pickers.forEach((p,i) => {p.hidden = i >= Number(count.value)});
+    count.onchange = show;
+    title.append(name,count); row.append(title,wells); box.append(row);
+    $('Params').children[0].after(box);
+    return {
+      text(k) {
+        size.name.textContent = T('大小','Size');
+        density.name.textContent = T('密度','Density');
+        name.textContent = T('顏色','Colours');
+        const kept = count.value;
+        const most = oneColor.includes(k) ? 1 : k==='neon_glow' ? 2 : 3;
+        count.replaceChildren(new Option(T('原本配色','Built-in'),'0'),
+          ...[1,2,3].slice(0,most).map(n => new Option(T(`自選 ${n} 色`,`${n} of my own`),n)));
+        count.value = Math.min(kept,most);
+        pickers.forEach((p,i) => p.setAttribute('aria-label',T('顏色 ','Colour ')+(i+1)));
+        show();
+      },
+      options(k) {
+        this.text(k);
+        size.row.hidden = !sizeable.includes(k);
+        density.row.hidden = !countable.includes(k);
+        row.hidden = !colorable.includes(k);
+        box.hidden = size.row.hidden && row.hidden;
+      },
+      load(k,spec) {
+        this.text(k);
+        size.set(spec.size ?? 1); density.set(spec.density ?? 1);
+        const colors = [].concat(spec.color ?? []);
+        count.value = colors.length;
+        if (count.selectedIndex<0) count.value = count.options.length-1;
+        pickers.forEach((p,i) => {p.value = colors[i] || starters[i]});
+        show();
+      },
+      // Untouched controls stay out of the project, so the built-in look is kept.
+      store(k,spec) {
+        if (sizeable.includes(k) && size.input.value!=='100') spec.size = size.input.value/100;
+        if (countable.includes(k) && density.input.value!=='100') spec.density = density.input.value/100;
+        const n = Number(count.value);
+        if (colorable.includes(k) && n) spec.color = pickers.slice(0,n).map(p => p.value);
+      }
+    };
+  })();
   function context() {
     const p = currentProject;
     const run = runs.find(r => String(r.first) === $('Target').value);
@@ -61,6 +140,7 @@ const shotFX = (() => {
     $('Params').hidden = !custom;
     $('RateBox').hidden = ['bloom','lens_breath','spatial','gaze'].includes(k);
     $('DirBox').hidden = undirected.includes(k);
+    look.options(k);
     const url = seg && segPhotoUrl(seg);
     $('Crop').hidden = !custom || !regionKeys.includes(k) || !url;
     if (!$('Crop').hidden) $('Image').firstElementChild.src = url;
@@ -75,6 +155,7 @@ const shotFX = (() => {
       if (k==='spatial') tip = T('需要景深模型與可分辨的前後景。','Requires a depth model and distinct depth layers.');
       if (['hair','gaze','breathing'].includes(k)) tip = T('人物定位或材質辨識不足時自動略過，避免拉扯五官。','Skipped when the face or required material cannot be identified.');
       if (tips[k]) tip = T(...tips[k]);
+      if (partners[k]) tip += T(' 適合搭配：',' Goes well with: ')+partners[k].map(label).join(T('、',', '))+T('。','.');
     }
     $('Hint').textContent=tip;
   }
@@ -106,6 +187,7 @@ const shotFX = (() => {
     $('Rate').value=pct(spec.speed||1);
     $('Dir').value=String(spec.direction||1);
     showRegion(spec.region || null);
+    look.load(k,spec);
     values(); options();
   }
   function refresh() {
@@ -178,6 +260,7 @@ const shotFX = (() => {
         if(!$('RateBox').hidden) spec.speed=$('Rate').valueAsNumber/100;
         if(!$('DirBox').hidden) spec.direction=Number($('Dir').value);
         if(!$('Crop').hidden&&region) spec.region=region;
+        look.store(k,spec);
         if((k==='curtain'||(k==='water'&&!(run?.shot?.waterline>0)))&&!spec.region)
           return showToast(T('請先選單鏡並框出作用範圍。','Select a shot and draw its region first.'),true);
         edited[k]=spec;

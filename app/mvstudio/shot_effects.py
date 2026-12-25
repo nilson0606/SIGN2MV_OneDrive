@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 PARTICLES = ("rain", "snow", "petals", "leaves", "dust", "meteor")
 ENVIRONMENT = ("water", "mist", "curtain", "foliage")
@@ -16,6 +17,12 @@ REGIONS = PARTICLES + ENVIRONMENT + SKY + FLOATING + ATMOSPHERE
 KEYS = ("light_drift", "bloom", "lens_breath", *REGIONS, "foreground", "spatial", "breathing", "hair", "gaze")
 SPEED = {"light_drift", *REGIONS, "foreground", "breathing", "hair"}
 DIRECTION = (SPEED - UNDIRECTED) | {"spatial"}
+# Optional looks. Size scales the pieces, density their number, colour replaces the built-in tints.
+SIZE = {"rain", "snow", "petals", "leaves", "dust", "starlight", "fireworks", "sky_lanterns", "fireflies", "embers",
+        "bubbles", "bokeh_lights", "smoke", "confetti", "hearts", "dandelion", "caustics", "glass_rain"}
+DENSITY = SIZE - {"smoke", "caustics"}
+COLOR = {"petals", "leaves", "aurora", "lightning", "starlight", "fireworks", "sky_lanterns", "fireflies", "embers",
+         "bokeh_lights", "smoke", "confetti", "hearts", "candlelight", "caustics", "lens_flare", "passing_light", "neon_glow"}
 MODES = ("director", "auto", "off")
 # A single placed meteor: path, timing in seconds of the photo run, and an optional
 # disc that removes a meteor already painted into the picture.
@@ -51,6 +58,7 @@ def validate(raw, label="effects"):
                 allowed.add("speed")
             if name in DIRECTION:
                 allowed.add("direction")
+            allowed.update(k for k, names in (("size", SIZE), ("density", DENSITY), ("color", COLOR)) if name in names)
             if name == "meteor":
                 allowed.update(METEOR_EXTRA)
             extra = item.keys() - allowed
@@ -60,6 +68,13 @@ def validate(raw, label="effects"):
             if _number(item.get("on", 0)) >= _number(item.get("off", 1)):
                 raise ValueError("請設定 0 ≤ on < off ≤ 1")
             _number(item.get("speed", 1), .25, 2.)
+            for key, lo in (("size", .5), ("density", .25)):
+                try:
+                    _number(item.get(key, 1), lo, 2.)
+                except ValueError as exc:
+                    raise ValueError(f"{key} {exc}") from None
+            if "color" in item:
+                colors(item["color"])
             if _number(item.get("direction", 1), -1., 1.) not in (-1, 1):
                 raise ValueError("direction 必須是 -1 或 1")
             if "region" in item:
@@ -77,6 +92,26 @@ def validate(raw, label="effects"):
         if name == "curtain" and strength(out[name]) and "region" not in item:
             raise ValueError(f"{label}.curtain 請指定窗簾 region")
     return out
+
+
+def colors(value):
+    """One "#RRGGBB" or a list of one to three, as packed 24-bit numbers."""
+    rows = value if isinstance(value, list) else [value]
+    if not 1 <= len(rows) <= 3 or not all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in rows):
+        raise ValueError('color 需要 "#RRGGBB" 或 1 到 3 個這種顏色的清單')
+    return [int(c[1:], 16) for c in rows]
+
+
+def styles(cues):
+    """(size, density) and packed colours for each region effect. Defaults keep the built-in look."""
+    shapes, tints = [], []
+    for name in REGIONS:
+        spec = cues.get(name)
+        spec = spec if isinstance(spec, dict) else {}
+        shapes.append((float(spec.get("size", 1)), float(spec.get("density", 1))))
+        row = colors(spec["color"]) if "color" in spec else []
+        tints.append((*map(float, row), *[0.] * (3 - len(row)), float(len(row))))
+    return shapes, tints
 
 
 def _point(value, key, lo=0., hi=1.):

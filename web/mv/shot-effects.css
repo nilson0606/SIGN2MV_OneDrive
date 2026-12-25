@@ -48,6 +48,9 @@
 #fxStudio :is(select,input[type=number]) {min-width:0;max-width:100%;width:100%;border:1px solid #485879;border-radius:6px;color:#e2e8f0;background:#0f172a;padding:6px;font-size:13px;height:35px;box-sizing:border-box}
 #fxStudio input[type=range] {width:100%;height:26px;accent-color:#f4c868;margin:0}
 #fxStudio output {color:#fcd980}
+#fxStudio .fx-colors {display:flex;flex-direction:column;gap:6px;min-width:0}
+#fxStudio .fx-wells {display:flex;gap:6px}
+#fxStudio input[type=color] {width:44px;height:30px;padding:2px;border:1px solid #485879;border-radius:6px;background:#0f172a;cursor:pointer}
 #fxStudio .fx-times {display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #fxStudio .fx-actions,#fxChips {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #fxStudio .fx-actions {margin:10px 0 6px}

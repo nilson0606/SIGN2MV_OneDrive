@@ -38,26 +38,27 @@ vec3 starlight(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     // Stars belong to dark sky, never to a bright cloud, moon or window.
     alpha *= 1.-smoothstep(.24,.52,dot(textureLod(plate,p,3.).rgb,vec3(.23,.68,.09)));
+    vec2 shape = fxShape[STARLIGHT-3];
     vec3 sum = vec3(0.);
     for(int j=0;j<2;j++) {
-        float density = j==0 ? 30. : 11.;
+        float density = (j==0 ? 30. : 11.)/shape.x;
         vec2 grid = p*aspect*density + float(j*41+shotId*7);
         vec2 cell = floor(grid);
         vec3 a = hash3(cell), b = hash3(cell+57.3);
-        if(a.z > (j==0?.42:.36)) continue;
+        if(a.z > (j==0?.42:.36)*shape.x*shape.y) continue;
         vec2 d = (fract(grid)-.5-(a.xy-.5)*.55)/density;
         float beat = .5+.5*sin(f.y*(1.1+2.3*b.x)+b.y*TAU);
         float shine = mix(.22,1.,beat*beat);
-        float r = j==0 ? .0010+.0008*b.z : .0017+.0009*b.z;
+        float r = (j==0 ? .0010+.0008*b.z : .0017+.0009*b.z)*shape.x;
         float hit = exp(-dot(d,d)/sq(r));
         if(j==1) {
             // The few bright ones grow a fine four-point glint as they peak.
-            float arm = .006+.017*beat*b.z;
+            float arm = (.006+.017*beat*b.z)*shape.x, thin = .0009*shape.x;
             vec2 e = abs(d);
-            hit += .75*beat*(exp(-sq(e.y/.0009))*max(0.,1.-e.x/arm)+exp(-sq(e.x/.0009))*max(0.,1.-e.y/arm));
-            hit += .20*exp(-dot(d,d)/sq(.0075));
+            hit += .75*beat*(exp(-sq(e.y/thin))*max(0.,1.-e.x/arm)+exp(-sq(e.x/thin))*max(0.,1.-e.y/arm));
+            hit += .20*exp(-dot(d,d)/sq(.0075*shape.x));
         }
-        sum += mix(vec3(.72,.84,1.),vec3(1.,.90,.74),b.y)*hit*shine;
+        sum += hue(STARLIGHT,mix(vec3(.72,.84,1.),vec3(1.,.90,.74),b.y),b.y)*hit*shine;
     }
     return addLight(c, 1.25*alpha*sum);
 }
@@ -68,7 +69,9 @@ vec3 aurora(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec2 q = inBox(AURORA,p);
     float x = q.x*2.4 - f.z*f.y*.035;
-    vec3 sum = vec3(0.);
+    // Colours run from the hem upward.
+    vec3 hem = tone(AURORA,vec3(.16,1.,.52),0), middle = tone(AURORA,vec3(.18,.62,.95),1);
+    vec3 crown = tone(AURORA,vec3(.66,.26,.92),2), sum = vec3(0.);
     for(int i=0;i<3;i++) {
         float fi = float(i), seed = fi*17.+float(shotId);
         // Each curtain hangs from a slowly folding lower hem.
@@ -79,8 +82,8 @@ vec3 aurora(vec3 c, vec2 p, float depth, float shield) {
         float rays = .45+.55*ramp(x*15.+fold*30.+f.y*.45,seed+9.);
         rays *= .62+.38*ramp(x*41.-f.y*.6,seed+13.);
         float glow = .35+.65*ramp(x*1.2+f.y*.16,seed+21.);
-        vec3 tint = mix(vec3(.16,1.,.52),vec3(.18,.62,.95),smoothstep(.05,.30,up));
-        tint = mix(tint,vec3(.66,.26,.92),smoothstep(.20,.52,up));
+        vec3 tint = mix(hem,middle,smoothstep(.05,.30,up));
+        tint = mix(tint,crown,smoothstep(.20,.52,up));
         sum += tint*body*rays*glow*(1.-.22*fi);
     }
     sum *= smoothstep(0.,.16,q.y);
@@ -129,8 +132,8 @@ vec3 lightning(vec3 c, vec2 p, float depth, float shield) {
     float stroke = exp(-s*3.4)*smoothstep(0.,.03,s);
     float near = exp(-length(vec2(v.x-x0,(q.y-.25)*tall))/.42);
     // Clouds brighten by their own shape. The near scene receives a faint cold wash.
-    vec3 light = vec3(.70,.80,1.)*flash*((.05+.95*c)*(.22+.85*near)*sky+.16*c*(1.-sky));
-    light += sky*stroke*(vec3(1.05,1.08,1.18)*core*1.5+vec3(.50,.60,1.)*halo*.34);
+    vec3 light = tone(LIGHTNING,vec3(.70,.80,1.),0)*flash*((.05+.95*c)*(.22+.85*near)*sky+.16*c*(1.-sky));
+    light += sky*stroke*(vec3(1.05,1.08,1.18)*core*1.5+tone(LIGHTNING,vec3(.50,.60,1.),0)*halo*.34);
     return addLight(c, alpha*light);
 }
 
@@ -140,9 +143,10 @@ vec3 fireworks(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec4 r = fxBox[FIREWORKS-3];
     vec2 q = (p-r.xy)*aspect, size = (r.zw-r.xy)*aspect;
-    float scale = min(size.y,size.x*.75);
+    float scale = min(size.y,size.x*.75)*fxShape[FIREWORKS-3].x;
+    int launchers = int(max(1.,4.*fxShape[FIREWORKS-3].y+.5));
     vec3 sum = vec3(0.);
-    for(int i=0;i<4;i++) {
+    for(int i=0;i<launchers;i++) {
         float fi = float(i);
         float period = 3.3+.45*fi;
         float clock = f.y/period+fi*.27+.12;
@@ -151,6 +155,7 @@ vec3 fireworks(vec3 c, vec2 p, float depth, float shield) {
         float s = fract(clock)*period;
         vec2 at = vec2(mix(.14,.86,fract(a.x+fi*.29)),mix(.18,.46,a.y))*size;
         vec3 tint = b.x<.25?vec3(1.,.74,.32):b.x<.5?vec3(1.,.36,.46):b.x<.75?vec3(.38,.76,1.):vec3(.76,.50,1.);
+        tint = hue(FIREWORKS,tint,b.x);
         if(s<.7) {
             // The climbing shell.
             float rise = 1.-sq(1.-s/.7);
@@ -194,10 +199,12 @@ vec2 drifter(int k, int j, vec2 p, vec2 velocity, float density, float keep, flo
     vec2 grid = (v-velocity*fx[k].y*(.6+layer))*density+float(j*67+k*13+shotId*17);
     vec2 cell = floor(grid);
     a = hash3(cell); b = hash3(cell+91.7);
-    if(a.z>keep) return vec2(9.);
+    if(a.z>keep*fxShape[k-3].x*fxShape[k-3].y) return vec2(9.);
     vec2 path = vec2(sin(fx[k].y*(.5+.7*b.x)+b.y*TAU),cos(fx[k].y*(.4+.6*b.z)+b.x*TAU));
     return (fract(grid)-.5-(a.xy-.5)*.34-path*wander)/density;
 }
+// Bigger particles need a wider lattice, so the size option scales the cells.
+float lattice(int k, float density) { return density/fxShape[k-3].x; }
 float layerGate(int j, float depth) {
     float layer = .25+.33*float(j);
     return 1.-smoothstep(layer-.02,layer+.10,depth);
@@ -209,15 +216,15 @@ vec3 fireflies(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec3 sum = vec3(0.), a, b;
     for(int j=0;j<3;j++) {
-        float density = 8.4-1.9*float(j);
+        float density = lattice(FIREFLIES,8.4-1.9*float(j));
         vec2 d = drifter(FIREFLIES,j,p,vec2(.012*f.z,-.006),density,.46,.17,a,b);
         // Each insect glows and rests on its own clock.
         float beat = sin(f.y*(1.0+.9*b.z)+b.x*TAU);
         float lit = smoothstep(-.25,.75,beat);
-        float r = .0021+.0009*float(j);
+        float r = (.0021+.0009*float(j))*fxShape[FIREFLIES-3].x;
         float e = dot(d,d);
         float edge = 1.-smoothstep(.15,.24,length(d)*density);
-        vec3 tint = mix(vec3(.66,1.,.24),vec3(1.,.86,.30),b.y);
+        vec3 tint = hue(FIREFLIES,mix(vec3(.66,1.,.24),vec3(1.,.86,.30),b.y),b.y);
         sum += layerGate(j,depth)*lit*edge*(vec3(1.,1.,.72)*exp(-e/sq(r))*1.3
              + tint*(.55*exp(-e/sq(r*3.1))+.20*exp(-e/sq(r*7.5))));
     }
@@ -231,17 +238,17 @@ vec3 embers(vec3 c, vec2 p, float depth, float shield) {
     float up = 1.-inBox(EMBERS,p).y;            // 0 at the fire, 1 where they die out
     vec3 sum = vec3(0.), a, b;
     for(int j=0;j<3;j++) {
-        float density = 13.-3.*float(j);
+        float density = lattice(EMBERS,13.-3.*float(j));
         vec2 wind = vec2(.050*f.z,-.150);
         vec2 d = drifter(EMBERS,j,p,wind,density,mix(.62,.20,up),.13,a,b);
         float edge = 1.-smoothstep(.2,.3,length(d)*density);
         vec2 dir = normalize(wind+vec2(.05*sin(f.y*1.3+b.y*TAU),0.));
         float along = dot(d,dir), across = dot(d,vec2(-dir.y,dir.x));
-        float r = (.0019+.0017*b.x)*(1.+.35*float(j));
+        float r = (.0019+.0017*b.x)*(1.+.35*float(j))*fxShape[EMBERS-3].x;
         float e = sq(across/r)+sq(along/(r*(1.6+2.6*b.y)));
         float heat = clamp(1.05-.75*up+.4*(b.z-.5),0.,1.);
         float flick = .55+.45*sin(f.y*(5.+6.*b.x)+b.z*TAU);
-        vec3 tint = mix(vec3(1.,.24,.05),vec3(1.,.68,.24),heat);
+        vec3 tint = hue(EMBERS,mix(vec3(1.,.24,.05),vec3(1.,.68,.24),heat),b.z);
         sum += layerGate(j,depth)*edge*flick*(1.-.55*up)*(mix(tint,vec3(1.,.9,.6),.5*heat)*exp(-e)*2.1
              + tint*.46*exp(-dot(d,d)/sq(r*4.6)));
     }
@@ -254,14 +261,14 @@ vec3 bokehLights(vec3 c, vec2 p, float shield) {
     if(alpha<.001) return c;
     vec3 sum = vec3(0.), a, b;
     for(int j=0;j<3;j++) {
-        float density = 5.4-1.2*float(j);
+        float density = lattice(BOKEH,5.4-1.2*float(j));
         vec2 d = drifter(BOKEH,j,p,vec2(.011*f.z,-.005),density,.44,.06,a,b);
         float r = (.15+.14*b.x)/density;
         float x = length(d)/r;
         float disc = (1.-smoothstep(.86,1.04,x))*(.50+.32*x*x+.30*exp(-sq((x-.9)/.075)));
         float beat = .55+.45*sin(f.y*(.45+.5*b.z)+b.y*TAU);
         vec3 tint = b.y<.5?vec3(1.,.70,.36):b.y<.72?vec3(1.,.44,.52):b.y<.88?vec3(.42,.74,1.):vec3(1.,.93,.80);
-        sum += tint*tint*disc*beat*(.62+.12*float(j));
+        sum += hue(BOKEH,tint*tint,b.z)*disc*beat*(.62+.12*float(j));
     }
     return c+alpha*sum*(1.-min(c,vec3(1.)));
 }
@@ -272,7 +279,7 @@ vec3 bubbles(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec3 a, b;
     for(int j=0;j<3;j++) {
-        float density = 6.6-1.6*float(j);
+        float density = lattice(BUBBLES,6.6-1.6*float(j));
         vec2 d = drifter(BUBBLES,j,p,vec2(.018*f.z,-.062),density,.42,.09,a,b);
         float r = (.07+.13*b.x)/density;
         vec2 n = d/r;
@@ -306,34 +313,35 @@ vec3 glassRain(vec3 c, vec2 p, float shield) {
     // A marked window carries its own drops. Without a region the glass is the lens.
     vec2 q = (f.w>.5?p:uv)*aspect;
     // Resting beads form, sit and dry.
-    vec2 grid = q*17.+float(shotId)*11.;
+    vec2 shape = fxShape[GLASS_RAIN-3];
+    vec2 grid = q*17./shape.x+float(shotId)*11.;
     vec2 cell = floor(grid);
     vec3 a = hash3(cell);
     float life = fract(f.y*(.07+.06*a.x)+a.y);
     float r = (.08+.25*a.z*a.z)*smoothstep(0.,.08,life)*(1.-smoothstep(.72,1.,life));
     vec2 n = (fract(grid)-.5-(a.yx-.5)*.44)/max(r,.001);
-    if(hash3(cell+33.1).x<.42+.45*f.x) c = glassDrop(c,p,n,alpha*(1.-smoothstep(.84,1.,length(n))));
+    if(hash3(cell+33.1).x<(.42+.45*f.x)*shape.y) c = glassDrop(c,p,n,alpha*(1.-smoothstep(.84,1.,length(n))));
     for(int j=0;j<2;j++) {
         // Heavier drops run down in stops and starts, leaving a broken trail.
-        float lanes = j==0?7.:11.;
+        float lanes = (j==0?7.:11.)/shape.x;
         float lean = .07*f.z;
         float x = (q.x+lean*(1.-q.y))*lanes+float(j)*.37;
         float lane = floor(x);
         vec3 b = hash3(vec2(lane,float(j)*37.+float(shotId)*3.));
         float clock = f.y*(.11+.10*b.x)+b.y;
         vec3 h = hash3(vec2(lane+floor(clock)*17.,float(j)*53.+5.));
-        if(h.z>.42+.4*f.x) continue;
+        if(h.z>(.42+.4*f.x)*shape.y) continue;
         float s = fract(clock);
         float head = 1.35*(s-.046*sin(s*TAU*3.))-.12;
         float cx = (fract(x)-.5-(h.x-.5)*.44)/lanes-.004*sin(q.y*31.+h.y*TAU);
-        float size = (j==0?.0195:.0130)*(.75+.5*h.y);
+        float size = (j==0?.0195:.0130)*(.75+.5*h.y)*shape.x;
         float y = q.y-head;
         float above = -y;                       // distance behind the running head
         if(above>0. && above<.42) {
-            float row = floor(q.y*32.);
+            float rows = 32./shape.x, row = floor(q.y*rows);
             vec3 g = hash3(vec2(row,lane*3.+float(j)));
             float small = size*.46*(1.-above/.42)*(.45+.75*g.x);
-            vec2 m = vec2(cx-(g.y-.5)*size*.5,(fract(q.y*32.)-.5)/32.)/max(small,.0002);
+            vec2 m = vec2(cx-(g.y-.5)*size*.5,(fract(q.y*rows)-.5)/rows)/max(small,.0002);
             if(g.z<.72) c = glassDrop(c,p,m,alpha*(1.-smoothstep(.80,1.,length(m))));
         }
         vec2 m = vec2(cx,y)/size;
@@ -357,7 +365,7 @@ vec3 candlelight(vec3 c, vec2 p, float depth, float shield) {
     float dist = length((p-at)*aspect);
     float pool = .75*exp(-sq(dist/.52))+.35*exp(-dist/.20);
     float level = (flick-.34)*1.5;
-    vec3 warmth = vec3(1.,.62,.27);
+    vec3 warmth = tone(CANDLE,vec3(1.,.62,.27),0);
     vec3 lit = c*(1.+alpha*pool*(1.-.45*shield)*(.20+.95*level)*warmth*1.15);
     return lit+alpha*pool*(1.-.8*shield)*warmth*max(0.,.05+.13*level)*(1.-min(c,vec3(1.)));
 }
@@ -384,9 +392,10 @@ vec3 caustics(vec3 c, vec2 p, float shield) {
     // which leaves the bright net that a moving surface casts.
     vec2 q = p*aspect;
     q += .035*vec2(sin(q.y*9.+f.y*.8),cos(q.x*8.-f.y*.7));
-    float one = lightNet(q*5.6+float(shotId),f.y*.95), two = lightNet(q*8.3+31.7,f.y*1.15);
+    float one = lightNet(q*5.6/fxShape[CAUSTICS-3].x+float(shotId),f.y*.95), two = lightNet(q*8.3/fxShape[CAUSTICS-3].x+31.7,f.y*1.15);
     float net = 1.25*one*one+.55*two*two+1.4*one*two;
     vec3 tint = mix(vec3(.55,.93,1.),vec3(1.,.93,.74),.55*warm);
+    tint = tone(CAUSTICS,tint,0);
     return c+alpha*tint*net*(.055+.50*c)*(1.-.8*min(c,vec3(1.)));
 }
 
@@ -421,6 +430,7 @@ vec3 lensFlare(vec3 c, vec2 p, float shield) {
     float beat = .88+.12*sin(f.y*.9)+.05*sin(f.y*2.3);
     float dist = length(q);
     vec3 gold = mix(vec3(.84,.92,1.),vec3(1.,.80,.50),warm);
+    gold = tone(FLARE,gold,0);
     vec3 light = gold*(.55*exp(-dist/.055)+.20*exp(-dist/.26));
     float ang = atan(q.y,q.x);
     light += gold*.24*exp(-dist/.17)*pow(.5+.5*sin(ang*7.+.25*f.y+.6*sin(ang*3.)),5.);
@@ -432,6 +442,7 @@ vec3 lensFlare(vec3 c, vec2 p, float shield) {
         float x = length(q-axis*place)/r;
         float ghost = (1.-smoothstep(.88,1.06,x))*(.35+.65*smoothstep(.45,1.,x));
         vec3 tint = i%3==0?vec3(.45,.95,.72):i%3==1?vec3(1.,.62,.36):vec3(.56,.62,1.);
+        tint = tone(FLARE,tint,i%3);
         light += tint*ghost*(.085+.05*a.z);
     }
     float halo = (dist/max(length(axis),.2)-1.9)/.05;
@@ -457,6 +468,7 @@ vec3 passingLight(vec3 c, vec2 p, float depth, float shield) {
     beam *= .45+.55*smoothstep(.0,.35,q.y)*(1.-.5*smoothstep(.7,1.,q.y));
     float fade = smoothstep(0.,.12,s)*(1.-smoothstep(.88,1.,s));
     vec3 tint = mix(vec3(1.,.93,.80),vec3(.86,.93,1.),step(.6,a.x));
+    tint = tone(PASSING,tint,0);
     return c+alpha*fade*beam*tint*(.075+1.35*c)*(1.-.7*min(c,vec3(1.)));
 }
 
@@ -470,7 +482,7 @@ vec3 neonGlow(vec3 c, vec2 p, float depth, float shield) {
     float buzz = 1.-.30*step(.80,ramp(f.y*.9,41.))*step(.5,ramp(f.y*7.,43.));
     float left = exp(-q.x/.46)*(.55+.45*swing)*buzz;
     float right = exp(-(1.-q.x)/.46)*(1.-.45*swing);
-    vec3 light = 1.35*(vec3(1.,.13,.60)*left+vec3(.05,.70,1.)*right);
+    vec3 light = 1.35*(tone(NEON,vec3(1.,.13,.60),0)*left+tone(NEON,vec3(.05,.70,1.),1)*right);
     float luma = dot(c,vec3(.23,.68,.09));
     vec3 lit = c+alpha*light*(.045+.62*luma)*(1.-.62*min(c,vec3(1.)));
     return mix(lit,lit*mix(vec3(1.),.72+.5*light,.45),alpha*.55);
@@ -518,7 +530,7 @@ vec3 smoke(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec2 q = inBox(SMOKE,p);
     vec4 r = fxBox[SMOKE-3];
-    vec2 v = q*(r.zw-r.xy)*aspect*vec2(3.4,2.1);
+    vec2 v = q*(r.zw-r.xy)*aspect*vec2(3.4,2.1)/fxShape[SMOKE-3].x;
     float grain = 1./sqrt(clamp(r.w-r.y,.2,1.)); // small plumes get finer wisps
     v = v*grain+vec2(-.07*f.z,.30)*f.y+float(shotId)*3.;
     // Fold the noise through itself so the wisps curl instead of sliding.
@@ -530,6 +542,7 @@ vec3 smoke(vec3 c, vec2 p, float depth, float shield) {
     float rise = smoothstep(.0,.42,q.y);        // thin out toward the top
     float cover = clamp(1.15*alpha*wisp*rise*(1.-.25*smoothstep(.5,1.,depth)),0.,.88);
     vec3 tint = mix(vec3(.74,.79,.85),vec3(.90,.85,.78),warm);
+    tint = tone(SMOKE,tint,0);
     tint *= .74+.40*dot(textureLod(plate,p,6.).rgb,vec3(.33));
     return mix(c,min(tint,vec3(.92)),cover);
 }
@@ -540,14 +553,15 @@ vec3 confetti(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec3 a, b;
     for(int j=0;j<3;j++) {
-        float density = 12.5-2.7*float(j);
+        float density = lattice(CONFETTI,12.5-2.7*float(j));
         vec2 d = drifter(CONFETTI,j,p,vec2(.022*f.z,.150),density,.52,.10,a,b);
         float turn = b.x*TAU+f.y*(1.2+1.6*b.y)*(b.z<.5?-1.:1.), flip = cos(f.y*(3.+3.*b.z)+b.y*TAU);
         vec2 n = mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*d;
-        vec2 size = vec2(.0052+.0022*b.x,.0085)*(.72+.30*float(j));
+        vec2 size = vec2(.0052+.0022*b.x,.0085)*(.72+.30*float(j))*fxShape[CONFETTI-3].x;
         n = abs(n)/vec2(size.x,size.y*max(.14,abs(flip)));
         float hit = 1.-smoothstep(.82,1.14,max(n.x,n.y));
         vec3 tint = b.y<.2?vec3(.98,.28,.36):b.y<.4?vec3(1.,.77,.22):b.y<.6?vec3(.24,.72,.95):b.y<.8?vec3(.40,.84,.48):vec3(.86,.46,.93);
+        tint = hue(CONFETTI,tint,b.y);
         tint *= flip>0.?.80+.32*flip:.66;       // the back of the paper is darker
         c = mix(c,tint,hit*alpha*layerGate(j,depth)*.92);
     }
@@ -560,7 +574,7 @@ vec3 hearts(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec3 a, b;
     for(int j=0;j<3;j++) {
-        float density = 6.8-1.5*float(j);
+        float density = lattice(HEARTS,6.8-1.5*float(j));
         vec2 d = drifter(HEARTS,j,p,vec2(.012*f.z,-.070),density,.40,.09,a,b);
         float tilt = .32*sin(f.y*(.7+.5*b.z)+b.x*TAU);
         float r = (.07+.075*b.x)/density*(1.+.05*sin(f.y*3.4+b.y*TAU));
@@ -572,7 +586,7 @@ vec3 hearts(vec3 c, vec2 p, float depth, float shield) {
             : sqrt(min(dot(m-vec2(0.,1.),m-vec2(0.,1.)),sq(length(vec2(.5)*max(m.x+m.y,0.)-m))))*sign(m.x-m.y);
         float inside = 1.-smoothstep(-.035,.035,away);
         float glow = exp(-max(0.,length(n)-.8)*3.2);
-        vec3 tint = mix(vec3(1.,.27,.42),vec3(1.,.62,.72),b.y);
+        vec3 tint = hue(HEARTS,mix(vec3(1.,.27,.42),vec3(1.,.62,.72),b.y),b.y);
         vec3 fill = tint*(.82+.26*n.y)+.42*exp(-dot(n-vec2(-.40,.36),n-vec2(-.40,.36))/.045);
         float edge = 1.-smoothstep(.24,.34,length(d)*density);
         float vis = layerGate(j,depth)*alpha*edge;
@@ -588,7 +602,7 @@ vec3 dandelion(vec3 c, vec2 p, float depth, float shield) {
     if(alpha<.001) return c;
     vec3 a, b;
     for(int j=0;j<3;j++) {
-        float density = 6.4-1.35*float(j);
+        float density = lattice(DANDELION,6.4-1.35*float(j));
         vec2 d = drifter(DANDELION,j,p,vec2(.052*f.z,-.004),density,.40,.08,a,b);
         float tilt = .38*f.z+.30*sin(f.y*(.6+.5*b.z)+b.x*TAU);
         float r = (.085+.065*b.x)/density;
@@ -622,7 +636,7 @@ vec3 skyLanterns(vec3 c, vec2 p, float depth, float shield) {
     vec3 a, b;
     for(int j=0;j<3;j++) {
         // Farther lanterns are smaller, dimmer and slower.
-        float density = 10.5-2.9*float(j);
+        float density = lattice(LANTERNS,10.5-2.9*float(j));
         vec2 d = drifter(LANTERNS,j,p,vec2(.007*f.z,-.030),density,.30,.05,a,b);
         float r = (.105+.055*b.x)/density;
         float tilt = .10*sin(f.y*.7+b.y*TAU);
@@ -633,11 +647,12 @@ vec3 skyLanterns(vec3 c, vec2 p, float depth, float shield) {
         body *= 1.-smoothstep(.92,1.06,length(vec2(n.x/.80,min(0.,n.y+.12)/.92)));
         float flick = .84+.16*sin(f.y*(3.+2.*b.z)+b.x*TAU);
         float fire = exp(-dot((n-vec2(0.,.72))*vec2(1.1,.75),(n-vec2(0.,.72))*vec2(1.1,.75))/.42);
-        vec3 paper = mix(vec3(.80,.27,.07),vec3(1.,.66,.25),clamp(.25+fire,0.,1.))+vec3(.55,.44,.20)*fire;
+        vec3 deep = .72*hue(LANTERNS,vec3(.80,.27,.07)/.72,b.y), bright = hue(LANTERNS,vec3(1.,.66,.25),b.y);
+        vec3 paper = mix(deep,bright,clamp(.25+fire,0.,1.))+vec3(.55,.44,.20)*fire;
         float dim = (.62+.19*float(j))*flick;
         c = mix(c,paper*dim,alpha*body*.94);
         float edge = 1.-smoothstep(.26,.36,length(d)*density);
-        c += alpha*edge*(1.-body)*vec3(1.,.52,.18)*.24*dim*exp(-length(n)*1.15)*(1.-min(c,vec3(1.)));
+        c += alpha*edge*(1.-body)*hue(LANTERNS,vec3(1.,.52,.18),b.y)*.24*dim*exp(-length(n)*1.15)*(1.-min(c,vec3(1.)));
     }
     return c;
 }

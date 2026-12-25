@@ -1031,7 +1031,7 @@
       .panel:focus-within, .btn:not(:disabled):hover { transform: none; }
     }
   </style>
-  <link rel="stylesheet" href="shot-effects.css?v=2">
+  <link rel="stylesheet" href="shot-effects.css?v=3">
 </head>
 <body>
 
@@ -1914,7 +1914,7 @@
   <input type="file" id="hiddenProjectJsonImport" accept=".json,application/json" style="display:none;" onchange="onProjectJsonFileSelected(event)" />
 
   <script src="sign2mv-mv.js"></script>
-  <script src="shot-effects.js?v=4"></script>
+  <script src="shot-effects.js?v=5"></script>
   <script>
     let allProjects = [];
     let availableAudios = [];
@@ -4127,7 +4127,7 @@
           '請擔任本曲的 AI 導演，先讀完下方 Rule，再依實際音軌自由創作。除非另有指定，請交付完成的分鏡圖檔和可匯入 SIGN2MV 的 external 模式 director.json。',
           '故事、畫風、鏡頭數、節奏、運鏡和特效由你決定。成圖後請逐張檢視，再決定焦點與構圖。請在交付前核對全曲時間、歌詞、鏡號與檔案。',
           '分鏡生成要同時考慮歌詞與特效：每一鏡先想好歌詞的意思與情緒、要用的特效，再依兩者構圖與寫圖像提示詞，替特效留出天空、窗戶、光源、水面或空間。不可先畫完圖再補特效。',
-          '逐鏡評估第 2.3 節的 40 種 GPU 特效，能用則用：畫面撐得起就主動寫進 shots[i].effects，依實際畫面指定範圍及時間，並隨歌曲變換組合。只有找不到合適特效或刻意靜止時才留白。天氣特效要符合畫面，勿只因歌詞提到就加。',
+          '逐鏡評估第 2.3 節的 40 種 GPU 特效，能用則用：畫面撐得起就主動寫進 shots[i].effects，依實際畫面指定範圍及時間，並隨歌曲變換組合。只有找不到合適特效或刻意靜止時才留白。天氣特效要符合畫面，勿只因歌詞提到就加。善用第 2.3 節的搭配表，並用 color、size、density 讓特效配合每一鏡的色調與情緒。',
           '',
           spec.rule,
           '',

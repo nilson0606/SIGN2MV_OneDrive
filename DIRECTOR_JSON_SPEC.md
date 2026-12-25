@@ -230,6 +230,7 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 - Go through the whole table for every image and ask which keys the picture can carry: its light, air, water, sky, glass, fire, fabric, hair and depth. If at least one fits, write it. Leave `effects` out only when nothing fits, when the user asks for a still picture, or when a deliberate hold serves the music.
 - One to three compatible effects usually make a rich shot: for example one light, one thing in the air and one small movement of the subject. Keep one of them leading and give the others lower amounts (`0.2` to `0.45`).
 - Vary the choice over the film. Let quiet verses use gentle keys (`light_drift`, `dust`, `starlight`, `bokeh_lights`, `breathing`) and save the strong ones (`lightning`, `fireworks`, `confetti`, `old_film`, `neon_glow`) for a chorus, a break, a memory or a turn in the story.
+- Fit each effect to its shot with `color`, `size` and `density`, and use the pairing table below for combinations.
 - An effect must still make sense in the picture. No rain inside a room, no stars in daylight, no flare without a light. Stylised or surreal films may break this on purpose.
 
 - Reconcile the song, the actual weather, available light, depth and subject. A lyric mentioning rain does not put rain inside a room. For example, frame a window and confine rain to the view through it. Follow the same wind across connected shots unless the story changes.
@@ -285,8 +286,40 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 - `on` and `off` are normalized fractions with `0 <= on < off <= 1`, default `0` and `1`. Boundaries inside a shot ease in or out. Use musical phrasing to choose the interval.
 - `region` is an optional soft-edged rectangle `[left, top, right, bottom]` in the **original image**, from `0` to `1` with origin at top left. Require `left < right` and `top < bottom`. Use only for the particle, environment, sky, floating accent and atmosphere keys. The six sky keys and `meteor` draw on distant areas only, so mark the visible sky. For `curtain` always supply a region. If no image is available to inspect, omit precision-dependent effects until the image exists.
 - `speed` from `0.25` to `2` (default `1`) is available for `light_drift`, particles, environment, sky, floating accents, atmosphere, `foreground`, `breathing` and `hair`. `direction` of `-1` (left) or `1` (right) is available for the same keys and for `spatial`, except `breathing`, `lightning`, `starlight`, `fireworks`, `rainbow`, `candlelight`, `caustics`, `heat_haze`, `lens_flare`, `neon_glow` and `old_film`. For `foreground` the sign chooses the occupied edge. The lens follows focus travel and gaze follows portrait timing.
+- `size`, `density` and `color` fit an effect to the shot. All are optional: leave them out for the built-in look.
+  - `size` from `0.5` to `2` (default `1`) scales the pieces. Available for `rain`, `snow`, `petals`, `leaves`, `dust`, `starlight`, `fireworks`, `sky_lanterns`, `fireflies`, `embers`, `bubbles`, `bokeh_lights`, `smoke`, `confetti`, `hearts`, `dandelion`, `caustics` and `glass_rain`. Larger pieces come somewhat fewer.
+  - `density` from `0.25` to `2` (default `1`) scales how many there are. Available for the same keys except `smoke` and `caustics`.
+  - `color` is one `"#RRGGBB"` or a list of one to three. Available for `petals`, `leaves`, `aurora`, `lightning`, `starlight`, `fireworks`, `sky_lanterns`, `fireflies`, `embers`, `bokeh_lights`, `smoke`, `confetti`, `hearts`, `candlelight`, `caustics`, `lens_flare`, `passing_light` and `neon_glow`. Particles share the listed colours among themselves. `aurora` reads them from the lower edge upward, `neon_glow` as left then right, `lens_flare` as the glow first and the rings in turn. `lightning`, `smoke`, `candlelight`, `caustics` and `passing_light` use the first one.
+  - Take colours from the picture, the costume or the mood of the line. Glowing effects need bright colours, because a dark one gives no light. For gold use a warm tone such as `"#ffb84d"`; pure yellow turns green over a blue sky.
 - `meteor` alone also accepts a **placed meteor** instead of the free-running shower: `from_xy` and `to_xy` (`[x, y]` in the original image, `-0.5` to `1.5` so it may enter or leave the frame; always both), `delay_s` (seconds after the start of the continuous image run, `0` to `600`, default `0`) and `duration_s` (flight time, `0.1` to `30`, default `1.2`). One streak flies once along that line, then the sky stays clear. `erase_head_xy` (`[x, y]`, `0` to `1`) hides a meteor head already painted into the picture by filling a soft disc from the surrounding sky, for the whole image run; `erase_radius` (`0.005` to `0.2` of picture height, default `0.03`) sizes the disc. A painted tail is not removed, so generate the picture without a meteor when possible. `speed` and `direction` do not change a placed meteor.
 - Human motion is independent of optional expressive blinking and mouth movement. Unreliable facial landmarks, unsuitable crops or missing depth can suppress individual effects. Never assume a generated face can be animated. Use a still pose when that best conveys the emotion.
+
+**特效搭配建議。** Combinations that work well together. Treat them as starting points: the lead carries the higher amount, the others stay around `0.2` to `0.45`. Change colours, size and density between shots so a repeated pairing does not look copied.
+
+| Lyric or mood | Lead | Partners | Suggested look |
+|---|---|---|---|
+| Rainy city night, missing someone | `glass_rain` | `neon_glow`, `bokeh_lights` | `neon_glow` `color` `["#ff3d8b","#29b6ff"]`; drops `density` `1.3` |
+| Heartbreak by the window | `glass_rain` | `passing_light`, `breathing` | A slow `passing_light`, `speed` `0.6` |
+| Waiting, driving late | `passing_light` | `bokeh_lights`, `dust` | Cool `color` `"#dbe8ff"` for the lamps |
+| Quiet starry night, wishes | `starlight` | `meteor`, `mist` | Smaller stars, `size` `0.8` |
+| Summer night, childhood | `fireflies` | `starlight`, `foliage` | `density` `1.4` |
+| Prayer, festival, homesickness | `sky_lanterns` | `starlight`, `water` | Two warm colours, reflected in the water |
+| Celebration, final chorus | `fireworks` | `confetti`, `bloom` | One colour family shared by both |
+| Confession, sweetness | `hearts` | `bokeh_lights`, `bloom` | Pastel pinks, few large hearts: `size` `1.5`, `density` `0.6` |
+| Playful, childlike | `bubbles` | `light_drift`, `foliage` | `size` `1.4` |
+| Parting in spring | `dandelion` | `light_drift`, `hair` | The same wind `direction` for both |
+| Autumn farewell | `leaves` | `mist`, `hair` | Colours of the trees in the picture |
+| Historical or candlelit interior | `candlelight` | `smoke`, `dust` | A `region` on the flame, thin smoke |
+| War, anger, burning the past | `embers` | `smoke`, `lightning` | Dark grey smoke, `density` `1.5` |
+| Storm, conflict | `lightning` | `rain`, `mist` | Rain and mist share one wind |
+| Sunset, backlight | `lens_flare` | `dust`, `light_drift` | Colour taken from the sun |
+| Summer heat, road | `heat_haze` | `lens_flare` | Warm light only |
+| Seaside, pool, underwater | `caustics` | `bubbles`, `water` | Aqua `color` `"#8ff0ff"` |
+| Dream, fantasy | `aurora` | `starlight`, `mist` | `color` to suit the palette, such as `["#38ffb0","#6a7bff","#ff6ad5"]` |
+| Old days, memory | `old_film` | `dust`, `light_drift` | Keep colourful effects out |
+| Hope after hardship | `rainbow` | `light_drift`, `foliage` | Let it start with the turning line (`on`) |
+
+Avoid pairs that fight each other: two strong leads in one shot (`fireworks` with `lightning`), two dense particle keys (`snow` with `confetti`), `old_film` with `neon_glow`, daylight `rainbow` with night skies, and `glass_rain` over a close face.
 
 Example of a **shot fragment** for a sheltered portrait, with rain visible only through the left window. Adapt all values to the actual composition.
 

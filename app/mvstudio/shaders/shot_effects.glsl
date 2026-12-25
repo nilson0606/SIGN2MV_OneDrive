@@ -3,6 +3,9 @@
 // One bit per effect: 0-30 in fxFlags, the rest in fxFlags2.
 uniform int fxFlags, fxFlags2;
 uniform vec4 fx[39], fxBox[32];
+// Per region effect: size, density. Optional colours: up to three packed 0xRRGGBB, then how many.
+uniform vec2 fxShape[32];
+uniform vec4 fxTint[32];
 uniform vec3 fxHead[2];
 // Placed meteor: from.xy, to.xy | on, delay s, duration s, run s | erase x, y, radius, on.
 uniform vec4 meteorPath, meteorTime, meteorErase;
@@ -23,6 +26,15 @@ float boxMask(int k, vec2 p) {
     vec2 d = min(p-r.xy, r.zw-p)/max(r.zw-r.xy,vec2(.0001));
     return smoothstep(0., .085, min(d.x,d.y));
 }
+// The director's colour number i (the last one repeats), or the built-in tint.
+vec3 tone(int k, vec3 tint, int i) {
+    vec4 t = fxTint[k-3];
+    if (t.w < .5) return tint;
+    float v = t[min(i, int(t.w)-1)];
+    return vec3(floor(v/65536.), mod(floor(v/256.),256.), mod(v,256.))/255.;
+}
+// One of the director's colours for a particle with random number pick, 0..1.
+vec3 hue(int k, vec3 tint, float pick) { return tone(k, tint, int(pick*fxTint[k-3].w)); }
 float waves(vec2 p, float time, float dir) {
     vec2 q = p * vec2(89., 240.);
     return .53*sin(q.y + 1.8*sin(q.x*.14 + time) + 2.7*time)
@@ -155,7 +167,7 @@ vec3 scatter(vec3 c, int k, vec2 p, float depth, float shield) {
         float a = f.y * (.55+layer);
         float drift = (k==RAIN?.108:k==SNOW?.029:k==DUST?.015:.048) * f.z;
         float fall = (k==RAIN?.81:k==SNOW?.087:k==DUST?-.012:k==LEAVES?.155:.116);
-        float density = (k==RAIN?17.:k==SNOW?12.:k==DUST?9.:5.5)/(layer+.55);
+        float density = (k==RAIN?17.:k==SNOW?12.:k==DUST?9.:5.5)/(layer+.55)/fxShape[k-3].x;
         vec2 grid = (v-vec2(drift,fall)*a)*density;
         grid += float(j*119+k*11+shotId*13);
         vec2 cell = floor(grid);
@@ -163,7 +175,7 @@ vec3 scatter(vec3 c, int k, vec2 p, float depth, float shield) {
         rnd.x = sampleNoise(cell+.5);
         rnd.y = sampleNoise(cell+vec2(93.5,.5));
         rnd.z = sampleNoise(cell+vec2(.5,121.5));
-        if(rnd.z > (k==RAIN?.7:.50)) continue;
+        if(rnd.z > (k==RAIN?.7:.50)*fxShape[k-3].x*fxShape[k-3].y) continue;
         float phase = rnd.y*TAU+a*(1.4+1.8*rnd.x);
         vec2 d = fract(grid)-.5 - (rnd.xy-.5)*.39;
         if(k!=RAIN) d-=vec2(.145*sin(phase), .066*cos(.75*phase));
@@ -193,6 +205,7 @@ vec3 scatter(vec3 c, int k, vec2 p, float depth, float shield) {
             hit=1.-smoothstep(.7-.23*blur,1.+.2*blur,edge);
             tint = k==PETALS ? mix(vec3(.94,.37,.52),vec3(1.,.91,.85),rnd.x)
                              : mix(vec3(.46,.21,.073),vec3(.91,.68,.22),rnd.y);
+            tint = hue(k,tint,k==PETALS?rnd.x:rnd.y);
             tint *= .82+.18*cos(phase);
         }
         c=mix(c,tint,clamp(hit*alpha*vis*(j==2?.56:.86),0.,1.));

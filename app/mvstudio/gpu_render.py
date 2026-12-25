@@ -601,7 +601,8 @@ class GpuFrameSession:
         if flags & SHADER_FX_MASK:
             anchors = list(cfg.get("fx_heads", [])) + [(-2., -2., 0.)]*2
             self.person_texture(cfg.get("fx_map")).use(4)
-            self._setu(self.p_look, fx=params[:SHADER_FX], fxBox=boxes, fxHead=anchors[:2])
+            shapes, tints = shot_effects.styles(cues)
+            self._setu(self.p_look, fx=params[:SHADER_FX], fxBox=boxes, fxHead=anchors[:2], fxShape=shapes, fxTint=tints)
             path, timing, erase = shot_effects.meteor_uniforms(
                 cues.get("meteor", 0), float(u) * float(cfg.get("fx_run_seconds", 0.)))
             self._setu(self.p_look, meteorPath=path, meteorTime=timing, meteorErase=erase)
