@@ -465,7 +465,7 @@ def test_director_arranger_credit_roundtrip_and_render(client, root):
     plan = {
         "mode": "prompt",
         "prompt_count": 0,
-        "credits": {"lyricist": "軒雲飛", "composer": "軒雲飛", "arranger": "張堅堅"},
+        "credits": {"lyricist": "王小明", "composer": "王小明", "arranger": "陳小華"},
         "shots": [
             {"scene": 1, "start": 0.0, "end": 5.0, "type": "intro", "text": ""},
             {"scene": 2, "start": 5.0, "end": 15.0, "type": "lyric", "text": "L1"},
@@ -475,33 +475,33 @@ def test_director_arranger_credit_roundtrip_and_render(client, root):
     res = director.apply_director_plan(proj, plan, import_external_photos=False, import_credits=True)
     assert res["credits_applied"] == 3
     loaded = core.load_project_dict(slug)
-    assert loaded["composer"] == "軒雲飛" and loaded["arranger"] == "張堅堅"
+    assert loaded["composer"] == "王小明" and loaded["arranger"] == "陳小華"
 
     # Survives switching boards and back.
     assert director.switch_board(loaded, "simple") is True
-    assert loaded["arranger"] == "張堅堅"
+    assert loaded["arranger"] == "陳小華"
     assert director.switch_board(loaded, "director") is True
-    assert loaded["arranger"] == "張堅堅"
+    assert loaded["arranger"] == "陳小華"
 
     # Exported template preserves independent composer and arranger.
     tpl = director.build_director_template(loaded)
-    assert tpl["credits"]["composer"] == "軒雲飛" and tpl["credits"]["arranger"] == "張堅堅"
+    assert tpl["credits"]["composer"] == "王小明" and tpl["credits"]["arranger"] == "陳小華"
 
     # Re-importing without credits.arranger preserves confirmed arranger.
-    plan_no_arr = dict(plan, credits={"lyricist": "軒雲飛", "composer": "軒雲飛"})
+    plan_no_arr = dict(plan, credits={"lyricist": "王小明", "composer": "王小明"})
     director.apply_director_plan(loaded, plan_no_arr, import_external_photos=False, import_credits=True)
-    assert core.load_project_dict(slug)["arranger"] == "張堅堅"
+    assert core.load_project_dict(slug)["arranger"] == "陳小華"
 
     # import_credits=False preserves existing credits untouched.
     plan_other = dict(plan, credits={"composer": "Other", "arranger": "SomeoneElse"})
     director.apply_director_plan(core.load_project_dict(slug), plan_other, import_external_photos=False, import_credits=False)
-    assert core.load_project_dict(slug)["arranger"] == "張堅堅"
+    assert core.load_project_dict(slug)["arranger"] == "陳小華"
 
     # writers_line formatting and overlay pixel change when only arranger changes.
-    assert core.writers_line(loaded, "軒雲飛", "軒雲飛", "張堅堅") == "作詞：軒雲飛    作曲：軒雲飛    編曲：張堅堅"
-    assert "編曲" not in core.writers_line(loaded, "軒雲飛", "軒雲飛", "")
+    assert core.writers_line(loaded, "王小明", "王小明", "陳小華") == "作詞：王小明    作曲：王小明    編曲：陳小華"
+    assert "編曲" not in core.writers_line(loaded, "王小明", "王小明", "")
     en_proj = dict(loaded, credit_lang="en")
-    assert "Arrangement: 張堅堅" in core.writers_line(en_proj, "軒雲飛", "軒雲飛", "張堅堅")
+    assert "Arrangement: 陳小華" in core.writers_line(en_proj, "王小明", "王小明", "陳小華")
 
     ov_with = np.asarray(core.render_overlay_rgba(loaded, {"type": "lyric", "text": "L1"}))
     ov_without = np.asarray(core.render_overlay_rgba(dict(loaded, arranger=""), {"type": "lyric", "text": "L1"}))
