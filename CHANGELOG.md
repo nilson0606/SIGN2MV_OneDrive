@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+- MV, **ten more photo transitions** (30 in all): 快速甩鏡 `whippan`, 衝刺變焦 `crosszoom`, 數位故障 `glitch`, 水波漣漪 `ripple`,
+  漩渦扭轉 `swirl`, 像素方塊 `pixelate`, 水墨暈染 `ink`, 底片漏光 `filmburn`, 翻頁 `pageturn`, 愛心展開 `heart`
+  (`app/mvstudio/shaders/transitions_more.glsl`, `app/mvstudio/transitions_more.py`, `web/mv/transitions-gl.js`). The live
+  preview runs the render's own shader; the CPU render draws the same pictures.
+  - A project made before keeps drawing "in order" / "random" from the first 20 (`transition_pool`), so rendering it again
+    gives the same video. Choosing the mode again or 🎲 重新抽 draws from all 30; new projects do from the start.
+  - Director Rule: new Section 2.2.1 lists every transition name and when to use it.
+
 ## v1.2.0 (2026-12-20)
 
 Run `install.bat` once after updating if you want the optional hair and clothing mask model (it is also offered by

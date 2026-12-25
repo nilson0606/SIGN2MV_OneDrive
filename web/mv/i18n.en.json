@@ -192,7 +192,7 @@
   "例如：陳一郎": "e.g. 陳一郎",
   "例如：陳達儒": "e.g. 陳達儒",
   "依序自動填入），並在卡片下方": "to fill them in order), and below the card",
-  "依序（1→20 循環）": "In order (cycle 1→20)",
+  "依序（1→30 循環）": "In order (cycle 1→30)",
   "依檔名順序，從最後一張照片的下一格接著放（不會蓋掉已有的照片；要整組換新請先按「全刪光」）。也可以把多張照片直接拖到某一格，從那一格開始依序放（會蓋掉那幾格）": "Adds photos in filename order, starting after the last photo (existing photos are kept; to replace the whole set, press \"Delete all\" first). You can also drag several photos onto a slot to fill from that slot onward (overwrites those slots)",
   "保底連續時間軸 (可直接微調起迄秒數)": "Continuous fallback timeline (start/end times can be fine-tuned)",
   "備註": "Notes",
@@ -339,6 +339,16 @@
   "未知錯誤": "Unknown error",
   "未鎖定：可直接輸入或微調起訖時間": "Unlocked: type or fine-tune start/end times",
   "模糊溶解": "Blur dissolve",
+  "快速甩鏡": "Whip pan",
+  "衝刺變焦": "Rush zoom",
+  "數位故障": "Digital glitch",
+  "水波漣漪": "Water ripple",
+  "漩渦扭轉": "Swirl",
+  "像素方塊": "Pixel blocks",
+  "水墨暈染": "Ink bleed",
+  "底片漏光": "Film light leak",
+  "翻頁": "Page turn",
+  "愛心展開": "Heart reveal",
   "橫百葉窗": "Horizontal blinds",
   "檔案太大": "File too large",
   "歌名（左上角大標題）": "Song title (large top-left title)",
@@ -361,7 +371,7 @@
   "準備開始...": "Getting ready...",
   "無法播放：": "Cannot play:",
   "照片最多 99 張，已經放滿了": "Up to 99 photos; all slots are full",
-  "照片牆、Whisper 逐字對齊、20 種轉場；名牌卡的名字來自 SIGN2MV「設定」": "Photo wall, word-level Whisper alignment, 20 transitions; title card names come from SIGN2MV \"Settings\"",
+  "照片牆、Whisper 逐字對齊、30 種轉場；名牌卡的名字來自 SIGN2MV「設定」": "Photo wall, word-level Whisper alignment, 30 transitions; title card names come from SIGN2MV \"Settings\"",
   "照片編號不正確": "Invalid photo number",
   "片尾名牌卡": "Outro title card",
   "片尾名牌卡底部落款 (Outro Card)": "Outro title card signature (Outro Card)",
@@ -900,7 +910,7 @@
   "電影光影": "Cinema Lighting",
   "微表情": "Micro-Expressions",
   "深度光影與微表情將於輸出 MV 時由 GPU 渲染。": "Depth lighting and micro-expressions are rendered by GPU on MV export.",
-  "⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。": "⚡ 16-bit GPU-accelerated rendering enabled by default (9 camera motions + 20 transitions + anti-banding; falls back automatically if OpenGL is unavailable). Depth lighting and micro-expressions are rendered by GPU on MV export.",
+  "⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋30 種轉場＋防色帶，無 OpenGL 時自動退回原版）。深度光影與微表情將於輸出 MV 時由 GPU 渲染。": "⚡ 16-bit GPU-accelerated rendering enabled by default (9 camera motions + 30 transitions + anti-banding; falls back automatically if OpenGL is unavailable). Depth lighting and micro-expressions are rendered by GPU on MV export.",
   "CPU（libx264）": "CPU (libx264)",
   "⚠️ 尚未下載選用電影與人物模型（共約 119 MB），請點右側「⬇️ 下載電影模型」。": "⚠️ Optional cinema/face models (~119 MB) not downloaded yet. Click \"⬇️ Download Cinema Models\" on the right.",
   "⚠️ 偵測到極簡風圖卡：輸出時將自動對極簡圖卡略過深度與微表情，保留 16-bit GPU 加速防色帶。": "⚠️ Minimalist cards detected: depth & micro-expressions will be skipped on minimalist cards while keeping 16-bit GPU acceleration & anti-banding.",
@@ -2095,6 +2105,46 @@
    "en": "{0}. Blur dissolve"
   },
   {
+   "zh": "{0}. 快速甩鏡",
+   "en": "{0}. Whip pan"
+  },
+  {
+   "zh": "{0}. 衝刺變焦",
+   "en": "{0}. Rush zoom"
+  },
+  {
+   "zh": "{0}. 數位故障",
+   "en": "{0}. Digital glitch"
+  },
+  {
+   "zh": "{0}. 水波漣漪",
+   "en": "{0}. Water ripple"
+  },
+  {
+   "zh": "{0}. 漩渦扭轉",
+   "en": "{0}. Swirl"
+  },
+  {
+   "zh": "{0}. 像素方塊",
+   "en": "{0}. Pixel blocks"
+  },
+  {
+   "zh": "{0}. 水墨暈染",
+   "en": "{0}. Ink bleed"
+  },
+  {
+   "zh": "{0}. 底片漏光",
+   "en": "{0}. Film light leak"
+  },
+  {
+   "zh": "{0}. 翻頁",
+   "en": "{0}. Page turn"
+  },
+  {
+   "zh": "{0}. 愛心展開",
+   "en": "{0}. Heart reveal"
+  },
+  {
    "zh": "✔ Scene {0} 的照片已移到 Scene {1}（中間的照片往旁邊讓一格，歌詞不動）",
    "en": "✔ Photo of Scene {0} moved to Scene {1} (the photos in between shifted by one; lyrics unchanged)"
   },
@@ -2439,8 +2489,8 @@
    "en": "🎞️ Enabled {0} (live preview stays lightweight; full lighting, rack focus & micro-expressions are rendered by GPU on MV export).{1}"
   },
   {
-   "zh": "⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋20 種轉場＋防色帶，無 OpenGL 時自動退回原版）。{0}",
-   "en": "⚡ 16-bit GPU-accelerated rendering enabled by default (9 camera motions + 20 transitions + anti-banding; falls back automatically if OpenGL is unavailable).{0}"
+   "zh": "⚡ 預設啟用 16-bit GPU 加速合成（支援 9 種運鏡＋30 種轉場＋防色帶，無 OpenGL 時自動退回原版）。{0}",
+   "en": "⚡ 16-bit GPU-accelerated rendering enabled by default (9 camera motions + 30 transitions + anti-banding; falls back automatically if OpenGL is unavailable).{0}"
   },
   {
    "zh": "· 🎬 已載入導演劇本（{0} 鏡，{1} 句 Prompt）{2}",

@@ -39,6 +39,7 @@ from . import stems as stems_mod
 from .context import Context
 from .library import LibraryError
 from .mvstudio import align, cardprompt, cards, cardstory, cardworld, cinema, cloud_image, core, director, lyric_style
+from .mvstudio import transitions_more
 from .mvstudio.align import (align_timeline_with_anchors_and_whisper, apply_anchor_locks, unsung_sections,
                              auto_generate_timeline_from_whisper_only, build_guaranteed_fallback_timeline,
                              enforce_anchor_invariants, WHISPER_PIPELINE)
@@ -223,7 +224,10 @@ def router(ctx: Context) -> APIRouter:
     @r.get("/api/mv/transitions")
     def api_list_transitions():
         return {"styles": [{"key": k, "label": lab} for k, lab in TRANSITION_STYLES], "blinds": BLINDS_N,
-                "blur_max_px": BLUR_MAX_PX}
+                "blur_max_px": BLUR_MAX_PX,
+                # the live preview draws these with the render's own shader (web/mv/transitions-gl.js)
+                "more": transitions_more.KEYS, "first_kind": transitions_more.FIRST_KIND,
+                "glsl": transitions_more.GLSL_FILE.read_text(encoding="utf-8")}
 
     @r.get("/api/mv/progress")
     def api_get_progress():
@@ -482,6 +486,7 @@ def router(ctx: Context) -> APIRouter:
                 # [2026-11-17] asked for by the user: a new project starts with random transitions (a project
                 # made before keeps what it has; one without the field is still one fixed cross-fade)
                 "transition_mode": "random",
+                "transition_pool": len(core.TRANSITION_KEYS),
                 "transition_seed": (int(hashlib.sha256(slug.encode("utf-8")).hexdigest()[:8], 16) & 0x7FFFFFFF) or 1,
                 # [2026-12-03] asked for by the user: a new project starts with camera motion on (random, strong 20%)
                 # (a project made before keeps what it has)
@@ -682,7 +687,7 @@ def router(ctx: Context) -> APIRouter:
                 return jerr(409, "分鏡已切換，請重新載入專案再對齊。")
             for k in ("title", "title_spaced", "badge", "badge_enabled", "lyricist", "composer", "original_singer", "cover_singer", "studio",
                       "style_theme", "intro_desc", "outro_desc", "trans_duration", "scene_count", "transition_mode",
-                      "transition_style", "transition_seed", "spectrum_enabled", "karaoke_enabled", "spectrum_color",
+                      "transition_style", "transition_seed", "transition_pool", "spectrum_enabled", "karaoke_enabled", "spectrum_color",
                       "whisper_lead_only", "karaoke_timing", "karaoke_advance", *lyric_style.FIELDS, "credit_lang",
                       "cinema_scene_focus", "cinema_rack_focus", "cinema_mode", "cinema_mood_auto"):
                 if inc.get(k) is not None and str(inc.get(k)) != "":
