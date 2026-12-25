@@ -3,13 +3,8 @@
 ## Unreleased
 
 ### Added
-- MV, **ten more photo transitions** (30 in all): 快速甩鏡 `whippan`, 衝刺變焦 `crosszoom`, 數位故障 `glitch`, 水波漣漪 `ripple`,
-  漩渦扭轉 `swirl`, 像素方塊 `pixelate`, 水墨暈染 `ink`, 底片漏光 `filmburn`, 翻頁 `pageturn`, 愛心展開 `heart`
-  (`app/mvstudio/shaders/transitions_more.glsl`, `app/mvstudio/transitions_more.py`, `web/mv/transitions-gl.js`). The live
-  preview runs the render's own shader; the CPU render draws the same pictures.
-  - A project made before keeps drawing "in order" / "random" from the first 20 (`transition_pool`), so rendering it again
-    gives the same video. Choosing the mode again or 🎲 重新抽 draws from all 30; new projects do from the start.
-  - Director Rule: new Section 2.2.1 lists every transition name and when to use it.
+- `DIRECTOR_JSON_SPEC.md` §0 & §2.2.1: clarified that `transition` is selectable across all 32 names and should match each scene's mood/context while maintaining variety across the film (avoiding monotonous repeated `fade` joins).
+- `DIRECTOR_JSON_SPEC.md` §2.3: added a validator-verified **118-recipe Parameter Variations table** (`參數變身配方`) showing how `color`, `size`, `density`, `speed`, `direction`, `region`, and `on`/`off` transform the 40 GPU effects into 100+ distinct looks, backed by `test_rule_parameter_variations_all_validate()` in `tests/test_mv_shot_effects.py`.
 - MV, **22 more GPU shot effects** (40 in all; `app/mvstudio/shaders/shot_effects_more.glsl`): 極光 `aurora`, 閃電 `lightning`,
   星光閃爍 `starlight`, 煙火 `fireworks`, 彩虹 `rainbow`, 天燈 `sky_lanterns`, 螢火蟲 `fireflies`, 火星 `embers`, 泡泡 `bubbles`,
   散景光斑 `bokeh_lights`, 煙霧 `smoke`, 彩紙 `confetti`, 愛心 `hearts`, 蒲公英 `dandelion`, 燭火光 `candlelight`,
@@ -19,6 +14,33 @@
     and to plan every picture from its lyrics and its effects together.
   - Effects take optional `color` (one to three), `size` and `density` where they suit; leaving them out keeps the built-in
     look. The effects panel has the same controls, and the Rule has a table of pairings by mood.
+- MV, **ten more photo transitions** (30 in all): 快速甩鏡 `whippan`, 衝刺變焦 `crosszoom`, 數位故障 `glitch`, 水波漣漪 `ripple`,
+  漩渦扭轉 `swirl`, 像素方塊 `pixelate`, 水墨暈染 `ink`, 底片漏光 `filmburn`, 翻頁 `pageturn`, 愛心展開 `heart`
+  (`app/mvstudio/shaders/transitions_more.glsl`, `app/mvstudio/transitions_more.py`, `web/mv/transitions-gl.js`). The live
+  preview runs the render's own shader; the CPU render draws the same pictures.
+  - A project made before keeps drawing "in order" / "random" from the first 20 (`transition_pool`), so rendering it again
+    gives the same video. Choosing the mode again or 🎲 重新抽 draws from all 30; new projects do from the start.
+  - Director Rule: new Section 2.2.1 lists every transition name and when to use it.
+
+### Fixed
+- MV Studio, director script import & credits (`DIRECTOR_JSON_SPEC.md` §5):
+  - Outro shots with a usable designated photo now default to `display: "photo_text"` (`照片＋字`) on import and external photo resync instead of a name card; explicit user choices (`display_user: true`) on the same outro scene are preserved, while legacy unflagged `"card"` defaults do not mask the photo.
+  - Added independent `arranger` (`編曲` / `Arrangement`) credit end-to-end across director JSON import/export (`credits.arranger`), project create/save/load/board switching, MV UI form & new-project modal, live preview, rendered overlay/title card, render cache key (`header_sig`), and `web/mv/i18n.en.json` (`app/mvstudio/core.py`, `app/mvstudio/director.py`, `app/api_mv.py`, `web/mv/index.html`, `web/mv/sign2mv-mv.js`, `tests/test_mv_photos.py`).
+  - Director-board subtitle lead (`字幕提前顯示` / `director_subtitle_lead`) now defaults to `0.50` s (explicit `0.00` still disables it; simple boards stay at `0.0`) (`app/mvstudio/lyric_style.py`, `app/mvstudio/director.py`, `web/mv/lyric-motion.js`, `web/mv/index.html`, `tests/test_mv_subtitles.py`).
+- MV, cloud AI pictures (`app/mvstudio/cloud_image.py`, `workers/card_cloud.py`, `app/api_mv.py`, `web/mv/index.html`):
+  - Google shut down two of the three offered Gemini models on 2026-06-25, the default among them. The list now has
+    `gemini-nano-banana-2.1` (default), `gemini-3-pro-image` and `gemini-2.5-flash-image`; saved old names are replaced.
+  - A batch says how many pictures it will draw before it starts, and draws only the shots without a picture (a
+    director script used to be drawn and charged from the start again). Redrawing all is asked for separately.
+  - A request that got no answer is no longer sent again by itself (it may have been charged); the wait is 300 s.
+  - One refused picture no longer stops the batch: the others are drawn and the refused ones are named.
+  - Keys are kept in `<local root>/config/api_keys.json`, outside OneDrive when the application is inside it; an
+    existing file is moved there.
+  - Clear messages for a wrong key (Google answers HTTP 400), no credit, too many requests, a retired model.
+- Windows / OneDrive file-lock resilience: centralized `atomic_replace()` in `app/settings.py` (exponential-backoff retry on `WinError 5/32/33`, in-place copy fallback for regular files, and `.tmp` cleanup) and applied it across server and worker JSON/media atomic writes (`app/settings.py`, `app/library.py`, `app/cover.py`, `app/api_sing.py`, `app/api_cover.py`, `app/api_lyricvideo.py`, `app/api_quickmv.py`, `app/mvstudio/core.py`, `app/mvstudio/director.py`, `app/api_mv.py`, `workers/common.py`); batched `core.accept_photos()` so director script import, external photo resync, and project import update `photos.json` at most once per batch (`tests/test_mv_photos.py`).
+
+### Removed
+- MV Studio: removed the top-left red badge feature (`badge` / `badge_enabled` fields, drawing code, cache key, UI checkbox/input, live preview badge, and i18n strings) from `app/mvstudio/core.py`, `app/api_mv.py`, `web/mv/index.html`, and `web/mv/i18n.en.json`. Legacy `project.json` files containing those keys load cleanly with the keys stripped and no longer draw the badge.
 
 ## v1.2.0 (2026-12-20)
 

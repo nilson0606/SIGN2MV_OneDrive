@@ -411,11 +411,13 @@ class GpuFrameSession:
         self._overlays[key] = t
         return t
 
-    def upload_karaoke(self, key: str, img: Optional[Image.Image]):
+    def upload_karaoke(self, key: str, img: Optional[Image.Image], *, update=False):
         if img is None:
             return self.t_empty_rgba
         if key in self._kara:
             self._kara.move_to_end(key)
+            if update:
+                self._kara[key].write(img.tobytes())
             return self._kara[key]
         while len(self._kara) >= 24:
             _, old = self._kara.popitem(last=False)
@@ -794,6 +796,7 @@ def render_mv_gpu(
     lyric_video: bool = False,
     run_prints: Sequence[Optional[str]] = (),
     header_sig: str = "",
+    captions=None,
 ) -> Tuple[str, int, int, Dict[str, Any]]:
     """Render full MV on GPU (16-bit ModernGL -> hardware encoder), returning
     (encoder_used, cache_reused, cache_total, stats_dict).
@@ -1391,6 +1394,11 @@ def render_mv_gpu(
                 if ki is not None:
                     kara_tex = sess.upload_karaoke(ki[0], ki[1])
 
+        if captions is not None:
+            # The subtitle continues independently through photo transitions.
+            # Reuse one texture instead of keeping a texture for every animation frame.
+            strip = captions.image(line_idx, frame_idx, bounds, fps)
+            kara_tex = sess.upload_karaoke("subtitle", strip, update=True)
         bars = spec_table[frame_idx] if (spec_table is not None and spec_active[frame_idx]) else None
         return sess.composite_frame(
             trans_kind=tr_kind,

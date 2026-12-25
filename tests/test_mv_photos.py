@@ -263,3 +263,246 @@ def test_render_without_photos_is_a_lyric_video(client, root, monkeypatch):
     mv, dur, photo_s = render()
     assert abs(dur - 24) < 0.3 and len(list((pdir / "frames").glob("trans_*.png"))) > 50
     assert plain_s < photo_s
+
+
+def test_atomic_replace_retries_and_falls_back_on_winerror_5(tmp_path, monkeypatch):
+    import os
+    from app.mvstudio import core
+
+    def win_err(code=5):
+        exc = PermissionError(code, "Access is denied")
+        exc.winerror = code
+        return exc
+
+    monkeypatch.setattr(core.time, "sleep", lambda _s: None)
+
+    # 1. Transient WinError 5 succeeds on retry and leaves no src behind.
+    real_replace = os.replace
+    src1, dst1 = tmp_path / "a.tmp", tmp_path / "a.json"
+    src1.write_bytes(b"new-retry")
+    dst1.write_bytes(b"old")
+    calls = []
+
+    def flaky_replace(s, d):
+        calls.append((s, d))
+        if len(calls) < 3:
+            raise win_err(5)
+        return real_replace(s, d)
+
+    monkeypatch.setattr(core.os, "replace", flaky_replace)
+    core.atomic_replace(src1, dst1, retries=5)
+    assert len(calls) == 3 and dst1.read_bytes() == b"new-retry" and not src1.exists()
+
+    # 2. Persistent WinError 5 falls back to in-place copy overwrite and removes src.
+    src2, dst2 = tmp_path / "b.tmp", tmp_path / "b.json"
+    src2.write_bytes(b"new-fallback")
+    dst2.write_bytes(b"old-b")
+    attempts = []
+
+    def always_denied(_s, _d):
+        attempts.append(1)
+        raise win_err(5)
+
+    monkeypatch.setattr(core.os, "replace", always_denied)
+    core.atomic_replace(src2, dst2, retries=4)
+    assert len(attempts) == 4 and dst2.read_bytes() == b"new-fallback" and not src2.exists()
+
+
+def test_accept_photos_batches_and_cleans_tmp(tmp_path, monkeypatch):
+    import os
+    from app.mvstudio import core
+
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    files = []
+    for i in range(5):
+        p = scenes / f"scene_{i + 1:02d}.png"
+        p.write_bytes(png((i * 40, 100, 150), size=(64, 36)))
+        files.append(p)
+
+    # First touch initializes photos.json or empty list; reset to empty explicitly.
+    pj = tmp_path / "photos.json"
+    pj.write_text(json.dumps({"version": 1, "photos": []}), encoding="utf-8")
+
+    real_replace = os.replace
+    replaces = []
+
+    def spy_replace(s, d):
+        replaces.append(str(d))
+        return real_replace(s, d)
+
+    monkeypatch.setattr(core.os, "replace", spy_replace)
+    assert core.accept_photos(str(scenes), files) == 5
+    assert replaces == [str(pj)]
+    assert len(json.loads(pj.read_text(encoding="utf-8"))["photos"]) == 5
+
+    # Non-retryable OSError removes the temporary file.
+    extra = scenes / "scene_06.png"
+    extra.write_bytes(png((200, 200, 200), size=(64, 36)))
+
+    def boom(_s, _d):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(core.os, "replace", boom)
+    try:
+        core.accept_photos(str(scenes), [extra])
+        assert False, "expected OSError"
+    except OSError as exc:
+        assert "disk full" in str(exc)
+    assert not list(tmp_path.glob("photos.json.*.tmp"))
+
+
+def test_director_apply_registers_photos_in_one_atomic_write(client, root, tmp_path, monkeypatch):
+    import os
+    from app.mvstudio import core, director
+
+    _, slug, pdir = project(client, root, secs=20)
+    ext_dir = tmp_path / "ext_shots"
+    ext_dir.mkdir()
+    for i in range(1, 5):
+        (ext_dir / f"{i:02d}.png").write_bytes(png((i * 50, 80, 120), size=(320, 180)))
+
+    real_replace = os.replace
+    photo_json = str(pdir / "photos.json")
+    pj_replaces = []
+
+    def spy_replace(s, d):
+        if os.path.normcase(os.path.abspath(str(d))) == os.path.normcase(os.path.abspath(photo_json)):
+            pj_replaces.append(str(d))
+        return real_replace(s, d)
+
+    monkeypatch.setattr(core.os, "replace", spy_replace)
+    proj = core.load_project_dict(slug)
+    plan = {
+        "mode": "external",
+        "prompt_count": 0,
+        "photo_count": 4,
+        "shots": [
+            {"scene": i, "start": (i - 1) * 5.0, "end": i * 5.0, "photo": str(ext_dir / f"{i:02d}.png"), "lyric": f"L{i}"}
+            for i in range(1, 5)
+        ],
+    }
+    res = director.apply_director_plan(proj, plan, import_external_photos=True)
+    assert res["imported_photos"] == 4
+    assert len(pj_replaces) == 1
+    assert core.count_existing_scene_images(str(pdir / "scenes")) == 4
+
+
+def test_director_outro_photo_defaults_to_photo_text_and_respects_user_choice(client, root, tmp_path):
+    from app.mvstudio import core, director
+
+    _, slug, pdir = project(client, root, secs=20)
+    ext_dir = tmp_path / "ext_outro"
+    ext_dir.mkdir()
+    for i in (1, 2, 3):
+        (ext_dir / f"{i:02d}.png").write_bytes(png((i * 60, 90, 140), size=(320, 180)))
+
+    def make_plan(with_photos=True, outro_scene=3):
+        shots = [
+            {"scene": 1, "start": 0.0, "end": 5.0, "type": "intro", "text": ""},
+            {"scene": 2, "start": 5.0, "end": 15.0, "type": "lyric", "text": "L1"},
+            {"scene": outro_scene, "start": 15.0, "end": 20.0, "type": "outro", "text": ""},
+        ]
+        if with_photos:
+            for i, sh in enumerate(shots, 1):
+                sh["photo"] = str(ext_dir / f"{i:02d}.png")
+        return {
+            "mode": "external" if with_photos else "prompt",
+            "prompt_count": 0 if with_photos else 3,
+            "photo_count": 3 if with_photos else 0,
+            "shots": shots,
+        }
+
+    # 1. With usable outro photo -> defaults to photo_text and center stays clear of name card.
+    proj = core.load_project_dict(slug)
+    director.apply_director_plan(proj, make_plan(with_photos=True), import_external_photos=True)
+    proj = core.load_project_dict(slug)
+    outro = proj["timeline"][-1]
+    assert outro["type"] == "outro" and outro["display"] == "photo_text"
+    center = (0, 230, core.FRAME_W, 810)
+    assert core.render_overlay_rgba(proj, outro).crop(center).getbbox() is None
+
+    # 2. Legacy unflagged outro "card" does NOT mask the photo on re-import.
+    proj["timeline"][-1]["display"] = "card"
+    proj["timeline"][-1].pop("display_user", None)
+    core.save_project_dict(proj)
+    director.apply_director_plan(core.load_project_dict(slug), make_plan(with_photos=True), import_external_photos=True)
+    assert core.load_project_dict(slug)["timeline"][-1]["display"] == "photo_text"
+
+    # 3. Explicit user choice (display_user=True) IS preserved for the same outro scene.
+    proj = core.load_project_dict(slug)
+    proj["timeline"][-1]["display"] = "card"
+    proj["timeline"][-1]["display_user"] = True
+    core.save_project_dict(proj)
+    director.apply_director_plan(core.load_project_dict(slug), make_plan(with_photos=True, outro_scene=3), import_external_photos=True)
+    reloaded = core.load_project_dict(slug)["timeline"][-1]
+    assert reloaded["display"] == "card" and reloaded.get("display_user") is True
+
+    # 4. Template export never emits `display` inside shots[].
+    tpl = director.build_director_template(core.load_project_dict(slug))
+    assert all("display" not in sh for sh in tpl["shots"])
+
+    # 5. Different outro scene with photo resets to photo_text instead of inheriting old scene's flag.
+    (ext_dir / "04.png").write_bytes(png((220, 120, 80), size=(320, 180)))
+    plan_new_scene = make_plan(with_photos=True, outro_scene=4)
+    plan_new_scene["shots"][-1]["photo"] = str(ext_dir / "04.png")
+    director.apply_director_plan(core.load_project_dict(slug), plan_new_scene, import_external_photos=True)
+    assert core.load_project_dict(slug)["timeline"][-1]["display"] == "photo_text"
+
+    # 6. Fresh project with no outro photo still defaults to "card".
+    sid2, _song_dir2 = _song_with_audio(client, root, 20)
+    slug2 = client.post("/api/mv/project/create", json={"song_id": sid2, "slug": "nophoto", "title": "t2", "scene_count": 3}).json()["project"]["slug"]
+    director.apply_director_plan(core.load_project_dict(slug2), make_plan(with_photos=False), import_external_photos=False)
+    assert core.load_project_dict(slug2)["timeline"][-1]["display"] == "card"
+
+
+def test_director_arranger_credit_roundtrip_and_render(client, root):
+    import numpy as np
+    from app.mvstudio import core, director
+
+    _, slug, _ = project(client, root, secs=20)
+    proj = core.load_project_dict(slug)
+    plan = {
+        "mode": "prompt",
+        "prompt_count": 0,
+        "credits": {"lyricist": "軒雲飛", "composer": "軒雲飛", "arranger": "張堅堅"},
+        "shots": [
+            {"scene": 1, "start": 0.0, "end": 5.0, "type": "intro", "text": ""},
+            {"scene": 2, "start": 5.0, "end": 15.0, "type": "lyric", "text": "L1"},
+            {"scene": 3, "start": 15.0, "end": 20.0, "type": "outro", "text": ""},
+        ],
+    }
+    res = director.apply_director_plan(proj, plan, import_external_photos=False, import_credits=True)
+    assert res["credits_applied"] == 3
+    loaded = core.load_project_dict(slug)
+    assert loaded["composer"] == "軒雲飛" and loaded["arranger"] == "張堅堅"
+
+    # Survives switching boards and back.
+    assert director.switch_board(loaded, "simple") is True
+    assert loaded["arranger"] == "張堅堅"
+    assert director.switch_board(loaded, "director") is True
+    assert loaded["arranger"] == "張堅堅"
+
+    # Exported template preserves independent composer and arranger.
+    tpl = director.build_director_template(loaded)
+    assert tpl["credits"]["composer"] == "軒雲飛" and tpl["credits"]["arranger"] == "張堅堅"
+
+    # Re-importing without credits.arranger preserves confirmed arranger.
+    plan_no_arr = dict(plan, credits={"lyricist": "軒雲飛", "composer": "軒雲飛"})
+    director.apply_director_plan(loaded, plan_no_arr, import_external_photos=False, import_credits=True)
+    assert core.load_project_dict(slug)["arranger"] == "張堅堅"
+
+    # import_credits=False preserves existing credits untouched.
+    plan_other = dict(plan, credits={"composer": "Other", "arranger": "SomeoneElse"})
+    director.apply_director_plan(core.load_project_dict(slug), plan_other, import_external_photos=False, import_credits=False)
+    assert core.load_project_dict(slug)["arranger"] == "張堅堅"
+
+    # writers_line formatting and overlay pixel change when only arranger changes.
+    assert core.writers_line(loaded, "軒雲飛", "軒雲飛", "張堅堅") == "作詞：軒雲飛    作曲：軒雲飛    編曲：張堅堅"
+    assert "編曲" not in core.writers_line(loaded, "軒雲飛", "軒雲飛", "")
+    en_proj = dict(loaded, credit_lang="en")
+    assert "Arrangement: 張堅堅" in core.writers_line(en_proj, "軒雲飛", "軒雲飛", "張堅堅")
+
+    ov_with = np.asarray(core.render_overlay_rgba(loaded, {"type": "lyric", "text": "L1"}))
+    ov_without = np.asarray(core.render_overlay_rgba(dict(loaded, arranger=""), {"type": "lyric", "text": "L1"}))
+    assert not np.array_equal(ov_with, ov_without)

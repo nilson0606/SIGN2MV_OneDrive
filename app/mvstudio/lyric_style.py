@@ -1,5 +1,6 @@
 """Shared lyric color settings for still frames, karaoke strips and video caches."""
 
+import math
 import re
 
 import numpy as np
@@ -11,8 +12,40 @@ DEFAULTS = {
     "unsung": ("#ffffff", "#69d9ff"),
     "karaoke": ("#ffcd50", "#ff748f"),
 }
-FIELDS = tuple(f"{role}_{key}" for role in DEFAULTS for key in ("color", "color_end", "gradient"))
+FIELDS = tuple(f"{role}_{key}" for role in DEFAULTS for key in ("color", "color_end", "gradient")) + (
+    "lyric_animation", "lyric_animation_speed", "lyric_animation_depth",
+)
 DIRECTIONS = ("solid", "horizontal", "vertical", "diagonal")
+ANIMATIONS = ("off", "pulse", "wave", "trail")
+SUBTITLE_LEAD_DEFAULT = 0.5
+
+
+def _number(project, key, default, low, high):
+    try:
+        value = float(project.get(key, default))
+    except (ValueError, TypeError, OverflowError):
+        return default
+    return round(max(low, min(high, value)), 2) if math.isfinite(value) else default
+
+
+def subtitle_lead(project):
+    if not project.get("director_plan"):
+        return 0.
+    return _number(project, "director_subtitle_lead", SUBTITLE_LEAD_DEFAULT, 0., 2.)
+
+
+def animation(project):
+    mode = project.get("lyric_animation")
+    return mode if mode in ANIMATIONS else "off"
+
+
+def animation_params(project):
+    role = "karaoke" if project.get("karaoke_enabled", True) else "lyric"
+    return (animation(project),
+            _number(project, "lyric_animation_speed", 1., .25, 2.),
+            _number(project, "lyric_animation_depth", 1., 0., 1.),
+            _color(project.get(role + "_color"), "#fff2aa"),
+            _color(project.get(role + "_color_end"), "#e98c26"))
 
 
 def _color(value, default):
@@ -31,6 +64,15 @@ def _settings(project, role):
 
 
 def normalize(project):
+    for key, value in zip(("lyric_animation", "lyric_animation_speed", "lyric_animation_depth"),
+                          animation_params(project)):
+        if key in project:
+            project[key] = value
+    if "director_subtitle_lead" in project:
+        if project.get("director_plan"):
+            project["director_subtitle_lead"] = subtitle_lead(project)
+        else:
+            project.pop("director_subtitle_lead")
     for role in DEFAULTS:
         for suffix, value in zip(("color", "color_end", "gradient"), _settings(project, role)):
             key = f"{role}_{suffix}"
@@ -49,7 +91,11 @@ def paint_key(project, role):
 
 def cache_key(project):
     roles = ("unsung", "karaoke") if project.get("karaoke_enabled", True) else ("lyric",)
-    return tuple(paint_key(project, role) for role in roles)
+    key = tuple(paint_key(project, role) for role in roles)
+    if animation(project) != "off":
+        key += (animation_params(project),)
+    lead = subtitle_lead(project)
+    return key + (("subtitle_lead", lead),) if lead else key
 
 
 def draw(image, xy, text, font, project, role, count=None):

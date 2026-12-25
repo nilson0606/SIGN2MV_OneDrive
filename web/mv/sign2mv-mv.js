@@ -24,8 +24,8 @@ var MV_SONGS = [];
 var sign2mvPending = null;   // {songId, audio} waiting for a new project
 
 const SIGN2MV_LABELS = {
-  zh: { lyricist: '作詞：', composer: '作曲：', original: '原唱：', cover: '翻唱者：' },
-  en: { lyricist: 'Lyrics: ', composer: 'Music: ', original: 'Original: ', cover: 'Cover: ' },
+  zh: { lyricist: '作詞：', composer: '作曲：', arranger: '編曲：', original: '原唱：', cover: '翻唱者：' },
+  en: { lyricist: 'Lyrics: ', composer: 'Music: ', arranger: 'Arrangement: ', original: 'Original: ', cover: 'Cover: ' },
 };
 
 function sign2mvLabel(p, key) {

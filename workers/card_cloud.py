@@ -11,8 +11,11 @@ Input (stdin JSON):
   size       [1920, 1080]
   items      [{"slot": ..., "prompt": ..., "out": ..., "ref_images": [...]}, ...]
 
-API keys are read directly from config/api_keys.json (or env vars) by this worker so secrets
+API keys are read directly from api_keys.json (or env vars) by this worker so secrets
 never appear in job records or command lines.
+
+A picture the service refuses is left out and reported in result["failed"]; the others are still drawn. Anything
+that would go wrong for every picture (key, credit, model, no answer) stops the batch at once.
 """
 from __future__ import annotations
 
@@ -63,6 +66,7 @@ def main() -> None:
 
     n = len(items)
     seconds: list[float] = []
+    failed: list[dict] = []
     for idx, item in enumerate(items, 1):
         t0 = time.time()
         progress(5 + 95 * (idx - 1) / n, "draw", f"{idx}/{n}")
@@ -79,7 +83,12 @@ def main() -> None:
                 size=size,
             )
         except cloud_image.CloudImageError as exc:
-            fail(f"cloud_{exc.code}", f"{item.get('slot')}: {exc}")
+            if exc.code in ("refused", "no_image"):
+                failed.append({"slot": str(item.get("slot") or ""), "message": str(exc)[:300]})
+                log(f"cloud[{provider}/{model}] {item.get('slot')}: {exc}")
+                progress(5 + 95 * idx / n, "draw", f"{idx}/{n}")
+                continue
+            fail(f"cloud_{exc.code}", str(exc))
         except Exception as exc:  # noqa: BLE001
             fail("cloud_draw_failed", f"{item.get('slot')}: {type(exc).__name__}: {str(exc)[:300]}")
         save(img, str(item["out"]))
@@ -88,7 +97,7 @@ def main() -> None:
         log(f"cloud[{provider}/{model}] {item.get('slot')} (refs={len(refs)}): {elapsed} s")
         progress(5 + 95 * idx / n, "draw", f"{idx}/{n}")
 
-    result({"drawn": n, "provider": provider, "model": model, "seconds": seconds})
+    result({"drawn": n - len(failed), "failed": failed, "provider": provider, "model": model, "seconds": seconds})
 
 
 if __name__ == "__main__":

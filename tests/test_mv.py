@@ -57,7 +57,8 @@ def test_mv_project_whisper_render(client, root, tmp_path, fake_whisper):
     proj = created["project"]
     slug = proj["slug"]
     assert slug == f"{sid}_demo" and proj["audio_file"] == mix["path"]
-    assert proj["cover_singer"] == "Tester" and proj["studio"] == "Test Studio" and "AI" not in proj["badge"]
+    assert proj["cover_singer"] == "Tester" and proj["studio"] == "Test Studio"
+    assert "badge" not in proj and "badge_enabled" not in proj
     assert client.post("/api/mv/project/create", json={"song_id": sid, "slug": "demo"}).status_code == 409
     pdir = root / "library" / "songs" / sid / "mv" / "demo"
     stored = json.loads((pdir / "project.json").read_text(encoding="utf-8"))
@@ -92,7 +93,7 @@ def test_mv_project_whisper_render(client, root, tmp_path, fake_whisper):
 
     kara = client.post("/api/mv/karaoke_times", json={"slug": slug}).json()
     assert kara["has_whisper"]
-    seg = next(x for x in kara["segments"] if x)
+    seg = next(x for s, x in zip(tl, kara["segments"]) if x and s["type"] == "lyric")
     assert all(t is not None for t in seg["times"]) and seg["times"] == sorted(seg["times"])
 
     det = client.post("/api/mv/interlude/detect", json={"slug": slug, "min_gap": 2}).json()
@@ -176,7 +177,14 @@ def test_mv_no_ai_text(client, root, tmp_path):
     # the style of the picture cards may say AI (the user's own words for the first name card)
     assert core.sanitize_no_ai("AI 繪圖・清新 · 立體聲珍藏母帶") == "AI 繪圖・清新 · 立體聲珍藏母帶"
     assert core.sanitize_no_ai("AI drawing · Fresh, an AI Cover") == "AI drawing · Fresh, an 翻唱"
-    assert core.default_badge() == "翻唱" and core.default_badge("en") == "Cover"
+    assert not hasattr(core, "default_badge")
+    import numpy as np
+    ov = core.render_overlay_rgba(
+        {"title": "測試歌", "badge": "Nilson 翻唱", "badge_enabled": True},
+        {"type": "lyric", "text": "第一句"},
+    )
+    arr = np.asarray(ov)[:130, :, :3]
+    assert not ((arr[:, :, 0] == 168) & (arr[:, :, 1] == 38) & (arr[:, :, 2] == 48)).any()
 
 
 def test_quick_mv(client, root, tmp_path, monkeypatch):

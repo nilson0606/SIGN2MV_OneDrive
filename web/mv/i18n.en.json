@@ -33,6 +33,21 @@
   "歌詞顯示": "Lyric display",
   "固定字色": "Fixed color",
   "變色提前": "Highlight lead",
+  "字幕提前顯示": "Subtitle lead",
+  "只提前顯示歌詞，不改變分鏡、運鏡或音軌。快句會自動縮短提前量，保留上一句尾字。": "Show lyrics earlier without moving shots, camera or audio. The lead is shortened when needed to preserve the preceding line.",
+  "動態漸層": "Animated gradient",
+  "關閉（保留原字色）": "Off (keep static colors)",
+  "整句深淺": "Line pulse",
+  "光帶流動": "Light wave",
+  "逐字亮起": "Character glow",
+  "淺色": "Light",
+  "深色": "Deep",
+  "整句在淺色與深色間緩慢變化。": "The line slowly shifts between light and deep colors.",
+  "光帶由左向右流動。": "A light band moves from left to right.",
+  "字亮起後逐漸轉為深色。": "Each character lights up and then darkens.",
+  "整句在淺色與深色間緩慢變化。未唱的字維持原色。": "The sung text shifts between light and deep colors. Unsung text keeps its color.",
+  "光帶由左向右流動。未唱的字維持原色。": "A light band moves right across sung text. Unsung text keeps its color.",
+  "字亮起後逐漸轉為深色。未唱的字維持原色。": "Each character lights up and then darkens. Unsung text keeps its color.",
   "這個專案沒有逐字時間，會依每句長度平均變色。": "No word timings available. Highlighting will be spread evenly across each line.",
   "可用「即時對字幕」查看新字色，成品 MV 需重新渲染。": "Check colors in Live subtitle check. Render again to update the finished video.",
   "未唱字色": "Unsung",
@@ -183,6 +198,9 @@
   "人聲從": "Vocals run from",
   "位置不正確": "Invalid position",
   "作曲人": "Composer",
+  "編曲人": "Arranger",
+  "編曲人（選填）": "Arranger (optional)",
+  "（選填）": "(optional)",
   "作詞人": "Lyricist",
   "使用者手動點擊「⏹️ 強制跳出等待」": "User clicked \"⏹️ Force stop waiting\"",
   "使用者新增的間奏": "User-added interlude",
@@ -277,8 +295,6 @@
   "尚未渲染 MV 影片（渲染完成後即可在此下載）": "No MV rendered yet (download it here after rendering)",
   "尚未渲染成品 MP4": "No MP4 rendered yet",
   "尾奏": "Outro",
-  "顯示歌名旁的紅色徽章": "Show red badge next to the title",
-  "徽章文字": "Badge text",
   "已取消 MV 合成": "MV render canceled",
   "已取消對齊：請在前奏／間奏／尾奏前後加 ～ 再按一次": "Alignment canceled: add ～ around the intro/interlude/outro lines and try again",
   "已定錨鎖定（重跑 Whisper 對齊時時間絕對不動，點擊解除）": "Locked (time stays fixed when Whisper re-aligns; click to unlock)",
@@ -955,7 +971,7 @@
   "0 元免 Key・極簡 10 畫風＋本機 GPU FLUX.2": "Free & Offline · 10 Minimalist Styles + Local GPU FLUX.2",
   "🤝 外部 AI 協作（路線 C）": "🤝 External AI Collaboration (Route C)",
   "0 額外 API 費・訂閱制 AI 雙打・熱同步圖庫": "No Extra API Cost · Subscription AI Pair · Live Folder Sync",
-  "🔑 雲端 API 設定（Key 只存在本機 config，不寫入專案也不進 git）": "🔑 Cloud API Settings (keys stay locally in config/, never in project files or git)",
+  "🔑 雲端 API 設定（Key 只存在這台電腦，不寫入專案也不進 git）": "🔑 Cloud API Settings (keys stay on this computer, never in project files or git)",
   "⚠️ 尚未設定 API Key": "⚠️ API Key Not Set",
   "供應商": "Provider",
   "Google Gemini（Nano Banana 推薦）": "Google Gemini (Nano Banana Recommended)",
@@ -1033,7 +1049,9 @@
   "⏳ 同步中…": "⏳ Syncing…",
   "尚未綁定外部圖庫資料夾": "No external photo folder linked yet",
   "在外部資料夾微調或重畫了幾張分鏡圖後，按一下直接增量同步新圖進分鏡牆，不必重貼 JSON": "After editing or regenerating photos in your external folder, click once to sync updated PNGs without re-pasting JSON",
-  "💾 已儲存雲端 AI 設定至本機 config/api_keys.json": "💾 Saved cloud AI settings locally to config/api_keys.json",
+  "費用會算在你自己的 API 帳號，單價請看供應商的價目表。": "The cost goes to your own API account; see the provider's price list.",
+  "要全部重畫嗎？現在的圖會被取代，而且每一張都會重新收費。": "Redraw all of them? The current pictures are replaced and every one is charged again.",
+  "只想換其中幾張的話，請按「取消」，再用那一張的「🎨 重畫」。": "To change only some, press Cancel and use “🎨 Redraw” on those pictures.",
   "🗑️ 已刪除定妝照": "🗑️ Reference photo deleted",
   "刪除此張定妝照": "Delete this reference photo",
   "正在輸出 MV，等它完成再生圖": "An MV is rendering; wait until it finishes before generating cards",
@@ -2615,6 +2633,82 @@
   {
    "zh": "❌ 複製 AI Rule 失敗：{0}",
    "en": "❌ Failed to copy AI Rule: {0}"
+  },
+  {
+   "zh": "⏹️ 已停止，雲端 AI 畫好 {0} 張（共 {1} 張）。再按一次「☁️ 雲端 AI 批次生圖」只會補剩下的。",
+   "en": "⏹️ Stopped with {0} of {1} cloud pictures drawn. Press “☁️ Generate with Cloud AI” again to add only the rest."
+  },
+  {
+   "zh": "❌ 雲端生圖沒有全部完成（已畫好 {0}／{1} 張，再按一次只會補剩下的）：{2}",
+   "en": "❌ Cloud generation did not finish ({0} / {1} drawn; press again to add only the rest): {2}"
+  },
+  {
+   "zh": "要用 {0} 生成 {1} 張圖。",
+   "en": "Generate {1} picture(s) with {0}."
+  },
+  {
+   "zh": "已經有圖的 {0} 張不會重畫。",
+   "en": "The {0} shot(s) that already have a picture are not redrawn."
+  },
+  {
+   "zh": "劇本的 {0} 張都已經有圖。",
+   "en": "All {0} shots of the script already have a picture."
+  },
+  {
+   "zh": "{0} API Key 無效，請檢查有沒有貼錯、貼漏，或 Key 是否已被刪除（{1}）",
+   "en": "The {0} API key is not valid. Check that it was pasted completely and has not been deleted ({1})"
+  },
+  {
+   "zh": "{0} 帳號沒有餘額或已達用量上限，請到 {1} 後台儲值或調整上限；重試沒有用（{2}）",
+   "en": "Your {0} account has no credit left or reached its spending limit. Add credit or raise the limit in the {1} console; trying again will not help ({2})"
+  },
+  {
+   "zh": "這把 {0} API Key 沒有使用權限，請到後台檢查帳號驗證、地區或 Key 的權限（{1}）",
+   "en": "This {0} API key has no permission. Check account verification, region and key permissions in the console ({1})"
+  },
+  {
+   "zh": "找不到這個模型，可能已停用或名稱打錯，請換一個模型（{0}）",
+   "en": "Model not found: it may be retired or misspelled. Choose another model ({0})"
+  },
+  {
+   "zh": "你目前的 {0} 方案沒有這個模型的額度，可能要先在後台開啟付費（{1}）",
+   "en": "Your current {0} plan has no quota for this model; you may need to turn on billing first ({1})"
+  },
+  {
+   "zh": "{0} 請求太頻繁，或目前的額度已用完，請等一下再試；一直出現就到後台看額度（{1}）",
+   "en": "Too many {0} requests, or the current quota is used up. Wait and try again; if it keeps happening, check your quota in the console ({1})"
+  },
+  {
+   "zh": "{0} 的內容審查沒有通過，請修改這張的描述（{1}）",
+   "en": "{0} refused this picture's content. Change its description ({1})"
+  },
+  {
+   "zh": "{0} 不接受這個請求的設定（{1}）",
+   "en": "{0} did not accept the settings of this request ({1})"
+  },
+  {
+   "zh": "{0} 伺服器暫時有問題，請晚點再試（{1}）",
+   "en": "The {0} server has a problem right now. Try again later ({1})"
+  },
+  {
+   "zh": "無法連線到 {0}，請檢查網路或自訂端點（{1}）",
+   "en": "Could not connect to {0}. Check the network or the custom endpoint ({1})"
+  },
+  {
+   "zh": "{0} 等了 {1} 秒沒有回應。為了避免重複收費，沒有自動重送；這一張可能已經計費，請到 {2} 後台確認用量",
+   "en": "{0} did not answer within {1} seconds. It was not sent again, to avoid paying twice; this picture may have been charged, so check your usage in the {2} console"
+  },
+  {
+   "zh": "{0} 回應到一半斷線。為了避免重複收費，沒有自動重送；這一張可能已經計費，請到 {1} 後台確認用量",
+   "en": "The connection to {0} broke before the answer arrived. It was not sent again, to avoid paying twice; this picture may have been charged, so check your usage in the {1} console"
+  },
+  {
+   "zh": "Gemini 這次沒有畫出圖片，可以再試一次（{0}）",
+   "en": "Gemini did not draw a picture this time; you can try again ({0})"
+  },
+  {
+   "zh": "{0} 回覆 HTTP {1}：{2}",
+   "en": "{0} answered HTTP {1}: {2}"
   },
   {
    "zh": "☁️ 雲端 AI 生圖中… {0}／{1}",

@@ -31,6 +31,7 @@ from .context import Context
 from .cover import CoverError
 from .library import LibraryError
 from .renders import delete_render, renders_dir
+from .settings import atomic_replace
 from .tb_scalars import latest_event_file, loss_by_epoch
 from .util import body_json, err
 
@@ -122,7 +123,7 @@ def _copy_model(src_dir: Path | None, pth: Path | None, dest: Path, index: Path 
                 shutil.copy2(idx, tmp / idx.name)
         if not any(tmp.glob("*.pth")):
             raise CoverError("no_model_file")
-        os.replace(tmp, dest)
+        atomic_replace(tmp, dest, allow_copy_fallback=False)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -368,7 +369,7 @@ def router(ctx: Context) -> APIRouter:
                 if not index.filename.lower().endswith(".index"):
                     raise CoverError("invalid_index_file")
                 await run_in_threadpool(save, index, tmp / os.path.basename(index.filename.replace("\\", "/")))
-            os.replace(tmp, voices() / clean)
+            atomic_replace(tmp, voices() / clean, allow_copy_fallback=False)
         except CoverError as exc:
             shutil.rmtree(tmp, ignore_errors=True)
             return err(exc.code)
@@ -542,7 +543,7 @@ def router(ctx: Context) -> APIRouter:
                     for f in sd.glob("*.ogg"):
                         shutil.copy2(f, tmp / f.name)
                     shutil.rmtree(dst / name, ignore_errors=True)
-                    os.replace(tmp, dst / name)
+                    atomic_replace(tmp, dst / name, allow_copy_fallback=False)
                     done.append(name)
             if not (dst / "GeneralUser-GS.sf2").is_file():
                 sf2 = next(iter(sorted(src.glob("GeneralUser*.sf2"))), None)
@@ -862,7 +863,7 @@ def router(ctx: Context) -> APIRouter:
                 if res.returncode != 0 or not part.is_file():
                     part.unlink(missing_ok=True)
                     raise CoverError("unsupported_audio")
-                os.replace(part, out)
+                atomic_replace(part, out)
             dur = max(0.0, (out.stat().st_size - 80) / (44100 * 2 * 4))
             return {"file": name, "name": os.path.basename(file.filename or name)[:80], "duration": round(dur, 2),
                     "path": f"cover/patches/{name}"}
@@ -904,7 +905,7 @@ def router(ctx: Context) -> APIRouter:
             if res.returncode != 0 or not part.is_file():
                 part.unlink(missing_ok=True)
                 raise CoverError("rubberband_missing" if "rubberband" in (res.stderr or "").lower() else "key_shift_failed")
-            os.replace(part, out)
+            atomic_replace(part, out)
         if not out.is_file():
             try:
                 await run_in_threadpool(work)

@@ -24,10 +24,12 @@ import shutil
 import time
 import uuid
 import zipfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable
 
 from . import stems as stems_mod
+from .settings import atomic_replace
 
 F0_METHODS = ("rmvpe", "fcpe", "crepe")
 SEPARATORS = ("demucs", "bs_roformer", "mel_roformer")
@@ -546,8 +548,13 @@ def cover_dir(song_dir: Path) -> Path:
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".{uuid.uuid4().hex[:6]}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_replace(tmp, path)
+    except BaseException:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def read_json(path: Path, default: Any = None) -> Any:

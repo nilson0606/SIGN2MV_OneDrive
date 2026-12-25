@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import shutil
 import threading
+import time
+from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 from .paths import Paths
 from .winlang import default_language
@@ -27,14 +31,51 @@ def _defaults(paths: Paths) -> dict[str, Any]:
     }
 
 
+def atomic_replace(
+    src: Union[str, os.PathLike],
+    dst: Union[str, os.PathLike],
+    *,
+    retries: int = 10,
+    allow_copy_fallback: bool = True,
+) -> None:
+    """Replace dst with src, tolerating transient Windows/OneDrive file locks (WinError 5/32/33)."""
+    for attempt in range(retries):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+            if attempt < retries - 1:
+                time.sleep(min(0.4, 0.02 * (2 ** attempt)))
+                continue
+            if allow_copy_fallback and os.path.isfile(src):
+                with open(src, "rb") as sf, open(dst, "wb") as df:
+                    shutil.copyfileobj(sf, df, 1024 * 1024)
+                for u in range(3):
+                    try:
+                        os.unlink(src)
+                        break
+                    except OSError:
+                        if u < 2:
+                            time.sleep(0.05)
+                return
+            raise
+
+
 def atomic_write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=2)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.flush()
+            os.fsync(fh.fileno())
+        atomic_replace(tmp, path)
+    except BaseException:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def load(paths: Paths) -> dict[str, Any]:

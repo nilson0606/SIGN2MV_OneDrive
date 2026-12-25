@@ -8,6 +8,10 @@ Give this same Rule to the AI director **before** generating images for each son
 
 ---
 
+**特效只增不減，向下相容。** 擴充 `sign2mv.director.v1` 時，保留所有既有特效及其欄位名稱、可用參數、有效範圍、預設值與時間語意。新特效與新參數均為選填。舊稿省略新欄位時，維持原有畫面行為，明確設為 `0` 或 `false` 的停用設定仍須生效。舊導演 JSON 和已存專案無須改檔即可繼續使用。
+
+每次擴充前後比對特效清單，以舊稿驗證匯入、儲存重開、再匯出與渲染。核對原特效的啟用狀態、參數、時機與畫面，並確認未加特效的鏡頭維持原樣。保留舊版測試案例，為新增功能補上案例。
+
 ## 0. Quick AI Agent Rule (Copy-Paste Ready)
 
 ```markdown
@@ -19,10 +23,11 @@ Give this same Rule to the AI director **before** generating images for each son
 - **Plan every picture from its lyrics and its GPU effects together (分鏡生成要同時考慮歌詞與特效).** For each shot decide, before generating: what the line means and feels like, which effects from Section 2.3 will carry it, and what the picture must contain for them (open sky, a window, a flame, water, dark areas, free space around the face). Write that into the image prompt, generate, then set `shots[i].effects` on the finished picture. Never finish the pictures first and add effects afterwards.
 - Framing and GPU effects
   - Inspect each finished scene and direct appropriate GPU effects in `shots[i].effects` (Section 2.3). Use an effect whenever the picture supports one (能用則用), choosing among all 40: light, lens, particles, environment, sky, floating accents, atmosphere, spatial and portrait. Leave `effects` out only when nothing fits or stillness is a deliberate choice. Weather must fit the picture, never the lyrics alone.
+  - Tailor `color`, `size`, `density`, `speed`, `direction`, `region`, and `on`/`off` to each shot instead of leaving stock defaults — Section 2.3 includes a 100+ Parameter Variations recipe table (參數變身配方) turning 40 keys into 100+ distinct looks.
   - Protect important details from the bottom 18% and top-left overlay when visible.
   - Micro-expressions (`micro_expr: true`) work best on a clear front-to-3/4 portrait with open eyes.
   - For a dual-screen memory echo (`echo`), leave space for the overlay and keep faces clear of the seam.
-  - `transition` names the change from this shot into the next picture (Section 2.2.1 lists all 32 names, among them `whippan`, `crosszoom`, `glitch`, `ripple`, `swirl`, `pixelate`, `ink`, `filmburn`, `pageturn` and `heart`). Choose it for a musical reason and keep most joins quiet.
+  - `transition` is optional and selectable across all 32 names in Section 2.2.1 (among them `whippan`, `crosszoom`, `glitch`, `ripple`, `swirl`, `pixelate`, `ink`, `filmburn`, `pageturn` and `heart`). Choose transitions to fit the scene, mood and musical phrasing while also maintaining variety across the song — avoid repeating `fade` on every join; rotate among fitting soft, scenic and expressive transitions.
   - Each uninterrupted image has one camera clock. Keep the same cues across its lyric rows. Choose `"camera_intent":"static"` for stillness, or omit both `camera_intent` and `movement` for automatic motion. Never add `via` or duplicate subtitles.
   - Automatic focus: omit `rack`, `focus_xy`, `other_xy`, `second_xy`, `focal_z` and `other_z`. Textured near and far details help when a pull is intended. Use `"rack":false` for a deliberate hold.
   - Manual focus: inspect the final photo first. For a pull, pair `focus_xy` and `other_xy` with `rack`. With `reverse:false` focus moves from other to primary, and with `reverse:true` it moves from primary to other. Use normalized times over the full photo run. Check the intended sharp phase after accounting for dissolves.
@@ -243,7 +248,11 @@ Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 | `pageturn` | The picture curls away like a page. Stories, letters, albums, a new chapter. |
 | `heart` | A glowing heart opens on the next picture. Love songs, weddings; best once or twice in a film. |
 
-Most joins read best with a quiet transition. Save the strong ones (`whippan`, `crosszoom`, `glitch`, `swirl`, `pixelate`, `pageturn`, `heart`) for a musical reason such as a chorus entry, a break or a change of place, and do not use them inside a tender line. Check that the join does not cross an `echo` overlay or the sharp phase of a `rack` pull.
+**轉場可主動選擇，配合情境並兼顧變化性（Choose transitions for the scene and vary them across the film）。**
+- 32 種轉場皆可在每一處換鏡主動指定（不寫才交由專案預設）；不要整首歌從頭到尾都重複單一 `fade` 或 `warmfade`。
+- **配合情境**：依畫面與歌詞挑選合拍的風格——例如雨／水／夢境用 `ripple`、古風／詩意用 `ink`、回憶／復古用 `filmburn` 或 `fadeblack`/`fadewhite`、故事翻篇用 `pageturn`、空間推進用 `zoomin`/`zoomout`/`slide*`、柔情段落輪換 `fade`、`warmfade`、`blur`、`softwipe`。
+- **兼顧變化性**：避免連續多處換鏡重複同一個轉場名稱；柔和段落以多種合拍的溫和／情境轉場交替，把強烈轉場（`whippan`、`crosszoom`、`glitch`、`swirl`、`pixelate`、`pageturn`、`heart`）留給副歌進場、間奏轉折、換場或情緒高點，避免在柔情細語裡塞進格格不入的硬切或 `glitch`。
+- Check that the join does not cross an `echo` overlay or the sharp phase of a `rack` pull.
 
 ---
 
@@ -319,6 +328,133 @@ Most joins read best with a quiet transition. Save the strong ones (`whippan`, `
   - Take colours from the picture, the costume or the mood of the line. Glowing effects need bright colours, because a dark one gives no light. For gold use a warm tone such as `"#ffb84d"`; pure yellow turns green over a blue sky.
 - `meteor` alone also accepts a **placed meteor** instead of the free-running shower: `from_xy` and `to_xy` (`[x, y]` in the original image, `-0.5` to `1.5` so it may enter or leave the frame; always both), `delay_s` (seconds after the start of the continuous image run, `0` to `600`, default `0`) and `duration_s` (flight time, `0.1` to `30`, default `1.2`). One streak flies once along that line, then the sky stays clear. `erase_head_xy` (`[x, y]`, `0` to `1`) hides a meteor head already painted into the picture by filling a soft disc from the surrounding sky, for the whole image run; `erase_radius` (`0.005` to `0.2` of picture height, default `0.03`) sizes the disc. A painted tail is not removed, so generate the picture without a meteor when possible. `speed` and `direction` do not change a placed meteor.
 - Human motion is independent of optional expressive blinking and mouth movement. Unreliable facial landmarks, unsuitable crops or missing depth can suppress individual effects. Never assume a generated face can be animated. Use a still pose when that best conveys the emotion.
+
+**參數變身配方（一招多用：40 種特效調出 100+ 種變化）。** 避免每次都用預設值；同一種特效靠調整 `color`、`size`、`density`、`speed`、`direction`、`region` 與 `on`/`off`，就能配合歌曲色調、季節與情緒變身成截然不同的視覺。下表每組 JSON 皆通過 `shot_effects.validate()`，可直接複製進 `shots[i].effects[key]` 後依實際構圖微調 `amount`、`region` 與 `direction`：
+
+| Key | Visual look (變化名稱) | Parameters (copy into `shots[i].effects[key]`) |
+|---|---|---|
+| `petals` | 粉白櫻花雨 | `{"amount": 0.65, "color": ["#ffb7c5", "#fff0f5"], "size": 0.85, "density": 1.35, "speed": 1.2, "direction": 1}` |
+| `petals` | 桃花粉瓣 | `{"amount": 0.6, "color": ["#ff9bb3", "#ffd1dc"], "size": 1.0, "density": 1.1, "speed": 0.9, "direction": -1}` |
+| `petals` | 深紅玫瑰瓣 | `{"amount": 0.65, "color": ["#c81d3a", "#ff4d6d"], "size": 1.35, "density": 0.8, "speed": 0.7, "direction": -1}` |
+| `petals` | 白茉莉／槐花 | `{"amount": 0.5, "color": ["#fffaf0", "#f0e6d2"], "size": 0.7, "density": 1.2, "speed": 0.85, "direction": 1}` |
+| `petals` | 暖金花瓣（古風／典禮） | `{"amount": 0.55, "color": ["#ffb84d", "#ffe0a3"], "size": 0.95, "density": 1.0, "speed": 0.75, "direction": 1}` |
+| `petals` | 紫藤飄瓣 | `{"amount": 0.55, "color": ["#b388ff", "#e8d5ff"], "size": 0.9, "density": 1.0, "speed": 0.8, "direction": 1}` |
+| `leaves` | 翠綠新葉（春夏） | `{"amount": 0.5, "color": ["#52b788", "#95d5b2"], "size": 0.9, "density": 0.85, "speed": 0.9, "direction": 1}` |
+| `leaves` | 金黃銀杏 | `{"amount": 0.65, "color": ["#ffb84d", "#e09f3e"], "size": 1.1, "density": 1.15, "speed": 0.8, "direction": -1}` |
+| `leaves` | 深紅楓葉 | `{"amount": 0.7, "color": ["#b22222", "#e76f51", "#d62828"], "size": 1.2, "density": 1.1, "speed": 0.95, "direction": -1}` |
+| `leaves` | 枯褐秋葉 | `{"amount": 0.55, "color": ["#8d5524", "#c68642"], "size": 1.05, "density": 0.75, "speed": 0.7, "direction": 1}` |
+| `leaves` | 橘紅落羽松 | `{"amount": 0.6, "color": ["#d96b27", "#f4a261"], "size": 0.75, "density": 1.35, "speed": 0.85, "direction": 1}` |
+| `snow` | 細雪微飄 | `{"amount": 0.45, "size": 0.65, "density": 1.2, "speed": 0.6, "direction": 1}` |
+| `snow` | 鵝毛大雪 | `{"amount": 0.75, "size": 1.6, "density": 0.9, "speed": 0.55, "direction": -1}` |
+| `snow` | 暴風斜雪 | `{"amount": 0.8, "size": 1.0, "density": 1.7, "speed": 1.8, "direction": -1}` |
+| `snow` | 靜夜稀雪 | `{"amount": 0.35, "size": 1.1, "density": 0.45, "speed": 0.45, "direction": 1}` |
+| `rain` | 細雨如絲 | `{"amount": 0.45, "size": 0.7, "density": 1.1, "speed": 0.85, "direction": -1}` |
+| `rain` | 傾盆暴雨 | `{"amount": 0.85, "size": 1.35, "density": 1.75, "speed": 1.7, "direction": -1}` |
+| `rain` | 窗外雨幕（限定左側窗） | `{"amount": 0.6, "region": [0.0, 0.0, 0.45, 0.82], "size": 0.85, "density": 1.2, "speed": 0.9, "direction": -1}` |
+| `rain` | 斜風冷雨 | `{"amount": 0.65, "size": 1.0, "density": 1.35, "speed": 1.3, "direction": 1}` |
+| `dust` | 晨光浮塵 | `{"amount": 0.38, "size": 0.85, "density": 1.1, "speed": 0.55, "direction": 1}` |
+| `dust` | 舊屋金塵 | `{"amount": 0.45, "size": 1.25, "density": 0.9, "speed": 0.4, "direction": -1}` |
+| `dust` | 舞台微塵 | `{"amount": 0.5, "size": 0.75, "density": 1.6, "speed": 0.8, "direction": 1}` |
+| `dust` | 靜謐極稀浮塵 | `{"amount": 0.25, "size": 1.0, "density": 0.4, "speed": 0.35, "direction": 1}` |
+| `meteor` | 自由流星雨 | `{"amount": 0.65, "region": [0.0, 0.0, 1.0, 0.55], "speed": 1.3, "direction": -1}` |
+| `meteor` | 單顆劃過天際 | `{"amount": 0.8, "region": [0.0, 0.0, 1.0, 0.6], "from_xy": [0.85, 0.1], "to_xy": [0.22, 0.42], "delay_s": 1.0, "duration_s": 1.4}` |
+| `meteor` | 遮除靜態流星頭並補動態 | `{"amount": 0.75, "region": [0.0, 0.0, 1.0, 0.55], "from_xy": [0.78, 0.12], "to_xy": [0.3, 0.45], "delay_s": 0.8, "duration_s": 1.2, "erase_head_xy": [0.62, 0.24], "erase_radius": 0.03}` |
+| `starlight` | 清朗細星 | `{"amount": 0.55, "region": [0.0, 0.0, 1.0, 0.55], "size": 0.75, "density": 1.35, "speed": 0.85}` |
+| `starlight` | 璀璨大星 | `{"amount": 0.7, "region": [0.0, 0.0, 1.0, 0.5], "size": 1.4, "density": 0.75, "speed": 1.1}` |
+| `starlight` | 藍白冬星 | `{"amount": 0.6, "region": [0.0, 0.0, 1.0, 0.55], "color": ["#dcebff", "#9ec5ff"], "size": 0.9, "density": 1.15}` |
+| `starlight` | 暖金許願星 | `{"amount": 0.6, "region": [0.0, 0.0, 1.0, 0.55], "color": ["#ffb84d", "#ffe3a8"], "size": 1.05, "density": 0.9, "speed": 0.7}` |
+| `aurora` | 北極綠紫極光 | `{"amount": 0.65, "region": [0.0, 0.0, 1.0, 0.6], "color": ["#38ffb0", "#6a7bff", "#ff6ad5"], "speed": 0.75}` |
+| `aurora` | 夢幻粉藍星雲帶 | `{"amount": 0.6, "region": [0.0, 0.0, 1.0, 0.58], "color": ["#7dd3fc", "#f472b6", "#c084fc"], "speed": 0.6}` |
+| `aurora` | 琥珀極地晨曦 | `{"amount": 0.5, "region": [0.0, 0.0, 1.0, 0.55], "color": ["#ffb84d", "#ff6b6b"], "speed": 0.5}` |
+| `aurora` | 深藍青微光極光 | `{"amount": 0.45, "region": [0.0, 0.0, 1.0, 0.55], "color": ["#2dd4bf", "#3b82f6"], "speed": 0.45, "direction": -1}` |
+| `fireworks` | 金紅節慶煙火 | `{"amount": 0.75, "region": [0.0, 0.0, 1.0, 0.58], "color": ["#ffb84d", "#ff4d6d", "#ffe5b4"], "size": 1.1, "density": 1.0}` |
+| `fireworks` | 冰藍銀白煙火 | `{"amount": 0.7, "region": [0.0, 0.0, 1.0, 0.58], "color": ["#7dd3fc", "#e0f2fe", "#a5b4fc"], "size": 1.2, "density": 0.85}` |
+| `fireworks` | 粉紫浪漫煙火 | `{"amount": 0.65, "region": [0.0, 0.0, 1.0, 0.55], "color": ["#f472b6", "#c084fc", "#ffd6e7"], "size": 0.95, "density": 0.9}` |
+| `fireworks` | 壓軸密集煙火 | `{"amount": 0.9, "region": [0.0, 0.0, 1.0, 0.62], "color": ["#ffb84d", "#ff6b6b", "#7dd3fc"], "size": 1.3, "density": 1.65, "speed": 1.25}` |
+| `sky_lanterns` | 暖橘祈願天燈 | `{"amount": 0.7, "region": [0.0, 0.0, 1.0, 0.75], "color": ["#ffb84d", "#ff7f32"], "size": 1.0, "density": 1.0, "speed": 0.75}` |
+| `sky_lanterns` | 遠山稀少天燈 | `{"amount": 0.5, "region": [0.1, 0.0, 0.9, 0.65], "color": ["#ffcf70"], "size": 0.65, "density": 0.45, "speed": 0.55}` |
+| `sky_lanterns` | 元宵漫天天燈 | `{"amount": 0.8, "region": [0.0, 0.0, 1.0, 0.78], "color": ["#ffb84d", "#ff5e3a", "#ffe08a"], "size": 1.15, "density": 1.6, "speed": 0.85}` |
+| `sky_lanterns` | 金紅祝福天燈 | `{"amount": 0.65, "region": [0.0, 0.0, 1.0, 0.72], "color": ["#ff6b4a", "#ffb84d"], "size": 1.25, "density": 0.8, "speed": 0.65, "direction": 1}` |
+| `lightning` | 遠空冷白閃電 | `{"amount": 0.75, "region": [0.0, 0.0, 1.0, 0.55], "color": ["#dceeff"], "speed": 1.0}` |
+| `lightning` | 暴雷紫藍電光 | `{"amount": 0.85, "region": [0.0, 0.0, 1.0, 0.6], "color": ["#b8aaff"], "speed": 1.35}` |
+| `lightning` | 低頻壓迫微閃 | `{"amount": 0.45, "region": [0.0, 0.0, 1.0, 0.5], "color": ["#cfe4ff"], "speed": 0.55}` |
+| `rainbow` | 雨後淡彩虹 | `{"amount": 0.4, "region": [0.05, 0.08, 0.95, 0.58], "speed": 0.6}` |
+| `rainbow` | 高掛半空彩虹 | `{"amount": 0.6, "region": [0.15, 0.05, 0.85, 0.48], "speed": 0.85}` |
+| `rainbow` | 轉折句漸現彩虹 | `{"amount": 0.65, "region": [0.0, 0.06, 1.0, 0.55], "on": 0.25, "off": 1.0, "speed": 0.8}` |
+| `fireflies` | 夏夜黃綠螢火 | `{"amount": 0.6, "color": ["#d9ff66", "#a3ff4a"], "size": 0.95, "density": 1.35, "speed": 0.8}` |
+| `fireflies` | 奇幻冰藍靈光 | `{"amount": 0.55, "color": ["#7dd3fc", "#38bdf8"], "size": 1.15, "density": 1.0, "speed": 0.65}` |
+| `fireflies` | 暖金仙塵微粒 | `{"amount": 0.55, "color": ["#ffb84d", "#ffe08a"], "size": 0.8, "density": 1.4, "speed": 0.7}` |
+| `fireflies` | 林間稀少微光 | `{"amount": 0.4, "color": ["#c8ff70"], "size": 0.75, "density": 0.45, "speed": 0.5}` |
+| `embers` | 營火橘紅火星 | `{"amount": 0.7, "region": [0.25, 0.35, 0.75, 0.95], "color": ["#ff8c2b", "#ff4d1a"], "size": 1.0, "density": 1.2, "speed": 1.0}` |
+| `embers` | 焚信暗紅餘燼 | `{"amount": 0.55, "region": [0.2, 0.25, 0.8, 0.9], "color": ["#d62828", "#ff7b54"], "size": 0.75, "density": 0.7, "speed": 0.65}` |
+| `embers` | 舞台亮金火花 | `{"amount": 0.75, "color": ["#ffb84d", "#ffe29a"], "size": 1.15, "density": 1.65, "speed": 1.4}` |
+| `embers` | 藍紫魔幻火星 | `{"amount": 0.6, "color": ["#60a5fa", "#c084fc"], "size": 0.9, "density": 1.1, "speed": 0.85}` |
+| `bokeh_lights` | 城市紅藍霓虹散景 | `{"amount": 0.45, "color": ["#ff3d8b", "#29b6ff"], "size": 1.25, "density": 0.95, "speed": 0.7}` |
+| `bokeh_lights` | 婚禮暖金燈串 | `{"amount": 0.5, "color": ["#ffb84d", "#ffe6b3"], "size": 1.45, "density": 0.6, "speed": 0.45}` |
+| `bokeh_lights` | 夢幻粉紫柔光 | `{"amount": 0.45, "color": ["#f9a8d4", "#c4b5fd"], "size": 1.35, "density": 0.7, "speed": 0.55}` |
+| `bokeh_lights` | 寒夜冷白光斑 | `{"amount": 0.35, "color": ["#e0f2fe", "#bae6fd"], "size": 0.9, "density": 0.85, "speed": 0.5}` |
+| `bokeh_lights` | 節慶三彩散景 | `{"amount": 0.5, "color": ["#ffb84d", "#ff6b6b", "#4cc9f0"], "size": 1.15, "density": 1.25, "speed": 0.8}` |
+| `smoke` | 杯口熱茶白氣 | `{"amount": 0.35, "region": [0.35, 0.38, 0.65, 0.72], "color": ["#f1f5f9"], "size": 0.6, "speed": 0.55}` |
+| `smoke` | 古風線香細煙 | `{"amount": 0.4, "region": [0.42, 0.25, 0.58, 0.78], "color": ["#e2e8f0"], "size": 0.5, "speed": 0.45}` |
+| `smoke` | 舞台乾冰白霧 | `{"amount": 0.6, "region": [0.0, 0.55, 1.0, 1.0], "color": ["#eef2ff"], "size": 1.7, "speed": 0.65}` |
+| `smoke` | 戰場深灰硝煙 | `{"amount": 0.65, "region": [0.0, 0.2, 1.0, 1.0], "color": ["#4b5563"], "size": 1.5, "speed": 0.5, "direction": -1}` |
+| `smoke` | 紫藍神秘煙靄 | `{"amount": 0.45, "region": [0.0, 0.4, 1.0, 1.0], "color": ["#7c83fd"], "size": 1.35, "speed": 0.55}` |
+| `confetti` | 婚禮粉金紙花 | `{"amount": 0.65, "color": ["#ffb84d", "#f9a8d4", "#fff0f5"], "size": 1.0, "density": 1.1, "speed": 0.85}` |
+| `confetti` | 演唱會霓虹彩紙 | `{"amount": 0.8, "color": ["#ff3d8b", "#38bdf8", "#ffb84d"], "size": 1.15, "density": 1.65, "speed": 1.35}` |
+| `confetti` | 畢業藍白紙花 | `{"amount": 0.65, "color": ["#60a5fa", "#e0f2fe", "#ffb84d"], "size": 0.95, "density": 1.15, "speed": 1.0}` |
+| `confetti` | 稀疏慢飄金箔 | `{"amount": 0.45, "color": ["#ffb84d", "#ffd98a"], "size": 0.75, "density": 0.55, "speed": 0.55}` |
+| `hearts` | 告白粉紅愛心 | `{"amount": 0.55, "color": ["#ff8fab", "#ffc2d1"], "size": 1.1, "density": 0.85, "speed": 0.85}` |
+| `hearts` | 稀疏大顆柔粉心 | `{"amount": 0.45, "color": ["#ffb3c6", "#ffe5ec"], "size": 1.55, "density": 0.5, "speed": 0.6}` |
+| `hearts` | 熱戀桃紅愛心 | `{"amount": 0.65, "color": ["#ff4d6d", "#ff758f"], "size": 1.0, "density": 1.2, "speed": 1.1}` |
+| `hearts` | 潔白純愛微心 | `{"amount": 0.4, "color": ["#fff5f7", "#ffd6e0"], "size": 0.75, "density": 0.7, "speed": 0.7}` |
+| `dandelion` | 春風向右蒲公英 | `{"amount": 0.55, "size": 1.0, "density": 1.0, "speed": 0.9, "direction": 1}` |
+| `dandelion` | 黃昏慢飄稀羽 | `{"amount": 0.4, "size": 1.3, "density": 0.5, "speed": 0.5, "direction": -1}` |
+| `dandelion` | 離別密集齊飛 | `{"amount": 0.7, "size": 0.9, "density": 1.65, "speed": 1.35, "direction": 1}` |
+| `dandelion` | 靜謐微動小絨球 | `{"amount": 0.35, "size": 0.7, "density": 0.65, "speed": 0.4, "direction": -1}` |
+| `bubbles` | 童年大片彩泡 | `{"amount": 0.6, "size": 1.5, "density": 0.7, "speed": 0.75}` |
+| `bubbles` | 細密夢幻泡沫 | `{"amount": 0.55, "size": 0.65, "density": 1.6, "speed": 0.9}` |
+| `bubbles` | 緩升晶透小泡 | `{"amount": 0.4, "size": 0.85, "density": 0.6, "speed": 0.5}` |
+| `bubbles` | 輕快風吹泡泡 | `{"amount": 0.65, "size": 1.1, "density": 1.15, "speed": 1.35, "direction": 1}` |
+| `candlelight` | 暖黃燭火搖曳 | `{"amount": 0.6, "region": [0.35, 0.35, 0.65, 0.75], "color": ["#ffb84d"], "speed": 0.9}` |
+| `candlelight` | 橘紅壁爐火光 | `{"amount": 0.7, "region": [0.2, 0.45, 0.8, 0.95], "color": ["#ff7b29"], "speed": 1.25}` |
+| `candlelight` | 煤油燈微閃 | `{"amount": 0.45, "region": [0.3, 0.3, 0.7, 0.7], "color": ["#ffcf7a"], "speed": 0.6}` |
+| `candlelight` | 鬼魅冷青燭光 | `{"amount": 0.5, "region": [0.35, 0.35, 0.65, 0.75], "color": ["#67e8f9"], "speed": 0.75}` |
+| `caustics` | 泳池清透波影 | `{"amount": 0.5, "color": ["#8ff0ff"], "size": 1.0, "speed": 0.9}` |
+| `caustics` | 陽光金波水影 | `{"amount": 0.45, "color": ["#ffe09e"], "size": 1.3, "speed": 0.7}` |
+| `caustics` | 深海幽藍水紋 | `{"amount": 0.55, "color": ["#38bdf8"], "size": 1.5, "speed": 0.55}` |
+| `lens_flare` | 夕陽暖金眩光 | `{"amount": 0.55, "color": ["#ffb84d", "#ff8c42"], "speed": 0.65}` |
+| `lens_flare` | 烈日冷白光暈 | `{"amount": 0.45, "color": ["#f0f9ff", "#bae6fd"], "speed": 0.5}` |
+| `lens_flare` | 舞台紫藍光環 | `{"amount": 0.6, "color": ["#c084fc", "#38bdf8"], "speed": 1.1}` |
+| `lens_flare` | 柔和逆光微芒 | `{"amount": 0.3, "color": ["#ffe5b4"], "speed": 0.45}` |
+| `passing_light` | 深夜冷白車燈 | `{"amount": 0.5, "color": ["#dbe8ff"], "speed": 0.8, "direction": 1}` |
+| `passing_light` | 橘黃街燈掠過 | `{"amount": 0.45, "color": ["#ffb84d"], "speed": 0.6, "direction": -1}` |
+| `passing_light` | 遠距慢速光影 | `{"amount": 0.35, "color": ["#e2e8f0"], "speed": 0.4, "direction": 1}` |
+| `passing_light` | 急馳閃燈掠過 | `{"amount": 0.6, "color": ["#93c5fd"], "speed": 1.5, "direction": -1}` |
+| `neon_glow` | 賽博粉藍霓虹 | `{"amount": 0.55, "color": ["#ff3d8b", "#29b6ff"], "speed": 0.9}` |
+| `neon_glow` | 暖橘冷青電影撞色 | `{"amount": 0.45, "color": ["#ff7b29", "#06b6d4"], "speed": 0.65}` |
+| `neon_glow` | 夜店紫金呼吸光 | `{"amount": 0.6, "color": ["#a855f7", "#ffb84d"], "speed": 1.25}` |
+| `neon_glow` | 青綠微脈動霓虹 | `{"amount": 0.4, "color": ["#2dd4bf", "#60a5fa"], "speed": 0.55}` |
+| `glass_rain` | 全畫面鏡頭雨珠 | `{"amount": 0.65, "size": 1.0, "density": 1.0, "speed": 0.9}` |
+| `glass_rain` | 左窗密雨珠 | `{"amount": 0.7, "region": [0.0, 0.0, 0.5, 0.85], "size": 0.95, "density": 1.4, "speed": 1.0}` |
+| `glass_rain` | 右側車窗稀雨 | `{"amount": 0.55, "region": [0.5, 0.0, 1.0, 0.8], "size": 1.35, "density": 0.65, "speed": 0.65}` |
+| `glass_rain` | 暴雨急滑雨痕 | `{"amount": 0.85, "size": 1.2, "density": 1.75, "speed": 1.65}` |
+| `old_film` | 全片懷舊老膠片 | `{"amount": 0.65, "speed": 0.9}` |
+| `old_film` | 復古微褪色記憶 | `{"amount": 0.35, "speed": 0.6}` |
+| `old_film` | 只框老電視／銀幕 | `{"amount": 0.8, "region": [0.25, 0.18, 0.75, 0.72], "speed": 1.0}` |
+| `water` | 平靜湖面微瀾 | `{"amount": 0.4, "region": [0.0, 0.58, 1.0, 1.0], "speed": 0.55, "direction": 1}` |
+| `water` | 強風急波水面 | `{"amount": 0.7, "region": [0.0, 0.55, 1.0, 1.0], "speed": 1.5, "direction": -1}` |
+| `water` | 夜海緩慢反光 | `{"amount": 0.5, "region": [0.0, 0.62, 1.0, 1.0], "speed": 0.4, "direction": 1}` |
+| `mist` | 山谷緩流薄霧 | `{"amount": 0.4, "region": [0.0, 0.3, 1.0, 0.85], "speed": 0.5, "direction": 1}` |
+| `mist` | 濃霧森林深景 | `{"amount": 0.7, "region": [0.0, 0.15, 1.0, 0.95], "speed": 0.45, "direction": 1}` |
+| `mist` | 向左橫流冷嵐 | `{"amount": 0.55, "region": [0.0, 0.25, 1.0, 0.9], "speed": 1.15, "direction": -1}` |
+| `heat_haze` | 柏油路面熱浪 | `{"amount": 0.5, "region": [0.0, 0.45, 1.0, 0.95], "speed": 0.85}` |
+| `heat_haze` | 火焰上方扭曲熱氣 | `{"amount": 0.65, "region": [0.3, 0.15, 0.7, 0.7], "speed": 1.35}` |
+| `curtain` | 白紗窗簾微拂 | `{"amount": 0.45, "region": [0.0, 0.0, 0.28, 0.92], "speed": 0.65, "direction": 1}` |
+| `curtain` | 落地窗簾明顯飄動 | `{"amount": 0.75, "region": [0.68, 0.0, 1.0, 0.95], "speed": 1.25, "direction": -1}` |
+| `foliage` | 樹冠微風沙沙 | `{"amount": 0.45, "region": [0.0, 0.0, 1.0, 0.45], "speed": 0.75, "direction": 1}` |
+| `foliage` | 灌木叢強風搖曳 | `{"amount": 0.75, "region": [0.0, 0.45, 0.45, 0.9], "speed": 1.4, "direction": -1}` |
+
+> **調參防呆提醒**：`smoke` 與 `caustics` **不可填 `density`**；無方向特效（`breathing`、`lightning`、`starlight`、`fireworks`、`rainbow`、`candlelight`、`caustics`、`heat_haze`、`lens_flare`、`neon_glow`、`old_film`）**不可填 `direction`**；`curtain` **必填 `region`**；發光特效（星光、煙火、天燈、散景、眩光、燭火）的金色請優先用偏橘的 `"#ffb84d"`，避免純黃色疊在藍天／夜空偏綠。
 
 **特效搭配建議。** Combinations that work well together. Treat them as starting points: the lead carries the higher amount, the others stay around `0.2` to `0.45`. Change colours, size and density between shots so a repeated pairing does not look copied.
 
@@ -441,3 +577,31 @@ This fictional 12.2-second clip illustrates two rows. Replace all sample data, i
   ]
 }
 ```
+
+
+---
+
+## 5. 導演版匯入與驗收｜片尾照片與編曲署名
+
+本節適用所有歌曲，沿用 `sign2mv.director.v1`。導演 JSON 負責交付分鏡和署名，SIGN2MV 專案負責顯示設定。每次匯入、重新匯入或切換分鏡後，都要核對以下兩項。若只交付 JSON，請把未能實測的項目告知接手者。
+
+### 5.1 片尾有指定照片時，預設「照片＋字」
+
+- 按播放順序找出實際的尾奏段，依 `scene` 和時間確認它對應的照片。不可固定使用第 49 鏡、最大鏡號或最後一句歌詞。多鏡尾奏保留各自的圖、順序與切點。沒有尾奏時不增設片尾。
+- 片尾在導演 JSON 繼續使用 `type: "outro"`、`text: ""` 和實際的 `photo` 檔名。依第 2 節保留鏡號與時間。照片缺失或錯置時先回報鏡號與檔名，不用名牌卡掩蓋缺圖。
+- 匯入後，該片尾有可用的指定照片時，將專案時間軸該段的 `display` 設為 `"photo_text"`（照片＋字）。使用者明確指定「名牌卡」時保留 `"card"`。只沿用同一段已確認的選擇，勿把舊版自動產生的預設名牌卡當成使用者指定。
+- `display` 是 SIGN2MV 專案時間軸設定。不要把它寫進 v1 的 `shots[]`，也不要將「照片＋字」或「尾奏」寫入歌詞。修改顯示方式時保留原圖、運鏡、焦點、字幕時間和音軌。
+
+### 5.2 編曲獨立保存，預覽與成片都要看得到
+
+- 有已確認的編曲者時，在導演 JSON 的 `credits.arranger` 填姓名。作曲人仍單獨放在 `credits.composer`。不明時省略，不猜測，不沿用別首歌的姓名。
+- 啟用署名匯入時，將 `credits.arranger` 帶入專案的 `arranger`。同曲重新匯入若未提供編曲，保留已確認的值。使用者關閉署名匯入時保留其原設定。
+- 專案儲存、重新開啟、切換分鏡、匯出範本與再匯入都要保留獨立編曲欄。預覽與最終渲染共用署名內容，編曲有值時顯示一次「編曲：姓名」，空值時省略整個標籤。只改編曲也要更新畫面快取。
+- 舊版相容做法：若目前的 SIGN2MV 尚未顯示獨立編曲欄，可在專案的可見署名列補上「編曲：姓名」。保留原始作曲與編曲資料，避免重複追加。匯出導演 JSON 時必須還原成兩個獨立欄位。
+
+### 5.3 驗收
+
+- [ ] 儲存並重開專案，核對尾奏鏡號、指定照片與「照片＋字」。在尾奏中段抽看輸出 MP4，確認照片可見且中央沒有誤加名牌卡。
+- [ ] 對照原始署名、專案、預覽、成片與重新匯出的 JSON，確認作曲及編曲各自正確，沒有漏字或重複。再匯入一次，結果應相同。
+
+**回歸案例《佳人相思情》**　此曲第 49 鏡從 265.510 秒起使用 `49.png`，應看見晨光石橋及片尾文字。作曲為軒雲飛，編曲為張堅堅。此鏡號、檔名、時間與人名只供本曲測試。

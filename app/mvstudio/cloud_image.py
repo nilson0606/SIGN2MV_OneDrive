@@ -1,19 +1,21 @@
 """BYOK Cloud Image Generation client (Route A) and shared character-reference store for SIGN2MV.
 
 Supports:
-  - Google Gemini native image generation (Nano Banana 2 / Nano Banana Pro / 2.5 Flash Image)
+  - Google Gemini native image generation (Nano Banana 2.1 / Nano Banana Pro / 2.5 Flash Image)
     via REST `:generateContent` with multi-reference `inline_data` character conditioning.
   - OpenAI Images API (GPT-Image 2.6 Flare / Sunburst / OpenAI-compatible gateways)
     via REST `/images/generations` and `/images/edits` with multi-reference `multipart/form-data`.
 
 Uses only the Python standard library (`urllib.request`) + Pillow so it runs directly inside
 SIGN2MV's lightweight `server` environment with zero extra packages.
-API keys live exclusively in `<root>/config/api_keys.json` (never written into project.json,
-never returned in plaintext after saving, never committed to git).
+API keys live exclusively in `<local root>/config/api_keys.json`: beside runtime/ and logs/, so outside
+OneDrive when the application folder is inside it (never written into project.json, never returned in
+plaintext after saving, never committed to git).
 """
 from __future__ import annotations
 
 import base64
+import http.client
 import io
 import json
 import os
@@ -29,15 +31,17 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from PIL import Image, ImageOps
 
 from app.paths import Paths
+from app.settings import atomic_write_json
 
 KEYS_FILENAME = "api_keys.json"
 MAX_REFS = 3
+GENERATE_TIMEOUT_S = 300.0
 DEFAULT_GEMINI_BASE = "https://generativelanguage.googleapis.com"
 DEFAULT_OPENAI_BASE = "https://api.openai.com/v1"
 
 GEMINI_PRESET_MODELS: Tuple[Tuple[str, str], ...] = (
-    ("gemini-3.1-flash-image-preview", "Gemini Nano Banana 2 (Fast · Multi-Ref · Recommended)"),
-    ("gemini-3-pro-image-preview", "Gemini Nano Banana Pro (Studio Quality · Multi-Ref)"),
+    ("gemini-nano-banana-2.1", "Gemini Nano Banana 2.1 (Fast · Multi-Ref · Recommended)"),
+    ("gemini-3-pro-image", "Gemini Nano Banana Pro (Studio Quality · Multi-Ref)"),
     ("gemini-2.5-flash-image", "Gemini 2.5 Flash Image (Classic Nano Banana)"),
 )
 
@@ -46,6 +50,14 @@ OPENAI_PRESET_MODELS: Tuple[Tuple[str, str], ...] = (
     ("gpt-image-2.6-sunburst", "OpenAI GPT-Image 2.6 Sunburst (Flagship Precision)"),
     ("gpt-image-2", "OpenAI GPT-Image 2 (Auto Latest)"),
 )
+
+# Shut down by Google -> what it says to use instead (ai.google.dev/gemini-api/docs/deprecations). Settings and
+# picture records from before still carry the old names.
+RETIRED_MODELS: Dict[str, str] = {
+    "gemini-2.5-flash-image-preview": "gemini-nano-banana-2.1",
+    "gemini-3.1-flash-image-preview": "gemini-nano-banana-2.1",
+    "gemini-3-pro-image-preview": "gemini-3-pro-image",
+}
 
 SAFE_ZONE_SUFFIX = (
     "16:9 widescreen cinematic frame, edge-to-edge full bleed with no borders or letterbox, "
@@ -59,7 +71,7 @@ REF_CONSISTENCY_PREFIX = (
     "without copying the reference photo's background: "
 )
 
-_KEYS_LOCK = threading.Lock()
+_KEYS_LOCK = threading.RLock()
 _SAFE_REF_NAME = re.compile(r"^ref_[a-zA-Z0-9_-]{1,40}\.(?:jpg|jpeg|png)$")
 
 
@@ -74,7 +86,37 @@ class CloudImageError(RuntimeError):
 
 # ------------------------------------------------------------------ API key storage
 def keys_file(paths: Paths) -> Path:
-    return paths.config / KEYS_FILENAME
+    assert paths.local_root is not None
+    return paths.local_root / "config" / KEYS_FILENAME
+
+
+def _read_keys(fp: Path) -> Dict[str, str]:
+    try:
+        stored = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v.strip() for k, v in stored.items() if isinstance(v, str)} if isinstance(stored, dict) else {}
+
+
+def _move_old_keys(paths: Paths) -> None:
+    """Up to v1.2.0 the keys were in <root>/config, which OneDrive uploads when the application is inside it."""
+    old, new = paths.config / KEYS_FILENAME, keys_file(paths)
+    if not paths.is_split or not old.is_file():
+        return
+    with _KEYS_LOCK:
+        before = _read_keys(old)
+        if before:
+            atomic_write_json(new, {**before, **{k: v for k, v in _read_keys(new).items() if v}})
+        elif old.stat().st_size:
+            return                      # not readable right now: leave it alone
+        old.unlink(missing_ok=True)
+
+
+def current_model(model: str, base_url: str = "") -> str:
+    """The model to ask for: a retired Google name becomes its replacement (a gateway may still use the old one)."""
+    if (base_url or DEFAULT_GEMINI_BASE).rstrip("/") != DEFAULT_GEMINI_BASE:
+        return model
+    return RETIRED_MODELS.get(model, model)
 
 
 def _default_cfg() -> Dict[str, str]:
@@ -91,21 +133,19 @@ def _default_cfg() -> Dict[str, str]:
 
 def load_raw_config(paths: Paths) -> Dict[str, str]:
     cfg = _default_cfg()
-    fp = keys_file(paths)
     try:
-        stored = json.loads(fp.read_text(encoding="utf-8"))
-        if isinstance(stored, dict):
-            for k in cfg:
-                if isinstance(stored.get(k), str):
-                    cfg[k] = stored[k].strip()
-    except (OSError, ValueError):
-        pass
+        _move_old_keys(paths)
+    except OSError:                     # locked by OneDrive: read it where it is, move it next time
+        cfg.update({k: v for k, v in _read_keys(paths.config / KEYS_FILENAME).items() if k in cfg})
+    cfg.update({k: v for k, v in _read_keys(keys_file(paths)).items() if k in cfg})
     if cfg["default_provider"] not in ("gemini", "openai"):
         cfg["default_provider"] = "gemini"
     if not cfg["gemini_model"]:
         cfg["gemini_model"] = GEMINI_PRESET_MODELS[0][0]
     if not cfg["openai_model"]:
         cfg["openai_model"] = OPENAI_PRESET_MODELS[0][0]
+    cfg["gemini_model"] = current_model(
+        cfg["gemini_model"], os.environ.get("SIGN2MV_GEMINI_BASE_URL") or cfg["gemini_base_url"])
     return cfg
 
 
@@ -159,6 +199,7 @@ def public_config(paths: Paths) -> Dict[str, Any]:
     ok, osrc = resolve_api_key(paths, "openai")
     return {
         "default_provider": cfg["default_provider"],
+        "key_file": str(keys_file(paths)),
         "gemini": {
             "configured": bool(gk),
             "source": gsrc,
@@ -209,14 +250,7 @@ def save_config(paths: Paths, changes: Dict[str, Any]) -> Dict[str, Any]:
                     raise CloudImageError("自訂端點必須以 http:// 或 https:// 開頭", code="invalid_url", status=400)
                 cfg[url_field] = val
 
-        fp = keys_file(paths)
-        fp.parent.mkdir(parents=True, exist_ok=True)
-        tmp = fp.with_name(fp.name + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(cfg, fh, ensure_ascii=False, indent=2)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, fp)
+        atomic_write_json(keys_file(paths), cfg)
     return public_config(paths)
 
 
@@ -295,56 +329,102 @@ def _encode_ref_jpeg(path: str, max_side: int = 1024) -> Tuple[bytes, str]:
         return buf.getvalue(), "image/jpeg"
 
 
+# Refused for its content: only that picture is affected, a batch goes on with the next one.
+_REFUSED_CODES = {"moderation_blocked", "content_policy_violation", "image_other", "image_safety", "prohibited_content",
+                  "safety"}
+_REFUSED_WORDS = ("safety system", "content policy", "image generation blocked", "prohibited content")
+# No money left or a spending limit reached: trying again never helps.
+_NO_CREDIT_CODES = {"insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached",
+                    "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+                    "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded"}
+
+
 def _http_error_message(provider: str, code: int, body_text: str) -> CloudImageError:
-    detail = ""
+    detail, codes = "", set()
     try:
         obj = json.loads(body_text)
-        err = obj.get("error")
+        if isinstance(obj, list) and obj:
+            obj = obj[0]
+        err = obj.get("error") if isinstance(obj, dict) else None
         if isinstance(err, dict):
             detail = str(err.get("message") or err.get("status") or "")
+            codes = {str(err.get(k) or "").lower() for k in ("code", "type", "status")}
+            for d in err.get("details") or []:
+                if isinstance(d, dict):
+                    codes.add(str(d.get("reason") or "").lower())
         elif isinstance(err, str):
             detail = err
     except ValueError:
         detail = body_text[:240]
     detail = detail.strip()[:260]
-    if code in (401, 403):
-        return CloudImageError(f"{provider} API Key 無效或權限不足（HTTP {code}）：{detail}", code="auth_error", status=code)
+    low = detail.lower()
+    said = f"（{provider} 回覆 HTTP {code}：{detail}）" if detail else f"（HTTP {code}）"
+
+    def error(text: str, kind: str, status: int = code) -> CloudImageError:
+        return CloudImageError(text + said, code=kind, status=status)
+
+    # Google answers a wrong key with HTTP 400, not 401
+    if code == 401 or "api_key_invalid" in codes or "api key not valid" in low:
+        return error(f"{provider} API Key 無效，請檢查有沒有貼錯、貼漏，或 Key 是否已被刪除", "auth_error", 401)
+    if code == 402 or codes & _NO_CREDIT_CODES or "prepayment credits" in low:
+        return error(f"{provider} 帳號沒有餘額或已達用量上限，請到 {provider} 後台儲值或調整上限；重試沒有用", "no_credit")
+    if code == 403:
+        return error(f"這把 {provider} API Key 沒有使用權限，請到後台檢查帳號驗證、地區或 Key 的權限", "auth_error")
     if code == 404:
-        return CloudImageError(f"找不到指定的模型或端點（HTTP 404）：{detail}", code="not_found", status=code)
+        return error("找不到這個模型，可能已停用或名稱打錯，請換一個模型", "not_found")
     if code == 429:
-        return CloudImageError(f"{provider} API 額度不足或觸發限流（HTTP 429）：{detail}", code="rate_limit", status=code)
+        if re.search(r"limit: 0(?!\d|\.)", low):
+            return error(f"你目前的 {provider} 方案沒有這個模型的額度，可能要先在後台開啟付費", "no_credit")
+        return error(f"{provider} 請求太頻繁，或目前的額度已用完，請等一下再試；一直出現就到後台看額度", "rate_limit")
     if code == 400:
-        return CloudImageError(f"{provider} 請求參數或內容被拒（HTTP 400）：{detail}", code="bad_request", status=code)
-    return CloudImageError(f"{provider} 伺服器錯誤（HTTP {code}）：{detail}", code="server_error", status=code)
+        if codes & _REFUSED_CODES or any(w in low for w in _REFUSED_WORDS):
+            return error(f"{provider} 的內容審查沒有通過，請修改這張的描述", "refused")
+        return error(f"{provider} 不接受這個請求的設定", "bad_request")
+    return error(f"{provider} 伺服器暫時有問題，請晚點再試", "server_error")
 
 
-def _request_with_retry(req_fn, *, provider: str, timeout_s: float = 120.0, retries: int = 2) -> bytes:
-    last_exc: Optional[Exception] = None
+def _retry_wait(exc: urllib.error.HTTPError, attempt: int) -> float:
+    try:
+        asked = float((exc.headers or {}).get("Retry-After") or 0)
+    except (TypeError, ValueError):
+        asked = 0.0
+    return min(30.0, max(asked, 1.5 * (attempt + 1)))
+
+
+def _request_with_retry(req_fn, *, provider: str, timeout_s: float = GENERATE_TIMEOUT_S, retries: int = 2,
+                        paid: bool = False) -> bytes:
+    """paid: the request costs money. It is sent again only when the service said it did not do it, or it was
+    never sent; after a timeout or a broken connection the picture may have been drawn (and charged) already."""
     for attempt in range(retries + 1):
-        req = req_fn()
+        last = attempt >= retries
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            with urllib.request.urlopen(req_fn(), timeout=timeout_s) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:
-            body = ""
             try:
                 body = exc.read().decode("utf-8", errors="replace")
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001
+                body = ""
             err = _http_error_message(provider, exc.code, body)
-            if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
-                time.sleep(1.5 * (attempt + 1))
-                last_exc = err
-                continue
-            raise err from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            last_exc = CloudImageError(f"無法連線到 {provider} API：{exc}", code="network_error")
-            if attempt < retries:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            raise last_exc from exc
-    assert last_exc is not None
-    raise last_exc
+            again = err.code == "rate_limit" or exc.code in (500, 502, 503) or (exc.code == 504 and not paid)
+            if not again or last:
+                raise err from exc
+            wait = _retry_wait(exc, attempt)
+        except urllib.error.URLError as exc:          # not connected: nothing was sent
+            if last:
+                raise CloudImageError(f"無法連線到 {provider}，請檢查網路或自訂端點（{exc.reason}）",
+                                      code="network_error") from exc
+            wait = 1.5 * (attempt + 1)
+        except (OSError, http.client.HTTPException) as exc:   # sent, but no (whole) answer
+            if paid:
+                what = f"等了 {int(timeout_s)} 秒沒有回應" if isinstance(exc, TimeoutError) else "回應到一半斷線"
+                raise CloudImageError(f"{provider} {what}。為了避免重複收費，沒有自動重送；"
+                                      f"這一張可能已經計費，請到 {provider} 後台確認用量", code="no_answer") from exc
+            if last:
+                raise CloudImageError(f"{provider} 沒有回應（{type(exc).__name__}）", code="network_error") from exc
+            wait = 1.5 * (attempt + 1)
+        time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def _fit_target_image(raw_bytes: bytes, size: Tuple[int, int] = (1920, 1080)) -> Image.Image:
@@ -430,7 +510,7 @@ def generate_gemini(
     size: Tuple[int, int] = (1920, 1080),
     aspect_ratio: str = "16:9",
     include_safe_zone: bool = True,
-    timeout_s: float = 120.0,
+    timeout_s: float = GENERATE_TIMEOUT_S,
 ) -> Image.Image:
     if not api_key:
         raise CloudImageError("尚未設定 Gemini API Key", code="missing_key", status=401)
@@ -448,7 +528,7 @@ def generate_gemini(
             "imageConfig": {"aspectRatio": aspect_ratio},
         },
     }).encode("utf-8")
-    url = f"{base_url.rstrip('/')}/v1beta/models/{model}:generateContent"
+    url = f"{base_url.rstrip('/')}/v1beta/models/{current_model(model, base_url)}:generateContent"
 
     def _mk():
         return urllib.request.Request(
@@ -462,7 +542,7 @@ def generate_gemini(
             },
         )
 
-    raw_resp = _request_with_retry(_mk, provider="Gemini", timeout_s=timeout_s)
+    raw_resp = _request_with_retry(_mk, provider="Gemini", timeout_s=timeout_s, paid=True)
     try:
         data = json.loads(raw_resp.decode("utf-8"))
     except ValueError as exc:
@@ -480,7 +560,9 @@ def generate_gemini(
     block = (data.get("promptFeedback") or {}).get("blockReason") or ""
     finish = (candidates[0].get("finishReason") if candidates else "") or ""
     reason = block or finish or "回應未包含圖片資料"
-    raise CloudImageError(f"Gemini 未產生圖片（{reason}）", code="no_image")
+    if any(w in reason.upper() for w in ("SAFETY", "PROHIBITED", "BLOCKLIST", "RECITATION", "SPII", "IMAGE_OTHER")):
+        raise CloudImageError(f"Gemini 的內容審查沒有通過，請修改這張的描述（{reason}）", code="refused", status=400)
+    raise CloudImageError(f"Gemini 這次沒有畫出圖片，可以再試一次（{reason}）", code="no_image", status=502)
 
 
 def _build_multipart(fields: Sequence[Tuple[str, str]], files: Sequence[Tuple[str, str, str, bytes]]) -> Tuple[bytes, str]:
@@ -514,7 +596,7 @@ def generate_openai(
     size: Tuple[int, int] = (1920, 1080),
     aspect_ratio: str = "16:9",
     include_safe_zone: bool = True,
-    timeout_s: float = 120.0,
+    timeout_s: float = GENERATE_TIMEOUT_S,
 ) -> Image.Image:
     if not api_key:
         raise CloudImageError("尚未設定 OpenAI API Key", code="missing_key", status=401)
@@ -562,7 +644,7 @@ def generate_openai(
             },
         )
 
-    raw_resp = _request_with_retry(_mk, provider="OpenAI", timeout_s=timeout_s)
+    raw_resp = _request_with_retry(_mk, provider="OpenAI", timeout_s=timeout_s, paid=True)
     try:
         data = json.loads(raw_resp.decode("utf-8"))
     except ValueError as exc:
@@ -598,7 +680,7 @@ def generate_image(
     size: Tuple[int, int] = (1920, 1080),
     aspect_ratio: str = "16:9",
     include_safe_zone: bool = True,
-    timeout_s: float = 120.0,
+    timeout_s: float = GENERATE_TIMEOUT_S,
 ) -> Image.Image:
     prov = (provider or "gemini").strip().lower()
     if prov == "gemini":
@@ -648,7 +730,7 @@ def test_connection(
     burl = resolve_base_url(paths, prov, base_url)
 
     if prov == "gemini":
-        mdl = (model or cfg["gemini_model"] or GEMINI_PRESET_MODELS[0][0]).strip()
+        mdl = current_model((model or cfg["gemini_model"]).strip(), burl)
         url = f"{burl}/v1beta/models/{mdl}"
         raw = _request_with_retry(
             lambda: urllib.request.Request(url, headers={"x-goog-api-key": key, "User-Agent": "SIGN2MV"}),

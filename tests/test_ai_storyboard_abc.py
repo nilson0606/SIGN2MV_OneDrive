@@ -48,6 +48,8 @@ class _MockCloudState:
     def __init__(self) -> None:
         self.requests: List[Dict[str, Any]] = []
         self.fail_next_429 = False
+        self.refuse = ""        # a prompt with this in it is refused
+        self.no_credit = False
         self.gemini_key = "AIzaTestSecretKey987654321"
         self.openai_key = "sk-test-secret-openai-999999"
 
@@ -91,6 +93,14 @@ def _start_mock_cloud_server(state: _MockCloudState):
             if state.fail_next_429:
                 state.fail_next_429 = False
                 self._send_json(429, {"error": {"message": "Temporary rate limit"}})
+                return
+
+            if state.no_credit:
+                self._send_json(429, {"error": {"message": "No prepaid credits", "code": "credit_balance_exhausted"}})
+                return
+            if state.refuse and state.refuse.encode("utf-8") in raw:
+                self._send_json(400, {"error": {"message": "Your request was rejected by the safety system.",
+                                                "code": "moderation_blocked"}})
                 return
 
             # Gemini :generateContent
@@ -247,11 +257,13 @@ def test_storyboard_routes_abc_end_to_end():
             assert st == 200, proj_res
             slug = proj_res["project"]["slug"]
             proj = core.load_project_dict(slug)
-            assert proj_res["project"]["badge_enabled"] is False and proj["badge_enabled"] is False
-            for enabled in (True, False):
-                st, saved, _ = cli.request("POST", "/api/mv/project/save", dict(proj, badge_enabled=enabled))
-                assert st == 200 and saved["project"]["badge_enabled"] is enabled
-                assert core.load_project_dict(slug)["badge"] == proj["badge"]
+            assert "badge" not in proj_res["project"] and "badge_enabled" not in proj_res["project"]
+            assert "badge" not in proj and "badge_enabled" not in proj
+            st, saved, _ = cli.request("POST", "/api/mv/project/save", dict(proj, badge="Nilson 翻唱", badge_enabled=True))
+            assert st == 200
+            assert "badge" not in saved["project"] and "badge_enabled" not in saved["project"]
+            reloaded = core.load_project_dict(slug)
+            assert "badge" not in reloaded and "badge_enabled" not in reloaded
             proj["timeline"] = [
                 {"scene": 1, "start": 0.0, "end": 4.0, "type": "intro", "text": "～ 前奏 ～"},
                 {"scene": 2, "start": 4.0, "end": 8.0, "type": "lyric", "text": "雨落在窗外"},
@@ -367,6 +379,42 @@ def test_storyboard_routes_abc_end_to_end():
             assert mock_state.requests[1]["kind"] == "openai_edits" and mock_state.requests[1]["n_refs"] == 2  # shot 2 -> /edits multipart!
             with Image.open(Path(proj_now["illust_dir"]) / "scene_02.png") as im:
                 assert im.size == (1920, 1080)  # 3:2 cleanly fitted to 16:9!
+            # Every picture costs money: a second batch draws only what is missing, and says so before it starts
+            batch = {"slug": slug, "provider": "openai", "source": "director", "use_refs": True}
+
+            def cloud(**kw):
+                st, data, _ = cli.request("POST", "/api/mv/cards/cloud", dict(batch, **kw))
+                assert st == 200, data
+                return data
+
+            mock_state.requests.clear()
+            plan = cloud(plan_only=True)
+            assert (plan["total"], plan["have"]) == (0, 2), plan
+            assert cloud()["total"] == 0 and not mock_state.requests
+            assert cloud(plan_only=True, redraw_all=True)["total"] == 2
+            shot1, shot2 = (Path(proj_now["illust_dir"]) / f"scene_0{i}.png" for i in (1, 2))
+            shot2.unlink()
+            plan = cloud(plan_only=True)
+            assert (plan["total"], plan["have"]) == (1, 1) and not mock_state.requests
+            cloud()
+            assert not _wait_ai_idle(cli, slug).get("error") and shot2.is_file() and len(mock_state.requests) == 1
+            # one refused picture: the other one is drawn, the refused one is named, the next batch is only that one
+            shot1.unlink()
+            shot2.unlink()
+            mock_state.refuse = "misty mountain"
+            cloud()
+            end_o = _wait_ai_idle(cli, slug)
+            assert end_o["done"] == 1 and "第 1 張" in end_o["error"] and "內容審查" in end_o["error"], end_o
+            assert shot2.is_file() and not shot1.exists()
+            mock_state.refuse = ""
+            # no credit: stops at once, without trying again
+            mock_state.no_credit = True
+            cloud()
+            end_o = _wait_ai_idle(cli, slug)
+            assert end_o["done"] == 0 and "沒有餘額" in end_o["error"], end_o
+            mock_state.no_credit = False
+            cloud()
+            assert not _wait_ai_idle(cli, slug).get("error") and shot1.is_file()
             print("  PASS Test 4: Route A OpenAI /images/generations + /images/edits multipart refs + 16:9 fit")
 
             # ---- 5. Route B: Local GPU (fake worker) with use_refs=True + _load_ref_images VRAM cap ----

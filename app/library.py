@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .settings import atomic_write_json
+from .settings import atomic_replace, atomic_write_json
 
 SCHEMA_VERSION = 1
 SONG_ID_RE = re.compile(r"^s[0-9a-z]{10}$")
@@ -115,7 +115,7 @@ class Library:
                     continue
                 if not target.exists():
                     best = next((p for p in olds if (p / "source.json").is_file()), olds[0])
-                    os.replace(best, target)
+                    atomic_replace(best, target, allow_copy_fallback=False)
                     olds.remove(best)
                     n += 1
                 for p in olds:
@@ -191,5 +191,5 @@ class Library:
             if folder.resolve().parent != self.songs_dir.resolve():
                 raise LibraryError("invalid_song_id")
             trash = folder.with_name(folder.name + ".deleting")
-            os.replace(folder, trash)
+            atomic_replace(folder, trash, allow_copy_fallback=False)
             shutil.rmtree(trash, ignore_errors=True)

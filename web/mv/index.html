@@ -324,9 +324,7 @@
     .live-layer .lv-bot { position: absolute; left: 0; right: 0; bottom: 0; height: 24%;
       background: linear-gradient(0deg, rgba(6,10,20,.67), rgba(6,10,20,0)); }
     .live-layer .lv-title { position: absolute; left: 4.7%; top: 4.2%; color: #fff; font-weight: 800; font-size: 3.1cqw;
-      display: flex; align-items: center; gap: 1.4cqw; white-space: nowrap; }
-    .live-layer .lv-badge { font-size: 1.45cqw; padding: .25cqw .85cqw; border-radius: .45cqw; background: #a82630;
-      border: 1px solid #ffe18c; color: #fffaeb; }
+      display: flex; align-items: center; white-space: nowrap; }
     .live-layer .lv-credit { position: absolute; left: 4.8%; top: 11.8%; color: #ffdc96; font-size: 1.25cqw; white-space: nowrap; }
     .live-layer .lv-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -58%);
       min-width: 51%; max-width: 82%; width: fit-content; box-sizing: border-box;
@@ -402,6 +400,11 @@
     .lyric-stop input[type=color] { width:32px; height:28px; padding:1px; background:none; cursor:pointer; }
     .lyric-stop input[type=text] { width:78px; padding:4px; font:13px monospace; }
     .lyric-sample { padding:4px 12px; font-size:17px; font-weight:800; background:#10131e; border:1px solid #917d50; border-radius:7px; }
+    .lyric-motion { margin-top:9px; padding-block:8px; border-block:1px solid #344154; }
+    .lyric-motion input[type="range"] { width:94px; accent-color:var(--gold); }
+    .lyric-motion output { font-variant-numeric:tabular-nums; color:var(--gold); min-width:3em; }
+    .lyric-hint { color:#b3c6dd; font-size:12px; }
+    #inpSubtitleLead { width:65px; padding:3px 5px; }
     .lyric-ink { display:inline-block; position:relative; line-height:1.25; white-space:pre; text-shadow:none; filter:drop-shadow(1px 1px 0 #000); }
     .lyric-ink .sung-ink { position:absolute; inset:0; pointer-events:none; }
     #lyricStyleNotice, #lyricTimingNotice { margin-top:6px; color:#b3c6dd; font-size:12px; }
@@ -1112,16 +1115,9 @@
             <label>歌名（左上角大標題）</label>
             <input type="text" id="inpTitle" oninput="syncProjectFields(); scheduleAutoSave()" />
           </div>
-          <div class="form-group">
+          <div class="form-group span-2">
             <label>開場/片尾卡大字（寬字距）</label>
             <input type="text" id="inpTitleSpaced" oninput="syncProjectFields(); scheduleAutoSave()" />
-          </div>
-          <div class="form-group">
-            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" id="chkBadge" onchange="onBadgeChanged()" style="accent-color:var(--gold);" />
-              <span>顯示歌名旁的紅色徽章</span>
-            </label>
-            <input type="text" id="inpBadge" value="" aria-label="徽章文字" disabled oninput="onBadgeChanged()" />
           </div>
 
           <div class="form-group">
@@ -1131,6 +1127,10 @@
           <div class="form-group">
             <label>作曲人</label>
             <input type="text" id="inpComposer" placeholder="作曲人" oninput="syncProjectFields(); scheduleAutoSave()" />
+          </div>
+          <div class="form-group">
+            <label>編曲人</label>
+            <input type="text" id="inpArranger" placeholder="編曲人（選填）" oninput="syncProjectFields(); refreshTextOverlay()" />
           </div>
           <div class="form-group">
             <label>原唱人</label>
@@ -1150,7 +1150,7 @@
             <input type="text" id="inpStyleTheme" oninput="syncProjectFields(); scheduleAutoSave()" title="「🎲 圖卡抽抽樂」選的畫風和色調會自動填在這裡（例如：極簡清新）；也可以自己改字" />
           </div>
 
-          <div class="form-group span-2">
+          <div class="form-group">
             <label>開場名牌卡底部文字 (Intro Card)</label>
             <input type="text" id="inpIntroDesc" oninput="syncProjectFields(); scheduleAutoSave()" />
           </div>
@@ -1229,6 +1229,7 @@
             <div class="live-layer" id="liveHeader"></div>
             <div class="live-layer" id="liveLayerA"></div>
             <div class="live-layer" id="liveLayerB" style="opacity:0;"></div>
+            <div class="live-layer" id="liveSubtitle" hidden></div>
             <canvas id="liveSpec"></canvas>
             <div class="live-hud" id="liveHud">即時對字幕</div>
           </div>
@@ -1300,7 +1301,7 @@
           <div id="sbPaneCloud" class="sb-pane">
             <div class="sb-subbox" style="border-color:rgba(56,189,248,0.35);">
               <div class="sb-subbox-head" style="color:#7dd3fc;">
-                <span>🔑 雲端 API 設定（Key 只存在本機 config，不寫入專案也不進 git）</span>
+                <span>🔑 雲端 API 設定（Key 只存在這台電腦，不寫入專案也不進 git）</span>
                 <span id="cloudKeyBadge" class="sb-badge warn">⚠️ 尚未設定 API Key</span>
               </div>
               <div class="sb-row">
@@ -1639,6 +1640,11 @@
                 <option value="voice">🎤 跟著人聲</option>
                 <option value="even">📏 平均分散（頭尾對人聲）</option>
               </select>
+              <label class="lyric-row director-only" title="只提前顯示歌詞，不改變分鏡、運鏡或音軌。快句會自動縮短提前量，保留上一句尾字。">
+                <span>字幕提前顯示</span>
+                <input type="number" id="inpSubtitleLead" value="0.50" step="0.05" min="0" max="2" onchange="lyricMotion.setLead(this)" />
+                <span>秒</span>
+              </label>
               <label id="karaokeLead" class="lyric-row">
                 <span>變色提前</span>
                 <input type="number" id="inpKaraokeAdvance" value="0.30" step="0.05" min="0" max="1" style="width:62px; padding:3px 5px;" onchange="onKaraokeAdvanceChange()" />
@@ -1646,7 +1652,28 @@
               </label>
               <span class="lyric-sample" id="lyricSample"></span>
             </div>
+            <div class="lyric-row lyric-motion">
+              <label for="selLyricAnimation" class="lyric-head">動態漸層</label>
+              <select id="selLyricAnimation" onchange="lyricMotion.change()">
+                <option value="off">關閉（保留原字色）</option>
+                <option value="pulse">整句深淺</option>
+                <option value="wave">光帶流動</option>
+                <option value="trail">逐字亮起</option>
+              </select>
+              <div id="lyricMotionParams" class="lyric-row" hidden>
+                <label class="lyric-row"><span>速度</span>
+                  <input type="range" id="lyricSpeed" min="25" max="200" value="100" step="5" oninput="lyricMotion.change()">
+                  <output id="lyricSpeedText" for="lyricSpeed">1.00×</output>
+                </label>
+                <label class="lyric-row"><span>強度</span>
+                  <input type="range" id="lyricDepth" min="0" max="100" value="100" step="5" oninput="lyricMotion.change()">
+                  <output id="lyricDepthText" for="lyricDepth">100%</output>
+                </label>
+              </div>
+              <span id="lyricMotionHint" class="lyric-hint" hidden></span>
+            </div>
             <div id="lyricPaintRows"></div>
+            <div id="subtitleLeadNotice" class="lyric-hint" hidden></div>
             <div id="lyricTimingNotice" hidden>這個專案沒有逐字時間，會依每句長度平均變色。</div>
             <div id="lyricStyleNotice" hidden>可用「即時對字幕」查看新字色，成品 MV 需重新渲染。</div>
           </section>
@@ -1893,6 +1920,10 @@
           <label>作曲人</label>
           <input type="text" id="modComposer" value="" placeholder="例如：郭玉蘭" />
         </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label>編曲人</label>
+          <input type="text" id="modArranger" value="" placeholder="（選填）" />
+        </div>
         <div class="form-group" style="grid-column: span 2; margin-top: 4px;">
           <div style="font-size:12.5px; color:#86efac; background:rgba(34,197,94,0.08); border:1px dashed rgba(34,197,94,0.3); border-radius:8px; padding:10px 14px; line-height:1.6;">
             💡 <strong>音檔</strong>：建立後先用這首歌的原曲音訊（或從唱錄／翻唱帶過來的成品）。要換成唱錄或翻唱成品，到「<strong>🎵 母帶音源</strong>」的下拉選單選；也可以把電腦裡的音檔拖進播放器。
@@ -1917,6 +1948,7 @@
   <script src="sign2mv-mv.js"></script>
   <script src="transitions-gl.js?v=1"></script>
   <script src="shot-effects.js?v=5"></script>
+  <script src="lyric-motion.js?v=2"></script>
   <script>
     let allProjects = [];
     let availableAudios = [];
@@ -2193,11 +2225,9 @@
 
         document.getElementById('inpTitle').value = currentProject.title || '';
         document.getElementById('inpTitleSpaced').value = currentProject.title_spaced || '';
-        document.getElementById('inpBadge').value = currentProject.badge || (MV_BRAND.badge || '');
-        document.getElementById('chkBadge').checked = currentProject.badge_enabled !== false;
-        document.getElementById('inpBadge').disabled = !document.getElementById('chkBadge').checked;
         document.getElementById('inpLyricist').value = currentProject.lyricist || '';
         document.getElementById('inpComposer').value = currentProject.composer || '';
+        document.getElementById('inpArranger').value = currentProject.arranger || '';
         document.getElementById('inpOrigSinger').value = currentProject.original_singer || '';
         document.getElementById('inpCoverSinger').value = currentProject.cover_singer || (MV_BRAND.singer || '');
         document.getElementById('inpStudio').value = currentProject.studio || (MV_BRAND.studio || '');
@@ -2581,8 +2611,8 @@
       const seg = currentProject && currentProject.timeline[idx];
       if (!seg) return;
       seg.display = (val === 'photo_text') ? 'photo_text' : 'card';
-      liveLayerKeys = ['', '', ''];
-      scheduleAutoSave();
+      seg.display_user = true;
+      refreshTextOverlay();
       showToast(seg.display === 'card' ? '✔ 這段顯示名牌卡' : '✔ 這段顯示照片＋字（不顯示名牌卡）');
     }
     function onInstTextChange(idx, val) {
@@ -3556,10 +3586,9 @@
       const stripAI = (v) => sign2mvNoAI(v);
       currentProject.title = stripAI(document.getElementById('inpTitle').value);
       currentProject.title_spaced = stripAI(document.getElementById('inpTitleSpaced').value);
-      currentProject.badge = stripAI(document.getElementById('inpBadge').value) || (MV_BRAND.badge || '');
-      currentProject.badge_enabled = document.getElementById('chkBadge').checked;
       currentProject.lyricist = stripAI(document.getElementById('inpLyricist').value);
       currentProject.composer = stripAI(document.getElementById('inpComposer').value);
+      currentProject.arranger = stripAI(document.getElementById('inpArranger').value);
       currentProject.original_singer = stripAI(document.getElementById('inpOrigSinger').value);
       currentProject.cover_singer = stripAI(document.getElementById('inpCoverSinger').value) || (MV_BRAND.singer || '');
       currentProject.studio = stripAI(document.getElementById('inpStudio').value) || (MV_BRAND.studio || '');
@@ -4341,7 +4370,9 @@
       '#f472b6':'粉紅', '#c4b5fd':'淡紫', '#ff748f':'珊瑚紅'};
     function lyricColor(p, role, end) {
       const c = String(p[role + (end ? '_color_end' : '_color')] || '').trim().toLowerCase();
-      return /^#[0-9a-f]{6}$/.test(c) ? c : lyricPaintDefaults[role][end ? 1 : 0];
+      if (/^#[0-9a-f]{6}$/.test(c)) return c;
+      if (lyricMotion.active(p,role)) return end ? '#e98c26' : '#fff2aa';
+      return lyricPaintDefaults[role][end ? 1 : 0];
     }
     function lyricDirection(p, role) {
       const key = p[role + '_gradient'];
@@ -4355,6 +4386,11 @@
     }
     function lyricInk(p, text, highlight, sample = false) {
       const base = p.karaoke_enabled === false ? 'lyric' : 'unsung';
+      if (lyricMotion.active(p,highlight ? 'karaoke' : base)) {
+        const style = highlight ? lyricPaintCss(p,base) : 'visibility:hidden';
+        return '<span class="lyric-ink"><span class="base-ink" style="'+style+'">'+text+'</span>'+
+          '<span class="sung-ink motion-ink" aria-hidden="true"></span></span>';
+      }
       const top = highlight ? '<span aria-hidden="true" class="sung-ink" style="' + lyricPaintCss(p,'karaoke') +
         ';clip-path:inset(0 ' + (sample ? 50 : 100) + '% 0 0)">' + text + '</span>' : '';
       return '<span class="lyric-ink"><span class="base-ink" style="' + lyricPaintCss(p,base) + '">' +
@@ -4390,6 +4426,8 @@
     }
     function loadLyricPaint(p) {
       buildLyricPaintRows();
+      document.getElementById('inpSubtitleLead').value = lyricMotion.lead(p).toFixed(2);
+      document.getElementById('subtitleLeadNotice').hidden = true;
       activeLyricFrame = null;
       document.getElementById('lyricStyleNotice').hidden = true;
       document.getElementById('lyricTimingNotice').hidden = true;
@@ -4404,11 +4442,15 @@
         document.getElementById(role+'PaintRow').hidden = (role === 'lyric') === follow;
         const dir = lyricDirection(p,role);
         document.getElementById(role+'Direction').value = dir;
-        document.getElementById(role+'_color_endGroup').hidden = dir === 'solid';
-        document.getElementById(role+'Swap').hidden = dir === 'solid';
-        document.querySelector('#'+role+'_colorGroup label').hidden = dir === 'solid';
+        const dynamic = lyricMotion.active(p,role);
+        const solid = !dynamic && dir === 'solid';
+        document.getElementById(role+'Direction').hidden = dynamic;
+        document.getElementById(role+'_color_endGroup').hidden = solid;
+        document.getElementById(role+'Swap').hidden = solid;
+        document.querySelector('#'+role+'_colorGroup label').hidden = solid;
         for (const end of [false,true]) {
           const key = role + (end ? '_color_end' : '_color'), c = lyricColor(p,role,end);
+          document.querySelector('#'+key+'Group label').textContent = dynamic ? (end?'深色':'淺色') : (end?'終點':'起點');
           document.getElementById(key+'Pick').value = c;
           document.getElementById(key+'Hex').value = c.toUpperCase();
           document.getElementById(key+'Preset').value = lyricSwatches[c] ? c : 'custom';
@@ -4416,12 +4458,7 @@
       }
       const label = document.documentElement.lang === 'en' ? 'Lyric preview' : '歌詞顏色預覽';
       document.getElementById('lyricSample').innerHTML = lyricInk(p,label,follow,true);
-    }
-    function onBadgeChanged() {
-      if (!currentProject) return;
-      document.getElementById('inpBadge').disabled = !document.getElementById('chkBadge').checked;
-      syncProjectFields();
-      refreshTextOverlay();
+      lyricMotion.controls(p,label);
     }
     function lyricPaintChanged() {
       updateLyricPaint(currentProject);
@@ -4491,6 +4528,7 @@
           const data = await res.json();
           if (res.ok && request === karaokeRequest && requestedProject === currentProject) {
             liveKara = data.segments || [];
+            lyricMotion.notice(currentProject,liveKara);
             liveCameraHints = data.camera_hints || {};
             liveLayerKeys = ['', '', ''];
             document.getElementById('lyricTimingNotice').hidden = currentProject.karaoke_enabled === false || data.has_whisper !== false;
@@ -4830,6 +4868,7 @@
       if (field === 'type' && seg.type !== val) {
         if (val === 'intro') seg.display = 'photo_text';
         else delete seg.display;
+        delete seg.display_user;
       }
       seg[field] = val;
       if (field === 'scene') seg.manual_scene = true;
@@ -5074,10 +5113,9 @@
     function liveEsc(t) { return String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
     function liveFillHeader(el) {
       const p = currentProject, title = p.title || '未命名歌曲';
-      const badge = p.badge_enabled === false ? '' : `<span class="lv-badge">${liveEsc(p.badge || MV_BRAND.badge || '')}</span>`;
       el.innerHTML = `<div class="lv-top"></div><div class="lv-bot"></div>
-        <div class="lv-title">${liveEsc(title)}${badge}</div>
-        <div class="lv-credit">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}</div>`;
+        <div class="lv-title">${liveEsc(title)}</div>
+        <div class="lv-credit">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}${p.arranger ? '　' + sign2mvLabel(p, 'arranger') + liveEsc(p.arranger) : ''}</div>`;
     }
     // [Claude 2026-12-21] 中文字的筆畫通常比行框的中線低：量出差多少，讓即時預覽的字在金框裡上下置中（跟合成一樣）
     (function lvInkCenter() {
@@ -5093,19 +5131,20 @@
       fit();
       if (document.fonts) document.fonts.ready.then(fit);
     })();
-    function liveFillLayer(el, idx) {
+    function liveFillLayer(el, idx, part='all') {
       const seg = currentProject.timeline[idx]; if (!seg) { el.innerHTML = ''; return; }
       const p = currentProject, type = seg.type || 'lyric', text = String(seg.text || '');
       const inst = text.startsWith('～') || ['intro', 'interlude', 'outro', 'solo'].includes(type);
       const title = p.title || '未命名歌曲';
       let html = '';
-      if ((type === 'intro' || type === 'outro') && seg.display !== 'photo_text') {
+      if (part !== 'subtitle' && (type === 'intro' || type === 'outro') && seg.display !== 'photo_text') {
         const heroTxt = p.title_spaced || ((/[A-Za-z]/.test(title) || title.length > 8) ? title : title.split('').join('  '));
         const heroFs = heroTxt.length > 14 ? Math.max(2.1, +(62 / heroTxt.length).toFixed(2)) : 4.4;
         html += `<div class="lv-card"><div class="h" style="font-size:${heroFs}cqw">${liveEsc(heroTxt)}</div>
-          <div class="c1">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}</div>
+          <div class="c1">${sign2mvLabel(p, 'lyricist')}${liveEsc(p.lyricist || '')}　　${sign2mvLabel(p, 'composer')}${liveEsc(p.composer || '')}${p.arranger ? '　　' + sign2mvLabel(p, 'arranger') + liveEsc(p.arranger) : ''}</div>
           <div class="c2">${sign2mvLabel(p, 'original')}${liveEsc(p.original_singer || '')}${(p.cover_singer || MV_BRAND.singer) ? '　　' + sign2mvLabel(p, 'cover') + liveEsc(p.cover_singer || MV_BRAND.singer) : ''}</div></div>`;
       }
+      if (part === 'card') { el.innerHTML=html; return; }
       // [Claude 2026-12-22] 前奏／間奏／尾奏跟歌詞字幕同一個樣式與漸變（逐字變色、動態漸層）
       const kd = (p.karaoke_enabled !== false) ? liveKara[idx] : null;
       if (text.trim()) {
@@ -5194,6 +5233,9 @@
       const W = Math.max(16, Math.round(box.width * dpr)), H = Math.max(9, Math.round(box.height * dpr));
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       const ctx = cv.getContext('2d');
+      const caption = document.getElementById('liveSubtitle');
+      const separate = lyricMotion.separate(currentProject);
+      caption.hidden = !separate || !out.length;
       if (!out.length) { ctx.fillStyle = '#060911'; ctx.fillRect(0, 0, W, H); A.innerHTML = '<div class="lv-noimg">還沒有時間軸</div>'; B.style.opacity = 0; return; }
       let k = out.findIndex(o => t < o.to); if (k < 0) k = out.length - 1;
       const cur = out[k], segIdx = cur.i, nextIdx = (k + 1 < out.length) ? out[k + 1].i : -1;
@@ -5203,11 +5245,12 @@
         sm = 0.5 - 0.5 * Math.cos((step / STEPS) * Math.PI);
       }
       const tl = currentProject.timeline, seg = tl[segIdx], nseg = nextIdx >= 0 ? tl[nextIdx] : null;
-      const hk = [currentProject.title, currentProject.badge_enabled, currentProject.badge, currentProject.lyricist, currentProject.composer].join('|');
+      const hk = [currentProject.title, currentProject.lyricist, currentProject.composer, currentProject.arranger].join('|');
       if (liveLayerKeys[0] !== hk) { liveFillHeader(Hd); liveLayerKeys[0] = hk; }
-      const keyA = segIdx + '|' + JSON.stringify(seg), keyB = nseg ? nextIdx + '|' + JSON.stringify(nseg) : '';
-      if (liveLayerKeys[1] !== keyA) { liveFillLayer(A, segIdx); liveLayerKeys[1] = keyA; }
-      if (liveLayerKeys[2] !== keyB) { if (nseg) liveFillLayer(B, nextIdx); else B.innerHTML = ''; liveLayerKeys[2] = keyB; }
+      const part = separate ? 'card' : 'all';
+      const keyA = part + segIdx + '|' + JSON.stringify(seg), keyB = nseg ? part + nextIdx + '|' + JSON.stringify(nseg) : '';
+      if (liveLayerKeys[1] !== keyA) { liveFillLayer(A, segIdx, part); liveLayerKeys[1] = keyA; }
+      if (liveLayerKeys[2] !== keyB) { if (nseg) liveFillLayer(B, nextIdx, part); else B.innerHTML = ''; liveLayerKeys[2] = keyB; }
       A.style.opacity = 1 - sm; B.style.opacity = sm;
       const urlA = segPhotoUrl(seg), urlB = nseg ? segPhotoUrl(nseg) : '';
       const imgA = liveImg(urlA), imgB = nseg ? liveImg(urlB) : null;
@@ -5218,7 +5261,8 @@
       else liveDrawTransition(ctx, W, H, imgA, imgB, seg.scene, nseg.scene, cur.style, sm, poseA, poseB);
       window.__liveState = { segIdx, nextIdx, style: cur.style, s: sm, samePhoto, urlA, urlB, poseA, poseB };
       liveDrawSpectrum(seg);
-      liveUpdateKaraoke(A, segIdx, t);
+      if (separate) lyricMotion.live(caption, out, k, t);
+      else liveUpdateKaraoke(A, segIdx, t);
       const transNote = (nseg && sm > 0) ? `　→ ${samePhoto ? '同一張照片' : transitionLabel(cur.style)}` : '';
       hud.textContent = `${secToMmss(t)}　第 ${segIdx + 1} 段 · Scene ${String(seg.scene).padStart(2, '0')}${seg.locked ? ' 🔒' : ''}${poseA ? '　🎥 ' + motionLabel(poseA.kind) : ''}${transNote}`;
       info.textContent = `第 ${segIdx + 1} 段 ${secToMmss(seg.start)} ~ ${secToMmss(seg.end)}：「${seg.text || ''}」　下一個轉場：${nseg ? (samePhoto ? '同一張照片（只換字幕）' : transitionLabel(cur.style)) : '（片尾）'}`;
@@ -6242,7 +6286,9 @@
       if (slug !== currentSlug) return;
       try { const now = await cardsCall('done'); cardsTakePhotos(now); cardsShow(now); } catch (e) { await loadProject(currentSlug, true); }
       const done = ai.done || 0, all = ai.total || total;
-      if (ai.error === '已停止') setInlineStatus('step2StatusBox', 'ok', `⏹️ 已停止，AI 畫好 ${done} 張（共 ${all} 張）。再按一次「🎲 圖卡抽抽樂」會把剩下的補上。`);
+      if (ai.error === '已停止' && ai.way === 'cloud') setInlineStatus('step2StatusBox', 'ok', `⏹️ 已停止，雲端 AI 畫好 ${done} 張（共 ${all} 張）。再按一次「☁️ 雲端 AI 批次生圖」只會補剩下的。`);
+      else if (ai.error && ai.way === 'cloud' && !one) setInlineStatus('step2StatusBox', 'err', `❌ 雲端生圖沒有全部完成（已畫好 ${done}／${all} 張，再按一次只會補剩下的）：${aiEsc(ai.error)}`);
+      else if (ai.error === '已停止') setInlineStatus('step2StatusBox', 'ok', `⏹️ 已停止，AI 畫好 ${done} 張（共 ${all} 張）。再按一次「🎲 圖卡抽抽樂」會把剩下的補上。`);
       else if (ai.error) setInlineStatus('step2StatusBox', 'err', `❌ AI 繪圖沒有畫完：${aiEsc(ai.error)}（已畫好 ${done} 張）`);
       else if (one) setInlineStatus('step2StatusBox', 'ok', '✅ 這一張已經用 AI 重畫。還是不滿意可以再按一次「🎨 重畫」，或直接換成自己的照片。');
       else setInlineStatus('step2StatusBox', 'ok', `✅ AI 已畫好 ${done} 張圖卡。哪一張不滿意，按那一張上面的「🎨 重畫」；每一張也都可以換成自己的照片。`);
@@ -6405,7 +6451,7 @@
         if (!res.ok) throw new Error(data.detail || '儲存失敗');
         cloudKeysConfig = data.config;
         renderCloudProviderFields();
-        showToast('💾 已儲存雲端 AI 設定至本機 config/api_keys.json');
+        showToast(`💾 已儲存雲端 AI 設定：${data.config.key_file}`);
       } catch (e) { showToast(`❌ 儲存雲端設定失敗：${e.message}`, true); }
     }
 
@@ -6571,16 +6617,29 @@
       const tone = (document.getElementById('selCardTone') ? document.getElementById('selCardTone').value : 'fresh');
       const use_refs = document.getElementById('chkCloudUseRefs') ? document.getElementById('chkCloudUseRefs').checked : true;
       const slug = currentSlug;
+      const body = { slug, provider: prov, model, base_url: baseUrl, quality, source, look_style, people, tone, use_refs };
+      const btn = document.getElementById('btnCloudGenerate');
+      if (btn.disabled) return;
+      btn.disabled = true;
       try {
-        const got = await cardsCall('cloud', {
-          slug, provider: prov, model, base_url: baseUrl, quality,
-          source, look_style, people, tone, use_refs
-        });
+        // 每一張都要錢：先問要畫幾張，使用者同意才開始；已經有圖的不重畫
+        const plan = await cardsCall('cloud', Object.assign({ plan_only: true }, body));
+        if (slug !== currentSlug) return;
+        if (plan.total) {
+          if (!confirm([`要用 ${plan.model} 生成 ${plan.total} 張圖。`,
+            plan.have ? `已經有圖的 ${plan.have} 張不會重畫。` : '',
+            '費用會算在你自己的 API 帳號，單價請看供應商的價目表。', '要開始嗎？'].filter(Boolean).join('\n'))) return;
+        } else if (plan.have) {
+          if (!confirm([`劇本的 ${plan.have} 張都已經有圖。`, '要全部重畫嗎？現在的圖會被取代，而且每一張都會重新收費。',
+            '只想換其中幾張的話，請按「取消」，再用那一張的「🎨 重畫」。'].join('\n'))) return;
+          body.redraw_all = true;
+        }
+        const got = await cardsCall('cloud', body);
         if (!got.total) { setInlineStatus('step2StatusBox', 'ok', '✅ 每個畫面都已經有照片或圖卡，沒有需要補的。'); return; }
         await aiFollow(slug, got.total, false);
       } catch (e) {
         setInlineStatus('step2StatusBox', 'err', `❌ 雲端生圖沒有開始：${aiEsc(e.message)}`);
-      }
+      } finally { btn.disabled = false; }
     }
 
     async function startLocalGpuCards() {
@@ -7009,6 +7068,7 @@
       document.getElementById('modOrigSinger').value = '';
       document.getElementById('modLyricist').value = '';
       document.getElementById('modComposer').value = '';
+      document.getElementById('modArranger').value = '';
       document.getElementById('modSceneCount').value = 0;
       sign2mvFillModalSongs();
       modal.style.display = 'flex';
@@ -7029,6 +7089,7 @@
       const orig = document.getElementById('modOrigSinger').value.trim() || '';
       const lyricist = document.getElementById('modLyricist').value.trim() || '';
       const composer = document.getElementById('modComposer').value.trim() || '';
+      const arranger = document.getElementById('modArranger').value.trim() || '';
       const scRaw = parseInt(document.getElementById('modSceneCount').value);
       const sceneCount = Number.isFinite(scRaw) ? Math.max(0, Math.min(60, scRaw)) : 0;
 
@@ -7048,6 +7109,7 @@
             original_singer: orig,
             lyricist,
             composer,
+            arranger,
             scene_count: sceneCount,
             song_id: document.getElementById('modSong').value,
             audio_file: sign2mvTakePendingAudio(document.getElementById('modSong').value)

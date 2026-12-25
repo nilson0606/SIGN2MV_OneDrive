@@ -18,8 +18,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import uuid
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -268,9 +270,14 @@ def router(ctx: Context) -> APIRouter:
             return err("quickmv_lyrics")
         text = str(body.get("text") or "")[:20000]
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"text": text, "lines": lines}, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, f)
+        tmp = f.with_name(f"{f.name}.{secrets.token_hex(4)}.tmp")
+        try:
+            tmp.write_text(json.dumps({"text": text, "lines": lines}, ensure_ascii=False, indent=1), encoding="utf-8")
+            settings_mod.atomic_replace(tmp, f)
+        except BaseException:
+            with suppress(OSError):
+                tmp.unlink(missing_ok=True)
+            raise
         return {"ok": True, "lines": lines}
 
     @r.post("/api/songs/{song_id}/quickmv/lyrics/align")

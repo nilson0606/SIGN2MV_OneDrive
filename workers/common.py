@@ -4,9 +4,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
+import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -111,10 +114,34 @@ def pick_device(mode: str = "auto") -> str:
 
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+        for attempt in range(10):
+            try:
+                os.replace(tmp, path)
+                return
+            except OSError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33):
+                    raise
+                if attempt < 9:
+                    time.sleep(min(0.4, 0.02 * (2 ** attempt)))
+                    continue
+                with open(tmp, "rb") as sf, open(path, "wb") as df:
+                    shutil.copyfileobj(sf, df, 1024 * 1024)
+                for u in range(3):
+                    try:
+                        os.unlink(tmp)
+                        break
+                    except OSError:
+                        if u < 2:
+                            time.sleep(0.05)
+                return
+    except BaseException:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def read_json(path: Path, default: Any = None) -> Any:

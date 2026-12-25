@@ -38,15 +38,15 @@ from . import settings as settings_mod
 from . import stems as stems_mod
 from .context import Context
 from .library import LibraryError
-from .mvstudio import align, cardprompt, cards, cardstory, cardworld, cinema, cloud_image, core, director, lyric_style
+from .mvstudio import align, cardprompt, cards, cardstory, cardworld, cinema, cloud_image, core, director, lyric_style, subtitles
 from .mvstudio import transitions_more
 from .mvstudio.align import (align_timeline_with_anchors_and_whisper, apply_anchor_locks, unsung_sections,
                              auto_generate_timeline_from_whisper_only, build_guaranteed_fallback_timeline,
                              enforce_anchor_invariants, WHISPER_PIPELINE)
-from .mvstudio.core import (Image, KARAOKE_TIMING_MODES, MAX_SCENES, FRAME_W, FRAME_H, INST_KEY_RE,
+from .mvstudio.core import (Image, MAX_SCENES, FRAME_W, FRAME_H, INST_KEY_RE,
                             ProjectNotFound, _is_plain_lyric, count_existing_scene_images, detect_interlude_candidates,
-                            instrumental_photo_path, is_kept_instrumental_line, is_user_interlude, karaoke_advance,
-                            karaoke_char_times, karaoke_enabled_for, list_instrumental_photos, list_scene_images,
+                            instrumental_photo_path, is_kept_instrumental_line, is_user_interlude,
+                            list_instrumental_photos, list_scene_images,
                             load_project_dict, load_whisper_words, normalize_instrumental_fields, normalize_tilde,
                             probe_media_file, render_single_styled_frame, renumber_scene_files, resolve_scene_image_path,
                             restore_instrumentals, sanitize_no_ai, save_project_dict, splice_interlude, _scene_files,
@@ -95,7 +95,7 @@ def router(ctx: Context) -> APIRouter:
 
     def brand() -> Dict[str, str]:
         return {"singer": core.BRAND["singer"], "studio": core.BRAND["studio"], "lang": core.BRAND["lang"],
-                "badge": core.default_badge(), "outro": core.default_outro(), "intro": core.default_intro()}
+                "outro": core.default_outro(), "intro": core.default_intro()}
 
     def songs_root() -> Path:
         return core.LIBRARY_ROOT / "songs"
@@ -473,9 +473,9 @@ def router(ctx: Context) -> APIRouter:
         except (TypeError, ValueError):
             scene_count = 12
         lang = "en" if settings_mod.effective_language(cfg) == "en" else "zh"
-        proj = {"slug": slug, "title": title, "title_spaced": core.default_title_spaced(title), "badge": core.default_badge(lang),
-                "badge_enabled": False,
+        proj = {"slug": slug, "title": title, "title_spaced": core.default_title_spaced(title),
                 "lyricist": sanitize_no_ai(body.get("lyricist", ""), ""), "composer": sanitize_no_ai(body.get("composer", ""), ""),
+                "arranger": sanitize_no_ai(body.get("arranger", ""), ""),
                 "original_singer": sanitize_no_ai(body.get("original_singer", ""), ""),
                 "cover_singer": core.BRAND["singer"], "studio": core.BRAND["studio"], "credit_lang": lang,
                 "intro_desc": core.default_intro(lang), "outro_desc": "",
@@ -550,13 +550,17 @@ def router(ctx: Context) -> APIRouter:
         # photos, the Whisper result and the finished MV the old project pointed to (old JSONs keep full paths)
         old_dir = str(src.get("illust_dir") or "")
         if old_dir and os.path.isdir(old_dir):
+            to_copy = []
             for f in sorted(Path(old_dir).iterdir()):
                 if f.is_file() and f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
                     dst = pdir / "scenes" / f.name
                     if replace or not dst.exists():
-                        core.accept_photo(str(pdir / "scenes"), str(f))     # the user chose to import this project
-                        shutil.copy2(f, dst)
-                        copied["photos"] += 1
+                        to_copy.append((f, dst))
+            if to_copy:
+                core.accept_photos(str(pdir / "scenes"), [f for f, _ in to_copy])     # the user chose to import this project
+                for f, dst in to_copy:
+                    shutil.copy2(f, dst)
+                    copied["photos"] += 1
         old_w = str(src.get("whisper_json") or "")
         if old_w and os.path.isfile(old_w):
             shutil.copy2(old_w, pdir / "whisper.json")
@@ -685,7 +689,7 @@ def router(ctx: Context) -> APIRouter:
             inc = body["project"]
             if inc.get("storyboard_rev") != proj.get("storyboard_rev"):
                 return jerr(409, "分鏡已切換，請重新載入專案再對齊。")
-            for k in ("title", "title_spaced", "badge", "badge_enabled", "lyricist", "composer", "original_singer", "cover_singer", "studio",
+            for k in ("title", "title_spaced", "lyricist", "composer", "arranger", "original_singer", "cover_singer", "studio",
                       "style_theme", "intro_desc", "outro_desc", "trans_duration", "scene_count", "transition_mode",
                       "transition_style", "transition_seed", "transition_pool", "spectrum_enabled", "karaoke_enabled", "spectrum_color",
                       "whisper_lead_only", "karaoke_timing", "karaoke_advance", *lyric_style.FIELDS, "credit_lang",
@@ -1051,7 +1055,10 @@ def router(ctx: Context) -> APIRouter:
             if seg_idx < 0 or seg_idx >= len(tl):
                 seg_idx = 0
             seg = tl[seg_idx]
-        frame = await asyncio.to_thread(render_single_styled_frame, proj, seg)
+        if tl and lyric_style.animation(proj) != "off" and core.karaoke_enabled_for(seg):
+            frame = await asyncio.to_thread(lambda: subtitles.Track(proj).preview(seg_idx))
+        else:
+            frame = await asyncio.to_thread(render_single_styled_frame, proj, seg)
         prev_dir = Path(core.project_dir(proj["slug"])) / "previews"
         prev_dir.mkdir(parents=True, exist_ok=True)
         for old in sorted(prev_dir.glob("preview_*.png"))[:-20]:   # keep the last 20 previews
@@ -1178,7 +1185,7 @@ def router(ctx: Context) -> APIRouter:
                     if size > limit:
                         raise ValueError("檔案太大")
                     fh.write(chunk)
-            os.replace(tmp, target)
+            core.atomic_replace(tmp, target)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -1193,7 +1200,7 @@ def router(ctx: Context) -> APIRouter:
         try:
             rgb.save(part, format="PNG", compress_level=1)
             core.accept_photo(str(illust_dir), str(part))
-            os.replace(part, out_path)
+            core.atomic_replace(part, out_path)
         finally:
             if part.exists():
                 part.unlink()
@@ -1229,7 +1236,7 @@ def router(ctx: Context) -> APIRouter:
             if res.returncode != 0 or not tmp_out.is_file():
                 tmp_out.unlink(missing_ok=True)
                 return jerr(400, "讀不到這個音檔，請選擇 WAV／MP3／M4A／FLAC 音檔")
-            os.replace(tmp_out, out_path)
+            core.atomic_replace(tmp_out, out_path)
         probe = probe_media_file(str(out_path))
         old_audio = proj.get("audio_file", "")
         proj["audio_file"] = str(out_path)
@@ -1402,16 +1409,7 @@ def router(ctx: Context) -> APIRouter:
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
         words = load_whisper_words(proj, 0.0)
-        lead = abs(float(proj.get("early_lead_applied", -0.70) or 0.0))
-        mode = proj.get("karaoke_timing") if proj.get("karaoke_timing") in KARAOKE_TIMING_MODES else "voice"
-        out = []
-        for sg in proj.get("timeline") or []:
-            if not karaoke_enabled_for(sg):
-                out.append(None)
-                continue
-            clean = sanitize_no_ai(str(sg.get("text", "")), str(sg.get("text", "")))
-            out.append({"text": clean, "times": karaoke_char_times(clean, float(sg["start"]), float(sg["end"]), words, lead, mode,
-                                                                   karaoke_advance(proj))})
+        out = subtitles.cues(proj, words)
         # Compute camera timing alongside the existing preview clock, without
         # loading any GPU models or moving lyric timestamps.
         tl = proj.get("timeline") or []
@@ -1634,7 +1632,7 @@ def router(ctx: Context) -> APIRouter:
             img.save(part, format="PNG", compress_level=1)
             pr = core._photo_print(str(part)) or ""
             core.accept_photo(illust_dir, str(part))
-            os.replace(part, out_path)
+            core.atomic_replace(part, out_path)
         finally:
             if part.exists():
                 part.unlink()
@@ -1841,6 +1839,11 @@ def router(ctx: Context) -> APIRouter:
         card_placed(proj, item["slot"], out_path)
         return True
 
+    def slot_label(slot: str) -> str:
+        if slot.startswith("scene:"):
+            return f"第 {slot[6:]} 張"
+        return {"inst:intro": "前奏", "inst:outro": "尾奏"}.get(slot, "間奏")
+
     def ai_watch(job_id: str) -> None:
         """(a thread of its own: the cards come in whether or not a page is asking)"""
         slug, tone = ai_run["slug"], ai_run["tone"]
@@ -1861,6 +1864,11 @@ def router(ctx: Context) -> APIRouter:
                     if job and job["status"] != "succeeded" and not ai_run["error"]:
                         ai_run["error"] = ("已停止" if job["status"] == "cancelled"
                                            else str(job.get("error_message") or job.get("error_code") or job["status"]))
+                    failed = ((job or {}).get("result") or {}).get("failed") or []
+                    if failed and not ai_run["error"]:      # the cloud refused some; the others are in
+                        ai_run["error"] = "；".join(f"{slot_label(f['slot'])}：{f['message']}" for f in failed[:3])
+                        if len(failed) > 3:
+                            ai_run["error"] += f"；另外還有 {len(failed) - 3} 張"
                     break
                 time.sleep(0.4)
         finally:
@@ -2171,7 +2179,7 @@ def router(ctx: Context) -> APIRouter:
                 ready.append((out, uf.filename))
             moved = renumber_scene_files(illust_dir, {k: k + n for k in range(before, total_count + 1)})
             for i, (out, _name) in enumerate(ready):
-                os.replace(out, Path(illust_dir) / f"scene_{before + i:02d}.png")
+                core.atomic_replace(out, Path(illust_dir) / f"scene_{before + i:02d}.png")
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
         for seg in tl:
@@ -2604,7 +2612,10 @@ def router(ctx: Context) -> APIRouter:
             if not api_key:
                 return jerr(401, f"尚未設定 {provider.upper()} API Key，請先填入並儲存 Key")
             model = str(body.get("model") or cfg.get(f"{provider}_model") or "").strip()
-            base_url = cloud_image.resolve_base_url(ctx.paths, provider, str(body.get("base_url") or ""))
+            try:
+                base_url = cloud_image.resolve_base_url(ctx.paths, provider, str(body.get("base_url") or ""))
+            except cloud_image.CloudImageError as exc:
+                return jerr(exc.status or 400, str(exc))
             quality = str(body.get("quality") or "medium").strip().lower()
             if quality not in ("low", "medium", "high"):
                 quality = "medium"
@@ -2706,7 +2717,10 @@ def router(ctx: Context) -> APIRouter:
     # ------------------------------------------------------------------ Route A: Cloud Image Generation
     @r.post("/api/mv/cards/cloud")
     async def api_cards_cloud(request: Request):
-        """Draw storyboard scenes via user-configured cloud API (Gemini Nano Banana / OpenAI GPT-Image)."""
+        """Draw storyboard scenes via user-configured cloud API (Gemini Nano Banana / OpenAI GPT-Image).
+
+        Every picture costs money, so a batch draws only the shots without a picture ("redraw_all": all of a
+        director script). "plan_only" says how many that would be and starts nothing."""
         configure()
         body = await request.json()
         slug = str(body.get("slug") or "")
@@ -2747,6 +2761,7 @@ def router(ctx: Context) -> APIRouter:
         proj_refs = cloud_image.ref_paths_for(core.project_dir(slug)) if use_refs else []
         work = ctx.paths.tmp / f"cloud_{secrets.token_hex(6)}"
         items: List[Dict[str, Any]] = []
+        have = 0                            # shots left out because they have a picture
 
         dir_items_all = director.build_director_ai_items(proj, work)
         state = await asyncio.to_thread(card_state, proj, "premium", card_follow(body))
@@ -2796,6 +2811,9 @@ def router(ctx: Context) -> APIRouter:
             if not dir_items_all:
                 return jerr(400, "目前的導演劇本內沒有任何英文分鏡 Prompt 可繪製")
             for it in dir_items_all:
+                if not body.get("redraw_all") and resolve_scene_image_path(proj["illust_dir"], int(it["slot"][6:])):
+                    have += 1
+                    continue
                 c_it = dict(it, way="cloud", provider=provider, model=model)
                 c_it["ref_images"] = list(proj_refs) if (proj_refs and c_it.get("people") != "none") else []
                 items.append(c_it)
@@ -2825,8 +2843,9 @@ def router(ctx: Context) -> APIRouter:
                     "out": str(work / (c["slot"].replace(":", "_") + ".png")),
                 })
 
-        if not items:
-            return {"status": "ok", "total": 0, "ai": ai_info(slug)}
+        if body.get("plan_only") or not items:
+            return {"status": "ok", "total": len(items), "have": have, "provider": provider, "model": model,
+                    "ai": ai_info(slug)}
 
         payload = {
             "provider": provider,

@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image
 
 from app.paths import get_paths
-from . import cardprompt, cards, cinema, core, shot_effects
+from . import cardprompt, cards, cinema, core, lyric_style, shot_effects
 
 DIRECTOR_SCHEMA = "sign2mv.director.v1"
 
@@ -812,7 +812,7 @@ def _shot_segment_type(sh: Dict[str, Any], idx: int, total: int) -> Tuple[str, s
 # subtitle styling and output options are shared. Never nest previous snapshots.
 _BOARD_FIELDS = (
     "timeline", "scene_count", "slots_follow_lines", "early_lead_sec",
-    "early_lead_applied", "tail_extend_sec", "style_theme", "intro_desc",
+    "early_lead_applied", "director_subtitle_lead", "tail_extend_sec", "style_theme", "intro_desc",
     "director_plan", "cards", "photo_motion", "storyboard_alt", "whisper_lead_only",
     *(key for key in cinema.defaults() if key.startswith("cinema_")),
 )
@@ -871,7 +871,16 @@ def switch_board(proj: Dict[str, Any], target: str) -> bool:
     return True
 
 
-def sync_shot_timeline(proj: Dict[str, Any], *, master_duration: float = 0.0) -> int:
+def _shot_has_usable_photo(proj: Dict[str, Any], sh: Dict[str, Any], scene: int, import_external_photos: bool) -> bool:
+    if import_external_photos:
+        src = str(sh.get("photo") or "").strip()
+        if src and os.path.isfile(src):
+            return True
+    illust_dir = str(proj.get("illust_dir") or "")
+    return bool(illust_dir and core.resolve_scene_image_path(illust_dir, scene))
+
+
+def sync_shot_timeline(proj: Dict[str, Any], *, master_duration: float = 0.0, import_external_photos: bool = True) -> int:
     """Use the script clock exactly once. Never renumber by lyric position."""
     shots = (proj.get("director_plan") or {}).get("shots") or []
     if not any("start" in sh or "end" in sh for sh in shots):
@@ -904,7 +913,21 @@ def sync_shot_timeline(proj: Dict[str, Any], *, master_duration: float = 0.0) ->
                "type": tp, "text": text, "locked": True}
         if tp in ("intro", "outro"):
             previous = next((s for s in old if s.get("type") == tp), {})
-            seg["display"] = previous.get("display") or ("photo_text" if tp == "intro" else "card")
+            if tp == "intro":
+                default_display = "photo_text"
+            else:
+                default_display = "photo_text" if _shot_has_usable_photo(proj, sh, scene, import_external_photos) else "card"
+            same_seg = bool(previous) and (tp == "intro" or int(previous.get("scene", -1)) == scene)
+            prev_disp = previous.get("display")
+            if same_seg and previous.get("display_user") and prev_disp in ("card", "photo_text"):
+                seg["display"] = prev_disp
+                seg["display_user"] = True
+            elif same_seg and tp == "intro" and prev_disp == "card":
+                seg["display"] = "card"
+            elif same_seg and tp == "outro" and prev_disp == "photo_text":
+                seg["display"] = "photo_text"
+            else:
+                seg["display"] = default_display
             if previous.get("custom_text"):
                 seg.update(custom_text=True, text=previous.get("text", text))
         timeline.append(seg)
@@ -965,6 +988,18 @@ def reconcile_scenes(proj: Dict[str, Any]) -> int:
     return changed
 
 
+def _retry_win_io(fn, retries: int = 8):
+    """Retry transient Windows/OneDrive file-lock errors (WinError 5/32/33)."""
+    import time
+    for attempt in range(retries):
+        try:
+            return fn()
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == retries - 1:
+                raise
+            time.sleep(min(0.3, 0.02 * (2 ** attempt)))
+
+
 def _copy_photo_fast(src: str, dst: str) -> None:
     """Copy a 1920x1080 RGB PNG losslessly via shutil.copy2; convert/resize with fast PNG level=1 otherwise."""
     if os.path.abspath(src) == os.path.abspath(dst):
@@ -978,9 +1013,9 @@ def _copy_photo_fast(src: str, dst: str) -> None:
                     rgb = im.convert("RGB")
                     if rgb.size != (core.FRAME_W, core.FRAME_H):
                         rgb = rgb.resize((core.FRAME_W, core.FRAME_H), Image.Resampling.LANCZOS)
-                    rgb.save(dst, format="PNG", compress_level=1)
+                    _retry_win_io(lambda: rgb.save(dst, format="PNG", compress_level=1))
                     return
-            shutil.copy2(src, dst)
+            _retry_win_io(lambda: shutil.copy2(src, dst))
             return
         except OSError:
             pass
@@ -988,7 +1023,7 @@ def _copy_photo_fast(src: str, dst: str) -> None:
         rgb = im.convert("RGB")
         if rgb.size != (core.FRAME_W, core.FRAME_H):
             rgb = rgb.resize((core.FRAME_W, core.FRAME_H), Image.Resampling.LANCZOS)
-        rgb.save(dst, format="PNG", compress_level=1)
+        _retry_win_io(lambda: rgb.save(dst, format="PNG", compress_level=1))
 
 
 def _clear_stale_minimalist_inst_cards(illust_dir: str) -> None:
@@ -1104,6 +1139,7 @@ def apply_director_plan(
             proj.update(keep)
     plan["sync_timeline"] = bool(timed)
     proj["director_plan"] = plan
+    proj.setdefault("director_subtitle_lead", lyric_style.SUBTITLE_LEAD_DEFAULT)
     src_audio = str(plan.get("audio") or "").strip()
     ext = os.path.splitext(src_audio)[1].lower()
     use_master = bool(import_audio and src_audio and os.path.isfile(src_audio) and proj.get("slug")
@@ -1115,7 +1151,7 @@ def apply_director_plan(
         raise ValueError(f"無法讀取指定音軌，請確認 {os.path.basename(src_audio)}。")
     if timed and duration > 0 and shots[-1].pop("end_inferred", False):
         shots[-1]["end"] = duration
-    timeline_synced = sync_shot_timeline(proj, master_duration=duration) if sync_timeline else 0
+    timeline_synced = sync_shot_timeline(proj, master_duration=duration, import_external_photos=import_external_photos) if sync_timeline else 0
     _check_director_photos(plan, import_external_photos)
     cin = plan.get("cinema") or {}
     for k, v in cin.items():
@@ -1125,7 +1161,7 @@ def apply_director_plan(
     # Apply credits into SIGN2MV project metadata when present
     credits_applied = 0
     if import_credits and isinstance(plan.get("credits"), dict):
-        for ck in ("lyricist", "composer", "original_singer", "cover_singer", "studio"):
+        for ck in ("lyricist", "composer", "arranger", "original_singer", "cover_singer", "studio"):
             val = str(plan["credits"].get(ck) or "").strip()
             if val:
                 proj[ck] = val
@@ -1174,9 +1210,9 @@ def apply_director_plan(
         else:
             for src, dst in copy_jobs:
                 _copy_photo_fast(src, dst)
-        for _src, dst in copy_jobs:
-            core.accept_photo(illust_dir, dst)
-            imported_photos += 1
+        if copy_jobs:
+            core.accept_photos(illust_dir, [dst for _src, dst in copy_jobs])
+            imported_photos = len(copy_jobs)
         if imported_photos > 0:
             _clear_stale_minimalist_inst_cards(illust_dir)
             _bind_photos(proj)
@@ -1235,7 +1271,7 @@ def build_director_template(proj: Dict[str, Any]) -> Dict[str, Any]:
         if artist.get("effects"):
             shots[-1]["effects"] = copy.deepcopy(artist["effects"])
     credits_out: Dict[str, str] = {}
-    for ck in ("lyricist", "composer", "original_singer", "cover_singer", "studio"):
+    for ck in ("lyricist", "composer", "arranger", "original_singer", "cover_singer", "studio"):
         val = str(proj.get(ck) or "").strip()
         if val and val not in ("未知", "Unknown"):
             credits_out[ck] = val
@@ -1414,12 +1450,16 @@ def resync_external_photos(
         for src, dst in copy_jobs:
             _copy_photo_fast(src, dst)
 
-    for _src, dst in copy_jobs:
-        core.accept_photo(illust_dir, dst)
+    if copy_jobs:
+        core.accept_photos(illust_dir, [dst for _src, dst in copy_jobs])
 
     if copy_jobs:
         _clear_stale_minimalist_inst_cards(illust_dir)
         _bind_photos(proj)
+        for seg in proj.get("timeline") or []:
+            if seg.get("type") == "outro" and not seg.get("display_user") and seg.get("display") != "photo_text":
+                if core.resolve_scene_image_path(illust_dir, int(seg.get("scene", 0))):
+                    seg["display"] = "photo_text"
 
     if explicit_dir:
         used_dir: Optional[Path] = matched_dir or Path(explicit_dir)

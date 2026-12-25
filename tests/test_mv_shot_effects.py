@@ -206,3 +206,13 @@ def test_look_options_match_panel_and_rule():
     pairs = doc.split('特效搭配建議')[1].split('Avoid pairs')[0]
     rows = [r.split('|')[2:4] for r in pairs.splitlines() if r.startswith('| ') and '`' in r]
     assert len(rows) == 20 and {k for r in rows for c in r for k in re.findall(r'`([a-z_]+)`', c)} <= set(fx.KEYS)
+
+
+def test_rule_parameter_variations_all_validate():
+    doc = (ROOT / 'DIRECTOR_JSON_SPEC.md').read_text(encoding='utf8')
+    section = doc.split('**參數變身配方')[1].split('**特效搭配建議')[0]
+    rows = re.findall(r'^\| `([a-z_]+)` \| [^|]+ \| `(\{.*\})` \|$', section, re.M)
+    assert len(rows) >= 100, f'expected >= 100 parameter variation recipes, got {len(rows)}'
+    for key, raw_json in rows:
+        cfg = json.loads(raw_json)
+        fx.validate({key: cfg})

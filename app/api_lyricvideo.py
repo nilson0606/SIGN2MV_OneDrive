@@ -26,6 +26,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
+from contextlib import suppress
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -34,6 +36,7 @@ from . import quick_lyrics
 from .api_quickmv import pick_font
 from .context import Context
 from .library import LibraryError, lost_lyric_picture
+from .settings import atomic_replace
 from .util import body_json, err
 
 LEAD_DEFAULT = 0.7    # the MV workspace's early_lead
@@ -79,9 +82,14 @@ def state(sdir: Path, song: dict) -> dict:
 
 def _write_source(sdir: Path, rec: dict) -> None:
     path = sdir / "source" / "source.json"
-    tmp = path.with_name("source.json.tmp")
-    tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    tmp = path.with_name(f"source.json.{secrets.token_hex(4)}.tmp")
+    try:
+        tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_replace(tmp, path)
+    except BaseException:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def router(ctx: Context) -> APIRouter:
