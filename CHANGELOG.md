@@ -25,6 +25,20 @@
   - Director Rule: new Section 2.2.1 lists every transition name and when to use it.
 
 ### Fixed
+- Fixes from a review of the whole program (`tests/test_review_fixes.py`):
+  - MV timeline: a gap (after deleting a line, or an edited time) no longer makes everything after it come early: the picture before it is held, in the render and in the live preview; overlaps are cut. Deleting a line gives its time to a neighbour.
+  - MV editing: lyric text, notes, inserted and deleted lines are saved by themselves; a save that fails is said and tried again, and a waiting one is sent before the project is switched or the page is left. Pasted lyrics that were not aligned yet are kept over a reload. Cancelling the LRC / library-times question no longer clears the 🔒 anchors.
+  - MV photos: a `photos.json` that cannot be read for a moment, or is damaged, no longer moves every photo to `not_imported/`. Renumbering photos is all or nothing. Anchored lines are matched by their words, so a line put in before them does not shift them.
+  - MV AI cards: one run at a time (two requests could both draw, and pay twice); a finished cloud picture is put in place again after a file lock, and kept in `<project>/not_placed/` if it cannot be; a project with work in progress is not deleted, imported over or stripped of its cards. Restyled or converted director photos stay on their own board.
+  - MV project import: importing a project over itself works, and photos go to the storyboard they came from.
+  - MV render: warnings from ffmpeg can no longer stall the GPU render, an encoder that ends early hands over to the next one, a GPU error is told with the result (the CPU version has no cinema lighting or shot effects), and a `'` in the library path works.
+  - Quick MV and transcription: words heard belong to the audio they were heard in; switching songs while Whisper listens no longer writes into the other song.
+  - Songs from tracks (分軌): importing other tracks again makes new covers, keys and sing references instead of reusing the old ones; an offset typed by hand is kept when a role changes or a file is added.
+  - AI cover: a change made just before switching songs is saved, to the right song; retraining a voice keeps the old model until the new one is in place; importing instrument sounds likewise.
+  - Settings are never reset or overwritten when `settings.json` is locked; the JSON files written by the server and workers wait for OneDrive and antivirus locks.
+  - Uploads that were refused, cancelled or cut off are removed from the temporary folder. A YouTube video over 15 minutes, or a live one, says so. The microphone of the 本機相容收音 mode is given up after 25 seconds of silence instead of waiting for ever. The folder dialog opens once.
+  - Installer: a download that was complete but not renamed is used, a part file that does not fit is started over, and the MV page is told what the self-check found.
+  - English: 23 texts of the per-shot transition panel were never translated; new messages added.
 - MV Studio, director script import & credits (`DIRECTOR_JSON_SPEC.md` §5):
   - Outro shots with a usable designated photo now default to `display: "photo_text"` (`照片＋字`) on import and external photo resync instead of a name card; explicit user choices (`display_user: true`) on the same outro scene are preserved, while legacy unflagged `"card"` defaults do not mask the photo.
   - Added independent `arranger` (`編曲` / `Arrangement`) credit end-to-end across director JSON import/export (`credits.arranger`), project create/save/load/board switching, MV UI form & new-project modal, live preview, rendered overlay/title card, render cache key (`header_sig`), and `web/mv/i18n.en.json` (`app/mvstudio/core.py`, `app/mvstudio/director.py`, `app/api_mv.py`, `web/mv/index.html`, `web/mv/sign2mv-mv.js`, `tests/test_mv_photos.py`).
