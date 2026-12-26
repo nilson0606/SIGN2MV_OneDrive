@@ -237,10 +237,33 @@ def router(ctx: Context) -> APIRouter:
     def whisper_file(sdir: Path) -> Path:
         return quick_dir(sdir) / "lyrics" / "whisper.json"
 
+    def source_mark(song: dict) -> str:
+        src = song.get("source") or {}
+        return str(src.get("source_hash") or src.get("audio") or "")
+
+    def heard(song: dict, sdir: Path) -> dict | None:
+        """What Whisper heard in the song's present audio; None when there is nothing, or when the song's audio was
+        replaced or moved since (the words and times are then those of the old audio)."""
+        wf = whisper_file(sdir)
+        try:
+            data = json.loads(wf.read_text(encoding="utf-8"))
+            made = wf.stat().st_mtime
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict):
+            data = {"segments": data if isinstance(data, list) else []}
+        if data.get("source_mark"):
+            return data if data["source_mark"] == source_mark(song) else None
+        # a result from before the mark was kept: older than the audio = of another audio
+        src = song.get("source") or {}
+        changed = max((float(src[k]) for k in ("imported_at", "shifted_at") if isinstance(src.get(k), (int, float))),
+                      default=0.0)
+        return data if made >= changed - 1 else None
+
     @r.get("/api/songs/{song_id}/quickmv/lyrics")
     def get_lyrics(song_id: str, source: str = ""):
         try:
-            _song, sdir = song_ctx(song_id)
+            song, sdir = song_ctx(song_id)
         except LibraryError as exc:
             return err(exc.code, exc.status)
         f = lyrics_file(sdir, source)
@@ -253,7 +276,7 @@ def router(ctx: Context) -> APIRouter:
             except (OSError, ValueError):
                 data = {}
         return {"text": data.get("text") or "", "lines": data.get("lines") or [],
-                "whisper_ready": whisper_file(sdir).is_file()}
+                "whisper_ready": heard(song, sdir) is not None}
 
     @r.put("/api/songs/{song_id}/quickmv/lyrics")
     async def put_lyrics(song_id: str, request: Request):
@@ -303,12 +326,8 @@ def router(ctx: Context) -> APIRouter:
             return {"lines": quick_lyrics.spread(plain, total), "mode": "even"}
         wf = whisper_file(sdir)
         layers, tracks = separation(song, sdir)
-        if wf.is_file() and body.get("refresh") is not True:
-            try:
-                data = json.loads(wf.read_text(encoding="utf-8"))
-                segs = data.get("segments", []) if isinstance(data, dict) else data
-            except (OSError, ValueError):
-                data, segs = {}, []
+        data = heard(song, sdir) if body.get("refresh") is not True else None
+        if data is not None:
             anchors = [x for x in (quick_lyrics.clean_lines(body.get("lines") or [], total) or []) if x.get("locked")]
             # [2026-11-18] Lines that were not heard are listened to again without anchors too (it took locked
             # lines before). The user had a Taiwanese song with 15 of 24 lines placed, changed the line breaks and
@@ -357,7 +376,8 @@ def router(ctx: Context) -> APIRouter:
         wf = whisper_file(sdir)
         payload = {"song_dir": str(sdir), "layers": layers, "convert": None, "voice": str(sdir / tracks["voice"]),
                    "vocals": str(sdir / tracks["vocals"]), "used": "vocals", "audio_file": str(sdir / src["audio"]),
-                   "w_json": str(wf), "prompt": str(song.get("title") or "")[:220], "lead_requested": False}
+                   "w_json": str(wf), "prompt": str(song.get("title") or "")[:220], "lead_requested": False,
+                   "source_mark": source_mark(song)}
         wf.parent.mkdir(parents=True, exist_ok=True)
         relisten.forget(wf)          # what was heard again belongs to the result that is about to be replaced
         job = ctx.submit(kind="quickmv_whisper", lane="gpu", script="mv_whisper.py", input=payload,
@@ -375,13 +395,9 @@ def router(ctx: Context) -> APIRouter:
             song, sdir = song_ctx(song_id)
         except LibraryError as exc:
             return err(exc.code, exc.status)
-        wf = whisper_file(sdir)
-        if wf.is_file():
-            try:
-                data = json.loads(wf.read_text(encoding="utf-8"))
-                segs = data.get("segments", []) if isinstance(data, dict) else data
-            except (OSError, ValueError):
-                segs = []
+        data = heard(song, sdir)
+        if data is not None:
+            segs = data.get("segments") or []
             lines = quick_lyrics.heard_lines(segs if isinstance(segs, list) else [])
             return {"text": "\n".join(lines), "lines": len(lines)}
         layers, tracks = separation(song, sdir)

@@ -303,7 +303,8 @@ def main() -> None:
                 info["vad_refined"] = True
         payload = {"audio_file": os.path.abspath(audio_file), "audio_mtime": int(os.path.getmtime(audio_file)),
                    "duration": round(dur, 3), "device": dev, "segments": segs, "pipeline": WHISPER_PIPELINE,
-                   "transcribed_from": used, "lead_requested": bool(data.get("lead_requested")), "refine": info}
+                   "transcribed_from": used, "lead_requested": bool(data.get("lead_requested")), "refine": info,
+                   **({"source_mark": data["source_mark"]} if data.get("source_mark") else {})}
         w_json.parent.mkdir(parents=True, exist_ok=True)
         tmp = w_json.with_name(w_json.name + ".tmp")
         with open(tmp, "w", encoding="utf-8") as fh:

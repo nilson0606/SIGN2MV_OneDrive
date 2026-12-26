@@ -252,3 +252,59 @@ def test_import_keeps_photos_with_their_board(client, root):
     assert got["copied"]["photos"] == 2 and new["slug"] != slug
     seen = client.get(f"/api/mv/project/{new['slug']}").json()
     assert sum(bool(s.get("exists")) for s in seen["scenes"]) == 2
+
+
+# ---------------------------------------------------------------- replaced audio never uses what was made from the old
+def test_reimported_tracks_get_new_caches(tmp_path):
+    import sys
+    from pathlib import Path
+    workers = str(Path(core.__file__).resolve().parents[2] / "workers")
+    if workers not in sys.path:
+        sys.path.insert(0, workers)
+    import import_media
+    import numpy as np
+    import soundfile as sf
+    from app import api_sing, cover
+    song = tmp_path / "song"
+    song.mkdir()
+
+    def take(freq, offset=0.0):
+        items = []
+        for i, (role, f) in enumerate((("instrumental", 200), ("lead", freq))):
+            p = tmp_path / f"{i}.wav"
+            x = (0.2 * np.sin(2 * np.pi * f * np.arange(44100) / 44100)).astype("float32")
+            sf.write(str(p), np.stack([x, x], 1), 44100, subtype="FLOAT")
+            items.append({"path": str(p), "name": p.name, "role": role, "offset": offset if role == "lead" else 0})
+        return import_media.import_stems(song, items, True)
+
+    def made(rec):
+        p = cover.plan(song, {"source": rec}, cover.clean_params({"model": "M", "key": 2}),
+                       lambda n: {"pth": "x", "index": "", "sig": "S"})
+        return [t["output"] for t in p["rvc_tasks"]] + [k["dir"] for k in p["key_jobs"]]
+
+    first, again, other, moved = take(440), take(440), take(880), take(880, 0.25)
+    assert made(first) == made(again)                                      # nothing changed: nothing made again
+    assert not set(made(first)) & set(made(other)) and not set(made(other)) & set(made(moved))
+    ref = {"sourceHash": api_sing.source_mark({"source": other}, 0)}
+    assert api_sing.reference_stale(ref, {"source": moved}, 0)
+    for rel in moved["stems_provided"].values():
+        assert (song / rel).is_file()
+
+
+def test_heard_words_belong_to_their_audio(client, root):
+    sid, slug, pdir = project(client, root, 5)
+    song = pdir.parents[1]
+    f = song / "quickmv" / "lyrics" / "whisper.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"segments": [{"start": 1, "end": 2, "text": "舊的字"}]}), encoding="utf-8")
+    ready = lambda: client.get(f"/api/songs/{sid}/quickmv/lyrics?source=original").json()["whisper_ready"]  # noqa: E731
+    assert ready()
+    src = song / "source" / "source.json"
+    rec = json.loads(src.read_text(encoding="utf-8"))
+    rec["shifted_at"] = time.time() + 60
+    src.write_text(json.dumps(rec), encoding="utf-8")
+    assert not ready()
+    f.write_text(json.dumps({"segments": [], "source_mark": rec.get("source_hash") or rec["audio"]}), encoding="utf-8")
+    assert ready()
+    f.write_text(json.dumps({"segments": [], "source_mark": "sha256:other"}), encoding="utf-8")
+    assert not ready()
