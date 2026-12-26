@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 from app.paths import get_paths
+from app.settings import replace_json
 from . import depth as depth_mod
 
 FACE_MODEL_REL = "face/face_landmarker.task"
@@ -375,7 +376,7 @@ def get_cached_faces(
         data = analyze_portrait_faces(img, is_minimalist=False)
         tmp = fp.with_suffix(".tmp.json")
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, fp)
+        replace_json(tmp, fp)
         return data
     return analyze_portrait_faces(img, is_minimalist=False)
 

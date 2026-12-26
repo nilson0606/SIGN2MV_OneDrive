@@ -27,7 +27,7 @@ import uuid
 from pathlib import Path
 
 import protocol
-from common import probe, read_json, write_json
+from common import probe, read_json, replace_retry, write_json
 from mv_quick import ENCODERS, GPU_LABELS, font_family, run_ffmpeg
 from sub_wrap import line_ratio, wrap
 
@@ -252,7 +252,7 @@ def main() -> None:
         if not isinstance(now, dict) or now.get("source_hash") != rec.get("source_hash") or now.get("audio") != rec.get("audio"):
             protocol.fail("lyricvideo_source_changed", "")
         name = f"v_{uuid.uuid4().hex[:10]}.mp4"
-        os.replace(work / "result.mp4", out_dir / name)
+        replace_retry(work / "result.mp4", out_dir / name)
         rel = f"lyricvideo/{name}"
         size = [int(mv.get("width") or w), int(mv.get("height") or h)]
         info_out = {"schema_version": 1, "file": rel, "style": style, "lead": round(lead, 2), "lines": len(lines),

@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from common import replace_retry
+
 
 def merge_and_quantize_notes(notes, max_gap=0.08, min_dur=0.12):
     if not notes:
@@ -63,5 +65,5 @@ def transcribe_vocal_to_midi(vocal_wav_path: str, output_midi_path: str) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.stem + ".part.mid")
     pm.write(str(tmp))
-    os.replace(tmp, out)
+    replace_retry(tmp, out)
     return len(clean_notes)

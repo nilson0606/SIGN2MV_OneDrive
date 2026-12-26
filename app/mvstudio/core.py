@@ -37,7 +37,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from ..settings import atomic_replace
+from ..settings import atomic_replace, replace_json
 from . import cinema, lyric_style, motion
 from . import transitions_more
 from .align import TRAD_TO_SIMP, build_guaranteed_fallback_timeline
@@ -527,13 +527,49 @@ def _photo_files(illust_dir: str) -> List[str]:
         return []
 
 
+class _EveryPhoto(set):
+    """Stands in for the list while it cannot be read: every photo counts as the user's, none is moved away."""
+
+    def __contains__(self, item: object) -> bool:
+        return True
+
+
+class PhotoListUnreadable(OSError):
+    """photos.json is there but stays locked (OneDrive, antivirus). Nothing may be decided from it now."""
+
+
+def _read_photo_list(fp: str) -> Tuple[int, set]:
+    """(mtime, fingerprints). A file that is locked or half written is tried again for about a second: one failed
+    read must never look like an empty list, that would move every photo of the project out of the way.
+    Raises FileNotFoundError (no list), PhotoListUnreadable (stays locked) or ValueError (damaged)."""
+    last: Exception = PhotoListUnreadable(fp)
+    for attempt in range(8):
+        if attempt:
+            time.sleep(min(0.3, 0.03 * (2 ** attempt)))
+        try:
+            mt = os.stat(fp).st_mtime_ns
+            with open(fp, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            photos = data.get("photos") if isinstance(data, dict) else None
+            if not isinstance(photos, list):
+                raise ValueError("photos.json has no list")
+            return mt, {str(x) for x in photos}
+        except FileNotFoundError:
+            raise
+        except (OSError, ValueError) as exc:
+            last = exc
+    if isinstance(last, ValueError):
+        raise last
+    raise PhotoListUnreadable(f"photos.json 暫時讀不到（可能正被 OneDrive 或防毒軟體使用），請稍後再試：{last}") from last
+
+
 def _write_photo_list(illust_dir: str, prints: set) -> None:
     fp = _photo_list_path(illust_dir)
     tmp = fp + "." + secrets.token_hex(4) + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"version": 1, "photos": sorted(prints)}, f, indent=1)
-        atomic_replace(tmp, fp)
+        replace_json(tmp, fp)
     except BaseException:
         with suppress(OSError):
             os.unlink(tmp)
@@ -541,32 +577,42 @@ def _write_photo_list(illust_dir: str, prints: set) -> None:
     _photo_lists.pop(fp, None)
 
 
-def accepted_photos(illust_dir: str) -> set:
-    """Fingerprints of the photos the user put in. A project from before this list existed starts with the
-    photos it has at that moment (they were all placed by the user then)."""
+def _load_accepted_photos(illust_dir: str) -> set:
+    """Call with the list's lock held. Raises PhotoListUnreadable when the list exists but cannot be read now."""
     fp = _photo_list_path(illust_dir)
-    with _photo_lock(fp):
-        try:
-            mt = os.stat(fp).st_mtime_ns
-        except OSError:
-            if not os.path.isdir(illust_dir):
-                return set()
-            prints = {p for p in (_photo_print(os.path.join(illust_dir, fn)) for fn in _photo_files(illust_dir)) if p}
-            try:
-                _write_photo_list(illust_dir, prints)
-            except OSError:
-                pass
-            return prints
+    try:
+        mt = os.stat(fp).st_mtime_ns
         hit = _photo_lists.get(fp)
         if hit and hit[0] == mt:
             return hit[1]
-        try:
-            with open(fp, "r", encoding="utf-8") as f:
-                prints = set(json.load(f).get("photos") or [])
-        except (OSError, ValueError, AttributeError):
-            prints = set()
+    except OSError:
+        pass          # missing or locked: _read_photo_list tells which
+    try:
+        mt, prints = _read_photo_list(fp)
         _photo_lists[fp] = (mt, prints)
         return prints
+    except FileNotFoundError:
+        if not os.path.isdir(illust_dir):
+            return set()
+    except ValueError:
+        # damaged for good: keep it for a look and start again from the photos that are in place
+        with suppress(OSError):
+            shutil.copyfile(fp, fp + ".damaged")
+    prints = {p for p in (_photo_print(os.path.join(illust_dir, fn)) for fn in _photo_files(illust_dir)) if p}
+    with suppress(OSError):
+        _write_photo_list(illust_dir, prints)
+    return prints
+
+
+def accepted_photos(illust_dir: str) -> set:
+    """Fingerprints of the photos the user put in. A project from before this list existed starts with the
+    photos it has at that moment (they were all placed by the user then). While the list cannot be read,
+    every photo counts as accepted."""
+    with _photo_lock(_photo_list_path(illust_dir)):
+        try:
+            return _load_accepted_photos(illust_dir)
+        except PhotoListUnreadable:
+            return _EveryPhoto()
 
 
 def accept_photos(illust_dir: str, paths: Iterable[Union[str, os.PathLike]]) -> int:
@@ -576,7 +622,7 @@ def accept_photos(illust_dir: str, paths: Iterable[Union[str, os.PathLike]]) -> 
         return 0
     fp = _photo_list_path(illust_dir)
     with _photo_lock(fp):
-        prints = set(accepted_photos(illust_dir))
+        prints = set(_load_accepted_photos(illust_dir))
         before = len(prints)
         prints.update(new_prints)
         if len(prints) != before:
@@ -605,7 +651,8 @@ def set_aside_foreign_photos(illust_dir: str) -> Dict[str, Any]:
     ok = accepted_photos(illust_dir)
     for fn in _photo_files(illust_dir):
         src = os.path.join(illust_dir, fn)
-        if _photo_print(src) in ok:
+        fingerprint = _photo_print(src)
+        if fingerprint is None or fingerprint in ok:      # None: locked or just gone, not a stranger
             continue
         try:
             os.makedirs(hold, exist_ok=True)
@@ -1103,6 +1150,25 @@ def transition_steps(trans_duration: float, fps: int = 60) -> int:
     every third frame repeated the one before and the transition moved in a stop-start rhythm. Each transition
     draws the frames it actually covers (frame_bounds); this is the usual count, for messages."""
     return max(1, int(round(float(trans_duration) * int(fps))))
+
+
+def held_timeline(timeline: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The timeline as the MV shows it. A render lays the lines end to end, so a gap (a deleted line between two
+    locked ones) or an overlap would move everything after it away from the music: over a gap the line before
+    stays on screen until the next one starts, and an overlapped line ends early. The first line starts with the
+    music. Steps of 0.02 s and less are rounding and stay; a timeline without gaps comes back unchanged."""
+    out: List[Dict[str, Any]] = []
+    for i, seg in enumerate(timeline):
+        try:
+            start, end = float(seg["start"]), float(seg["end"])
+            nxt = float(timeline[i + 1]["start"]) if i + 1 < len(timeline) else None
+        except (KeyError, TypeError, ValueError):
+            out.append(seg)
+            continue
+        new_start = 0.0 if i == 0 else start
+        new_end = nxt if nxt is not None and abs(nxt - end) > 0.02 and nxt - new_start >= 0.1 else end
+        out.append(seg if (new_start, new_end) == (start, end) else dict(seg, start=new_start, end=new_end))
+    return out
 
 
 def frame_bounds(durations: Sequence[float], trans_duration: Union[float, Sequence[float]], fps: int,
@@ -2549,7 +2615,7 @@ def _encode_chunked(
         err_s = (err_holder[0] if err_holder else b"").decode("utf-8", errors="replace").strip()
         if proc.returncode == 0 and os.path.exists(part_mp4) and os.path.getsize(part_mp4) > 0:
             if cache_dir and part_mp4 != target_mp4:
-                atomic_replace(part_mp4, target_mp4)
+                atomic_replace(part_mp4, target_mp4, allow_copy_fallback=False)
         return proc.returncode, target_mp4, err_s
 
     try:
@@ -2654,6 +2720,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
         timeline = build_guaranteed_fallback_timeline([], tot_d, -0.70, title, sc_cnt)
         proj["timeline"] = timeline
         save_project_dict(proj)
+    timeline = held_timeline(timeline)
+    proj = dict(proj, timeline=timeline)      # what is drawn; the saved project keeps the user's own times
 
     # [Claude 2026-10-26] 簽名多含 title_spaced／studio／前奏片尾說明：改這些也會重畫（原本不會）
     header_sig = "|".join(str(proj.get(k)) for k in ("title", "lyricist", "composer", "arranger", "original_singer", "cover_singer",

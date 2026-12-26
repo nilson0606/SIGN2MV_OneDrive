@@ -31,7 +31,7 @@ import subprocess
 from pathlib import Path
 
 import protocol
-from common import MODELS, add_torch_dll_dir, ffmpeg, pick_device, run
+from common import MODELS, add_torch_dll_dir, ffmpeg, pick_device, replace_retry, run
 
 WHISPER_PIPELINE = "vocals_v1"
 
@@ -63,7 +63,7 @@ def separate(data: dict, device: str) -> tuple[str | None, str]:
         tmp = dst.with_name(dst.stem + ".part.wav")
         run([ffmpeg(), "-nostdin", "-y", "-v", "error", "-i", conv["src"], "-vn", "-ac", "2", "-ar", "44100",
              "-c:a", "pcm_f32le", tmp], timeout=600)
-        os.replace(tmp, dst)
+        replace_retry(tmp, dst)
     vocals_ok = True
     for layer in data.get("layers") or []:
         if layer["kind"] == "lead":
@@ -263,7 +263,7 @@ def relisten(data: dict, device: str) -> None:
     tmp = dst.with_name(dst.name + ".tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump({"windows": out}, fh, ensure_ascii=False, indent=1)
-    os.replace(tmp, dst)
+    replace_retry(tmp, dst)
     say(98, f"🎙️ 空檔重聽完成：{len(out)} 段，聽到 {heard} 個字", "")
     protocol.result({"windows": len(out), "words": heard, "device": dev})
 
@@ -308,7 +308,7 @@ def main() -> None:
         tmp = w_json.with_name(w_json.name + ".tmp")
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, ensure_ascii=False, indent=2)
-        os.replace(tmp, w_json)
+        replace_retry(tmp, w_json)
         label = {"lead": "主唱", "vocals": "分離人聲"}.get(used, "")
         if listen:
             say(86, f"🎤 已用{label}校正字的時間",

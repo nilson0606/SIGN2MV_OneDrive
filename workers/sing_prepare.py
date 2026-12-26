@@ -18,7 +18,7 @@ from pathlib import Path
 import protocol
 import separate
 import sing_reference
-from common import pick_device, read_json, write_json
+from common import pick_device, read_json, replace_retry, write_json
 
 STAGE = {"mix": "separating", "second_pass": "accompaniment_separating", "lead": "lead_separating",
          "male_female": "lead_separating"}
@@ -55,7 +55,7 @@ def main() -> None:
             tmp = dst.with_name(dst.stem + f".part{os.getpid()}.wav")
             run([ffmpeg(), "-nostdin", "-y", "-v", "error", "-i", clip["src"], "-t", str(int(clip["seconds"])),
                  "-vn", "-c:a", "pcm_f32le", tmp], timeout=600)
-            os.replace(tmp, dst)
+            replace_retry(tmp, dst)
         made: list[Path] = []
         for layer in data.get("layers") or []:
             made.append(song_dir / "stems" / layer["key"])
@@ -88,7 +88,7 @@ def main() -> None:
             write_json(tmp / "reference.json", value)
             if base_dir.exists():
                 shutil.rmtree(base_dir, ignore_errors=True)
-            os.replace(tmp, base_dir)
+            replace_retry(tmp, base_dir)
 
         key = data.get("key")
         if key:
@@ -112,7 +112,7 @@ def main() -> None:
             write_json(tmp / "reference.json", value)
             if kdir.exists():
                 shutil.rmtree(kdir, ignore_errors=True)
-            os.replace(tmp, kdir)
+            replace_retry(tmp, kdir)
         if data.get("drop_new"):
             # "keep separated tracks" was off (sign_record: only the reference is kept, temporary audio
             # is removed): drop what this job had to make; stems that existed before are left alone.

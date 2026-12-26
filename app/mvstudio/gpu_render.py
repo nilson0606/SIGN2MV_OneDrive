@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
+from ..settings import atomic_replace
 from . import cinema, depth as depth_mod, focus, lyric_style, micro_expr as micro_mod, motion, scene_focus, shot_effects, transitions_more
 
 SHADERS_DIR = Path(__file__).resolve().parent / "shaders"
@@ -1664,7 +1665,7 @@ def render_mv_gpu(
                             last_err = err_b.decode("utf-8", errors="replace").strip()
                             failed = True
                             break
-                        os.replace(part_mp4, target_mp4)
+                        atomic_replace(part_mp4, target_mp4, allow_copy_fallback=False)
                         seg_mp4s.append(target_mp4)
 
                     if not failed and len(seg_mp4s) == len(splits):

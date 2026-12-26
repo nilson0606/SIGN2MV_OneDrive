@@ -550,6 +550,7 @@ export default {
   "err.library_dir_root": "Choose a dedicated folder, not the root of a drive.",
   "err.library_dir_reserved": "That is one of SIGN2MV's own program folders; choose another folder.",
   "err.library_dir_not_writable": "That folder cannot be written to; choose a folder you can write to.",
+  "err.settings_locked": "The settings file is in use by another program (OneDrive or antivirus) and was not saved; try again in a moment.",
   "err.library_change_busy": "Work is running (jobs, recording or masks). Finish or cancel it before changing the library location; nothing saved is deleted.",
   "err.folder_picker_windows_only": "The folder dialog is available on Windows; type the full path instead.",
   "err.folder_picker_open": "The folder dialog is already open (it may be behind this window). Finish it or press Cancel folder choice.",

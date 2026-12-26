@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from PIL import Image, ImageOps
 
 from app.paths import Paths
-from app.settings import atomic_write_json
+from app.settings import atomic_replace, atomic_write_json
 
 KEYS_FILENAME = "api_keys.json"
 MAX_REFS = 3
@@ -304,7 +304,7 @@ def save_ref_image(project_dir: str | Path, raw_bytes: bytes, label: str = "") -
     dst = rdir / fname
     tmp = dst.with_suffix(".tmp.jpg")
     rgb.save(tmp, format="JPEG", quality=92)
-    os.replace(tmp, dst)
+    atomic_replace(tmp, dst)
     return {"name": dst.name, "path": str(dst), "size": int(dst.stat().st_size), "mtime": int(dst.stat().st_mtime)}
 
 

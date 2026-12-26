@@ -118,26 +118,14 @@ def write_json(path: Path, data: Any) -> None:
     try:
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
-        for attempt in range(10):
+        for attempt in range(20):      # about six seconds; never written in place: half a JSON file is a lost one
             try:
                 os.replace(tmp, path)
                 return
             except OSError as exc:
-                if getattr(exc, "winerror", None) not in (5, 32, 33):
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 19:
                     raise
-                if attempt < 9:
-                    time.sleep(min(0.4, 0.02 * (2 ** attempt)))
-                    continue
-                with open(tmp, "rb") as sf, open(path, "wb") as df:
-                    shutil.copyfileobj(sf, df, 1024 * 1024)
-                for u in range(3):
-                    try:
-                        os.unlink(tmp)
-                        break
-                    except OSError:
-                        if u < 2:
-                            time.sleep(0.05)
-                return
+                time.sleep(min(0.4, 0.02 * (2 ** attempt)))
     except BaseException:
         with suppress(OSError):
             tmp.unlink(missing_ok=True)

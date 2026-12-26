@@ -21,6 +21,7 @@ from typing import Dict, List, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
+from ..settings import replace_json
 from . import cardworld
 
 W, H, S = 1920, 1080, 2
@@ -696,7 +697,7 @@ def write_record(illust_dir: str, tone: str, found: Dict[str, Dict[str, object]]
             data["world"] = world
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, sort_keys=True)
-    os.replace(tmp, fp)
+    replace_json(tmp, fp)
 
 
 # ---- what the songs before used ------------------------------------------------------------------------
@@ -727,6 +728,6 @@ def note_history(library_root: object, slug: str, world: object) -> None:
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"version": 1, "songs": songs[-HISTORY:]}, f, indent=1)
-        os.replace(tmp, fp)
+        replace_json(tmp, fp)
     except OSError:
         pass

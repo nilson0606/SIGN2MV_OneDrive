@@ -32,6 +32,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .settings import replace_json
+
 log = logging.getLogger("sign2mv.finished")
 
 MANIFEST = "finished_shortcuts.json"
@@ -466,7 +468,7 @@ def sync(library_root: Path, language: str | None, tmp_dir: Path) -> dict[str, A
     tmp = mpath.with_name(mpath.name + ".tmp")
     try:
         tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, mpath)
+        replace_json(tmp, mpath)
     except OSError as exc:
         counts["errors"].append(f"manifest: {exc}")
         return counts   # without the record, making links would leave shortcuts nobody owns

@@ -27,7 +27,7 @@ import numpy as np
 import soundfile as sf
 
 import protocol
-from common import MODELS, is_gpu_error, pick_device, write_json, ffmpeg, run
+from common import MODELS, is_gpu_error, pick_device, replace_retry, write_json, ffmpeg, run
 
 DEMUCS_SHIFTS = 1
 DEMUCS_OVERLAP = 0.25
@@ -309,7 +309,7 @@ def run_layer(layer: dict, song_dir: Path, device: str, report: Progress) -> str
     phase(report, "save")          # writing, checking and moving the stems (the bar would sit at 100 %)
     (tmp / "_input.wav").unlink(missing_ok=True)
     if kind == "second_pass":
-        os.replace(tmp / "instrumental.wav", tmp / "instrumental2.wav")
+        replace_retry(tmp / "instrumental.wav", tmp / "instrumental2.wav")
         (tmp / "vocals.wav").unlink(missing_ok=True)
         subtract(Path(layer["mix"]), tmp / "instrumental2.wav", tmp / "residual_vocals.wav")
         names = ("instrumental2", "residual_vocals")
@@ -330,7 +330,7 @@ def run_layer(layer: dict, song_dir: Path, device: str, report: Progress) -> str
     })
     if final.exists():
         shutil.rmtree(final, ignore_errors=True)
-    os.replace(tmp, final)
+    replace_retry(tmp, final)
     return used
 
 

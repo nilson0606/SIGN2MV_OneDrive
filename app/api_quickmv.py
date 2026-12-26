@@ -273,7 +273,7 @@ def router(ctx: Context) -> APIRouter:
         tmp = f.with_name(f"{f.name}.{secrets.token_hex(4)}.tmp")
         try:
             tmp.write_text(json.dumps({"text": text, "lines": lines}, ensure_ascii=False, indent=1), encoding="utf-8")
-            settings_mod.atomic_replace(tmp, f)
+            settings_mod.replace_json(tmp, f)
         except BaseException:
             with suppress(OSError):
                 tmp.unlink(missing_ok=True)

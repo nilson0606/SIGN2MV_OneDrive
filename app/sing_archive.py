@@ -17,6 +17,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .settings import atomic_replace, replace_json
+
 ID = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
 MAX_AUDIO = 384 * 1024 * 1024
 MAX_META = 16 * 1024 * 1024
@@ -113,7 +115,7 @@ class RecordingArchive:
         tmp = file.with_name(file.name + "." + uuid.uuid4().hex + ".tmp")
         try:
             tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, file)
+            replace_json(tmp, file)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -242,7 +244,7 @@ class RecordingArchive:
                             left -= len(chunk)
             (stage / "metadata.json").write_text(json.dumps({"format": FORMAT, "recording": meta}, ensure_ascii=False),
                                                 encoding="utf-8")
-            os.replace(stage, target)
+            atomic_replace(stage, target, retries=20, allow_copy_fallback=False)
             return self.get(rec_id)
         finally:
             if stage.exists() and stage.parent == self.root and stage.name.startswith(".incoming-"):
@@ -300,7 +302,7 @@ class RecordingArchive:
         tmp = file.with_name(file.name + "." + uuid.uuid4().hex + ".tmp")
         try:
             shutil.copyfile(source, tmp)
-            os.replace(tmp, file)
+            atomic_replace(tmp, file)
         finally:
             tmp.unlink(missing_ok=True)
         return {"path": str(file)}

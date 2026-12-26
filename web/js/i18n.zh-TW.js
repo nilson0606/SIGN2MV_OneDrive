@@ -550,6 +550,7 @@ export default {
   "err.library_dir_root": "請選擇專用資料夾，不能直接用磁碟根目錄。",
   "err.library_dir_reserved": "那是 SIGN2MV 程式自己的資料夾，請選別的資料夾。",
   "err.library_dir_not_writable": "這個資料夾無法寫入，請選擇有寫入權限的位置。",
+  "err.settings_locked": "設定檔正被其他程式（OneDrive 或防毒軟體）使用，還沒有存；請稍後再試一次。",
   "err.library_change_busy": "目前有工作進行中（工作佇列、收音或遮罩），請先完成或取消再更換歌曲庫位置；已保存的內容不會被刪除。",
   "err.folder_picker_windows_only": "資料夾選擇視窗只在 Windows 提供，請直接輸入完整路徑。",
   "err.folder_picker_open": "資料夾選擇視窗已經開著（可能在這個視窗後面）。請完成選擇，或按「取消資料夾選擇」。",

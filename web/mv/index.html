@@ -1537,11 +1537,11 @@
           <div class="panel-title lyrics-input">歌詞與字幕</div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <div class="lyrics-input" style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm" onclick="document.getElementById('inpPasteLyrics').value=''; setInlineStatus('step3StatusBox', 'ok', '🧹 已清空歌詞輸入框，請貼入新歌詞或直接點下方 Whisper 按鈕。');" title="清空下方文字框以便重新貼上歌詞">🧹 清空</button>
+            <button class="btn btn-sm" onclick="document.getElementById('inpPasteLyrics').value=''; dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '🧹 已清空歌詞輸入框，請貼入新歌詞或直接點下方 Whisper 按鈕。');" title="清空下方文字框以便重新貼上歌詞">🧹 清空</button>
             <button class="btn btn-sm" onclick="pasteLyricsFromClipboard()" title="把剪貼簿裡的歌詞貼進下方文字框（取代原本的內容）">📋 貼上剪貼簿</button>
-            <button class="btn btn-sm" onclick="exportLyricsToBox('plain'); setInlineStatus('step3StatusBox', 'ok', '📋 已載入目前時間軸的純歌詞。');" title="將目前時間軸的純歌詞載入下方文字框">📋 純歌詞</button>
-            <button class="btn btn-sm" onclick="exportLyricsToBox('scene_tag'); setInlineStatus('step3StatusBox', 'ok', '🖼️ 已載入含 [Scene XX] 照片編號的歌詞。');" title="匯出 [Scene 01] 歌詞 對照格式">🖼️ 含照片編號</button>
-            <button class="btn btn-sm" onclick="exportLyricsToBox('lrc'); setInlineStatus('step3StatusBox', 'ok', '⏱️ 已載入含 [MM:SS.xx] 時間碼的 LRC 歌詞。');" title="將目前時間軸匯出為 [MM:SS.xx] LRC 格式">⏱️ 含時間碼</button>
+            <button class="btn btn-sm" onclick="exportLyricsToBox('plain'); dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '📋 已載入目前時間軸的純歌詞。');" title="將目前時間軸的純歌詞載入下方文字框">📋 純歌詞</button>
+            <button class="btn btn-sm" onclick="exportLyricsToBox('scene_tag'); dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '🖼️ 已載入含 [Scene XX] 照片編號的歌詞。');" title="匯出 [Scene 01] 歌詞 對照格式">🖼️ 含照片編號</button>
+            <button class="btn btn-sm" onclick="exportLyricsToBox('lrc'); dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '⏱️ 已載入含 [MM:SS.xx] 時間碼的 LRC 歌詞。');" title="將目前時間軸匯出為 [MM:SS.xx] LRC 格式">⏱️ 含時間碼</button>
             </div>
             <span style="display:inline-flex; gap:4px; align-items:center;" title="把目前時間軸（每段的起迄時間、字幕、照片）存成檔案，之後生影片可以用">
               <select id="selLyricExport" style="padding:3px 6px; font-size:12px;">
@@ -2244,13 +2244,18 @@
       const data = await res.json();
       if (data.status === 'ok') {
         selectedProjectSlugs.clear();
-        showToast(`🗑️ 已刪除 ${data.deleted.length} 個專案：${data.deleted.join(', ')}`);
+        if (data.deleted.includes(currentSlug)) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+        data.deleted.forEach(s => { try { localStorage.removeItem('sign2mv.mv.lyricsDraft.' + s); } catch (e) {} });
+        const busy = data.busy || [];
+        if (busy.length) showToast(`⚠️ 已刪除 ${data.deleted.length} 個專案。有 ${busy.length} 個還在工作（輸出、AI 繪圖或辨識），沒有刪：${busy.join(', ')}`, true);
+        else showToast(`🗑️ 已刪除 ${data.deleted.length} 個專案：${data.deleted.join(', ')}`);
         await initStudio();
       }
     }
 
     async function loadProject(slug, preserveLyricsBox = false) {
       try {
+        if (currentProject && currentProject.slug !== slug) { await flushAutoSave(); autoSaveRetries = 0; }
         const savedLyricsText = preserveLyricsBox ? document.getElementById('inpPasteLyrics').value : null;
         currentSlug = slug;
         renderProjectTabs();
@@ -2333,6 +2338,7 @@
           document.getElementById('inpPasteLyrics').value = savedLyricsText;
         } else {
           exportLyricsToBox('scene_tag');
+          restoreLyricsDraft();
         }
         renderTimelineTable();
         previewSegmentFrame(0);
@@ -2859,34 +2865,66 @@
       showToast(`✔ 已下載 ${name}（${currentProject.timeline.length} 段）`);
     }
 
-    let autoSaveTimer = null;
-    function scheduleAutoSave() {
-      if (autoSaveTimer) clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(async () => {
-        if (!currentProject) return;
-        syncProjectFields();
-        try {
-          const sent = currentProject;
-          const res = await fetch('/api/mv/project/save', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(currentProject)
-          });
-          // [Claude 2026-10-26] 伺服器會幫間奏補 id（專屬照片用）：帶回畫面上的時間軸
-          const data = await res.json().catch(() => null);
-          if (res.status === 409 && sent === currentProject) showToast(data?.detail || '請重新載入分鏡', true);
-          const stl = data && data.project && data.project.timeline;
-          if (stl && sent === currentProject && stl.length === currentProject.timeline.length) {
-            let changed = false;
-            currentProject.timeline.forEach((sg, i) => {
-              if ((sg.type === 'interlude' || sg.type === 'solo') && stl[i].type === sg.type && stl[i].id && sg.id !== stl[i].id) { sg.id = stl[i].id; changed = true; }
-            });
-            if (changed) renderInstrumentalPanel();
-          }
-          liveRefreshKaraoke(100);
-        } catch (e) {}
-      }, 450);
+    let autoSaveTimer = null, autoSaveRetries = 0, saveChain = Promise.resolve();
+    // 存檔一個接一個送，晚送的不會被早送的蓋掉
+    function postProject(proj) {
+      const body = JSON.stringify(proj);
+      const run = saveChain.then(async () => {
+        const res = await fetch('/api/mv/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || data.status !== 'ok') {
+          const err = new Error((data && data.detail) || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      });
+      saveChain = run.catch(() => {});
+      return run;
     }
+    function scheduleAutoSave(delay = 450) {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(autoSaveNow, delay);
+    }
+    async function autoSaveNow() {
+      autoSaveTimer = null;
+      if (!currentProject) return;
+      syncProjectFields();
+      const sent = currentProject;
+      try {
+        // [Claude 2026-10-26] 伺服器會幫間奏補 id（專屬照片用）：帶回畫面上的時間軸
+        const data = await postProject(sent);
+        if (autoSaveRetries) { autoSaveRetries = 0; showToast('✔ 剛才沒存成的改動，現在已經存好了'); }
+        const stl = data.project && data.project.timeline;
+        if (stl && sent === currentProject && stl.length === currentProject.timeline.length) {
+          let changed = false;
+          currentProject.timeline.forEach((sg, i) => {
+            if ((sg.type === 'interlude' || sg.type === 'solo') && stl[i].type === sg.type && stl[i].id && sg.id !== stl[i].id) { sg.id = stl[i].id; changed = true; }
+          });
+          if (changed) renderInstrumentalPanel();
+        }
+        liveRefreshKaraoke(100);
+      } catch (e) {
+        if (sent !== currentProject) { if (e.status !== 404) showToast(`❌ 專案《${sent.title || ''}》最後的改動沒有存成：${e.message}`, true); return; }
+        if (e.status === 409 || e.status === 404) { showToast(`❌ 沒有存檔：${e.message}`, true); return; }
+        autoSaveRetries += 1;
+        showToast(`❌ 自動儲存失敗：${e.message}。改動還在畫面上，請先不要重新整理；稍後會再試，也可以按「💾 儲存專案」。`, true);
+        if (autoSaveRetries <= 5 && !autoSaveTimer) scheduleAutoSave(4000 * autoSaveRetries);
+      }
+    }
+    // 換專案之前，把還在等的自動儲存先送出去（原本改完馬上換專案，最後的改動會不見）
+    async function flushAutoSave() {
+      if (!autoSaveTimer) return;
+      clearTimeout(autoSaveTimer);
+      await autoSaveNow();
+    }
+    window.addEventListener('beforeunload', (ev) => {
+      if (!autoSaveTimer) return;
+      clearTimeout(autoSaveTimer);
+      autoSaveNow();
+      ev.preventDefault();
+      ev.returnValue = '';
+    });
 
     /**
      * Unconstrained User Time Editor with Hard Anchor Lock Protection:
@@ -3232,6 +3270,25 @@
       document.getElementById('inpPasteLyrics').value = lines.join('\n');
     }
 
+    // 貼上、還沒對齊的歌詞先記在瀏覽器裡，重新整理或換專案回來都還在；對齊完成或按「清空」就丟掉
+    const lyricsDraftKey = () => 'sign2mv.mv.lyricsDraft.' + currentSlug;
+    function keepLyricsDraft() {
+      try { localStorage.setItem(lyricsDraftKey(), document.getElementById('inpPasteLyrics').value); } catch (e) {}
+    }
+    function dropLyricsDraft() {
+      try { localStorage.removeItem(lyricsDraftKey()); } catch (e) {}
+    }
+    function restoreLyricsDraft() {
+      if (currentProject.director_plan) return;
+      const box = document.getElementById('inpPasteLyrics');
+      let draft = '';
+      try { draft = localStorage.getItem(lyricsDraftKey()) || ''; } catch (e) {}
+      if (!draft.trim() || draft.trim() === box.value.trim()) { dropLyricsDraft(); return; }
+      box.value = draft;
+      setInlineStatus('step3StatusBox', 'warn', '📝 框裡是上次貼上、還沒對齊的歌詞。不要的話按「📋 純歌詞」換回目前時間軸的歌詞。');
+    }
+    document.getElementById('inpPasteLyrics').addEventListener('input', keepLyricsDraft);
+
     let progressPollTimer = null;
     let isPollingProgress = false;
     let activeAbortController = null;
@@ -3474,7 +3531,7 @@
       }
       if (btnForce) btnForce.disabled = true;
 
-      const startTimeMs = Date.now();
+      const startTimeMs = Date.now(), alignSlug = currentSlug;
       startProgressPolling(
         forceWhisper ? '🎙️ 正在強制重跑 Whisper 語音辨識與對齊...' : '🎙️ 正在執行 Whisper 聲學對齊與字幕時間軸計算...',
         'step3StatusBox'
@@ -3519,8 +3576,15 @@
           throw new Error(`後端回傳非 JSON 回應 (${res.status})`);
         }
         const elapsed = ((Date.now() - startTimeMs) / 1000).toFixed(1);
+        if (alignSlug !== currentSlug) {       // 對齊時換到別的專案：結果已存在原本的專案，不動現在這個
+          const done = res.ok && data && data.status === 'ok';
+          stopProgressPolling(done ? '✔ 另一個專案的對齊完成' : '⚠️ 另一個專案的對齊沒有完成', done ? '切回那個專案就會看到' : ((data && data.detail) || ''), !!done);
+          if (done) try { localStorage.removeItem('sign2mv.mv.lyricsDraft.' + alignSlug); } catch (e) {}
+          return false;
+        }
         if (res.ok && data && data.status === 'ok') {
           currentProject = data.project;
+          dropLyricsDraft();
           await loadProject(currentSlug, false);
           previewSegmentFrame(1);
           const tl = currentProject.timeline || [];
@@ -3556,6 +3620,7 @@
         }
       } catch (e) {
         clearTimeout(timeoutId);
+        if (alignSlug !== currentSlug) { stopProgressPolling('⚠️ 另一個專案的對齊沒有完成', e.message, false); return false; }
         await applyClientSideFallbackTimeline(text, earlyLead, e.name === 'AbortError' ? '等待逾時或已手動強制跳出' : e.message);
       } finally {
         activeAbortController = null;
@@ -3575,12 +3640,22 @@
       try { on = localStorage.getItem('sign2mv.mv.lrcLockAll') !== '0'; } catch (e) {}
       if (box) box.checked = on;
     })();
+    // 先解開所有定錨，傳回「放回去」的函式：取消或對齊沒完成時，原本的定錨不能不見
+    function releaseLocks() {
+      const held = ((currentProject && currentProject.timeline) || []).filter(s => s.locked);
+      held.forEach(s => { s.locked = false; });
+      return () => {
+        held.forEach(s => { s.locked = true; });
+        renderSceneGallery(); renderTimelineTable();
+      };
+    }
     async function applyLrcPaste() {
       const text = document.getElementById('inpPasteLyrics').value || '';
       const timed = /^\s*\[\d+:\d+(?:\.\d+)?\]/m.test(text);
       const lockAll = timed && !!(document.getElementById('chkLrcLockAll') || {}).checked;
-      if (lockAll && currentProject && currentProject.timeline) currentProject.timeline.forEach(s => { s.locked = false; });   // 舊的定錨不擋新的時間
-      if (!(await applyPastedLyrics('lrc_or_even', false)) || !lockAll) return;
+      const relock = lockAll ? releaseLocks() : () => {};   // 舊的定錨不擋新的時間
+      if (!(await applyPastedLyrics('lrc_or_even', false))) { relock(); return; }
+      if (!lockAll) return;
       const segs = ((currentProject && currentProject.timeline) || []).filter(s => s.type === 'lyric' || s.type === 'interlude');
       segs.forEach(s => { s.locked = true; });
       renderSceneGallery(); renderTimelineTable(); scheduleAutoSave();
@@ -3629,8 +3704,8 @@
       const stamp = (sec) => { const m = Math.floor(sec / 60); return `[${String(m).padStart(2, '0')}:${(sec - m * 60).toFixed(2).padStart(5, '0')}]`; };
       document.getElementById('inpPasteLyrics').value = lines
         .map((x, i) => `${stamp(x.start)} ${scenes ? `[Scene ${String(scenes[i]).padStart(2, '0')}] ` : ''}${x.text}`).join('\n');
-      tl.forEach(s => { s.locked = false; });
-      if (!(await applyPastedLyrics('lrc_or_even', false, true))) return;
+      const relock = releaseLocks();
+      if (!(await applyPastedLyrics('lrc_or_even', false, true))) { relock(); return; }
       const now = (currentProject && currentProject.timeline) || [];
       const segs = now.filter(s => s.type === 'lyric' || s.type === 'interlude');
       let anchored = 0;
@@ -5126,11 +5201,11 @@
             </div>
           </td>
           <td>
-            <input type="text" class="inp-lyric" value="${(seg.text || '').replace(/"/g, '&quot;')}"
+            <input type="text" class="inp-lyric" value="${liveEsc(seg.text)}"
               oninput="updateSeg(${idx}, 'text', this.value)" />
           </td>
           <td>
-            <input type="text" class="inp-note" value="${(seg.note || '').replace(/"/g, '&quot;')}"
+            <input type="text" class="inp-note" value="${liveEsc(seg.note)}"
               placeholder="分鏡/秒數備註..." oninput="updateSeg(${idx}, 'note', this.value)" />
           </td>
           <td>
@@ -5220,8 +5295,8 @@
       if (field === 'scene') seg.manual_scene = true;
       if (field === 'scene' || field === 'type') {
         renderTimelineTable();
-        scheduleAutoSave();
       }
+      scheduleAutoSave();      // 歌詞文字、備註也要存（原本只存在畫面上，重新整理就不見）
     }
 
     // [Claude 2026-12-05] 一格時間，跟歌曲庫一樣：02:29.50、2:29.5、149.5、149.5s 都可以；打錯就說，不會變成 0 秒
@@ -5340,8 +5415,13 @@
       bar.addEventListener('change', done); bar.addEventListener('pointerup', done); bar.addEventListener('pointercancel', done);
     })();
 
+    function rowLockedToast(idx) {
+      showToast(`🔒 第 ${idx + 1} 段 (Scene ${String(currentProject.timeline[idx].scene).padStart(2, '0')}) 已上鎖！未解鎖前誰都不能改！`, true);
+    }
+
     function insertRowAfter(idx) {
       const cur = currentProject.timeline[idx];
+      if (cur.locked) { rowLockedToast(idx); return; }
       const mid = +((cur.start + cur.end) / 2).toFixed(2);
       const oldEnd = cur.end;
       cur.end = mid;
@@ -5354,7 +5434,9 @@
         note: "",
         locked: false
       });
+      renderSceneGallery();
       renderTimelineTable();
+      scheduleAutoSave();
     }
 
     function addTimelineRow() {
@@ -5369,13 +5451,25 @@
         note: "",
         locked: false
       });
+      renderSceneGallery();
       renderTimelineTable();
+      scheduleAutoSave();
     }
 
+    // 刪掉一列時，它的時間交給前一列（前一列上鎖就交給後一列），時間軸不會留下空隙。
+    // 兩邊都上鎖時時間不動，空出來的那段由前一列的畫面停留到下一列開始（跟成品一樣，見 heldTimeline）。
     function deleteRow(idx) {
-      if (currentProject.timeline.length <= 1) return;
-      currentProject.timeline.splice(idx, 1);
+      const tl = currentProject.timeline;
+      if (tl.length <= 1) return;
+      if (tl[idx].locked) { rowLockedToast(idx); return; }
+      const prev = tl[idx - 1], next = tl[idx + 1];
+      if (prev && !prev.locked) prev.end = next ? next.start : tl[idx].end;
+      else if (next && !next.locked) next.start = tl[idx].start;
+      else if (prev && next) showToast('前後兩段都上鎖，時間沒有動；空出來的時間會停在前一段的畫面。');
+      tl.splice(idx, 1);
+      renderSceneGallery();
       renderTimelineTable();
+      scheduleAutoSave();
     }
 
     function extendPreInterludeAndOutro(extSec) {
@@ -5385,14 +5479,16 @@
       for (let i = 0; i < tl.length; i++) {
         if ((tl[i].type === 'interlude' || tl[i].type === 'outro') && i > 0) {
           const prev = tl[i - 1];
-          if (tl[i].end - tl[i].start > extSec + 3.0) {
+          if (!prev.locked && !tl[i].locked && tl[i].end - tl[i].start > extSec + 3.0) {
             prev.end = +(prev.end + extSec).toFixed(2);
             tl[i].start = prev.end;
             count++;
           }
         }
       }
+      renderSceneGallery();
       renderTimelineTable();
+      if (count) scheduleAutoSave();
       showToast(`✔ 已將間奏前與片尾前共 ${count} 處歌詞尾韻往後延展 +${extSec}s！`);
     }
 
@@ -5430,11 +5526,21 @@
 
     // ===== [Claude 2026-10-26] 即時對字幕（使用者選 B）=====
     // 時間推算完全照 execute_mv_render_pipeline：每段時長 dur=max(0.1,end-start)；非最後一段先停 max(0.05,dur-0.4) 秒，
-    // 再用 0.4 秒（一格一步：60fps 24 步、30fps 12 步，餘弦）淡入下一段；位置從 0 累加（跟成品一樣，時間軸有空隙或重疊時成品也會跟著偏）。
+    // 再用 0.4 秒（一格一步：60fps 24 步、30fps 12 步，餘弦）淡入下一段；位置從 0 累加（跟成品一樣，見 heldTimeline）。
     let liveMode = false, liveRaf = 0, liveLayerKeys = ['', '', ''], liveLastEditIdx = -1;
     const liveImgCache = {};
+    // 跟成品同一套規則（core.held_timeline）：兩段之間有空隙時，前一段停留到下一段開始；重疊時前一段提早結束。
+    function heldTimeline(tl) {
+      const num = (v) => parseFloat(v) || 0;
+      return tl.map((seg, i) => {
+        const start = i === 0 ? 0 : num(seg.start), next = tl[i + 1];
+        let end = num(seg.end);
+        if (next && Math.abs(num(next.start) - end) > 0.02 && num(next.start) - start >= 0.1) end = num(next.start);
+        return (start === num(seg.start) && end === num(seg.end)) ? seg : Object.assign({}, seg, { start, end });
+      });
+    }
     function liveSchedule() {
-      const tl = (currentProject && currentProject.timeline) || [];
+      const tl = heldTimeline((currentProject && currentProject.timeline) || []);
       const TR = Math.max(0.1, parseFloat(currentProject && currentProject.trans_duration) || 0.40), STEPS = transitionSteps(TR);
       const plan = transitionPlan(currentProject, Math.max(0, tl.length - 1));
       let pos = 0; const out = [];
@@ -5741,15 +5847,15 @@
     async function saveCurrentProject() {
       if (!currentProject) return;
       syncProjectFields();
-      const res = await fetch('/api/mv/project/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(currentProject)
-      });
-      const data = await res.json();
-      if (data.status === 'ok') {
-        currentProject = data.project;
-        showToast(`✔ 專案《${currentProject.title || currentSlug}》已成功儲存！`);
+      if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+      const sent = currentProject;
+      try {
+        const data = await postProject(sent);
+        autoSaveRetries = 0;
+        if (sent === currentProject) currentProject = data.project;
+        showToast(`✔ 專案《${sent.title || currentSlug}》已成功儲存！`);
+      } catch (e) {
+        showToast(`❌ 專案沒有存成：${e.message}。改動還在畫面上，請先不要重新整理，稍後再按一次「💾 儲存專案」。`, true);
       }
     }
 
@@ -5830,6 +5936,7 @@
         const text = await navigator.clipboard.readText();
         if (!text.trim()) { showToast('剪貼簿是空的', true); return; }
         box.value = text.replace(/\r\n?/g, '\n');
+        keepLyricsDraft();
         setInlineStatus('step3StatusBox', 'ok', '📋 已貼上剪貼簿的歌詞。');
       } catch (err) {
         box.focus();
@@ -6175,14 +6282,16 @@
       fd.append('slug', currentSlug);
       fd.append('file', file);
       showToast(`📥 正在置入音檔 ${file.name} 並執行 ffprobe 聲學規格檢測...`);
-      const res = await fetch('/api/mv/upload_audio', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (data.status === 'ok') {
+      try {
+        await flushAutoSave();
+        const res = await fetch('/api/mv/upload_audio', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.status !== 'ok') throw new Error(data.detail || `HTTP ${res.status}`);
         await initStudio();
         await loadProject(currentSlug);
         const p = data.probe || {};
         showToast(`✔ 音檔置入成功：${data.filename} (${p.sample_rate || 48000}Hz / 總長 ${p.duration || 0}s / ${p.size_mb || 0} MB)`);
-      }
+      } catch (e) { showToast(`❌ 音檔沒有置入：${e.message}`, true); }
     }
 
     // Bind Drag & Drop on Audio Deck

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .context import Context
+from .settings import atomic_replace, replace_json
 from .sing_archive import ID as RECORDING_ID
 from .sing_archive import ArchiveError, RecordingArchive
 from .sing_archive import ext as recording_ext
@@ -66,7 +67,7 @@ def save_render_file(ctx: Context, song_id: str, source: Path, *, title: str, ki
         info = {"schema_version": 1, "id": rid, "kind": kind, "title": (title or "")[:200], "audio": f"audio.{fmt}",
                 "bytes": target.stat().st_size, "created_at": time.time(), **(extra or {})}
         (tmp / "render.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, base / rid)
+        atomic_replace(tmp, base / rid, retries=20, allow_copy_fallback=False)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -109,7 +110,7 @@ def rename_render(ctx: Context, song_id: str, rid: str, title: str) -> dict[str,
     info["title"] = str(title or "").strip()[:200] or info["title"]
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, f)
+    replace_json(tmp, f)
     return info
 
 
