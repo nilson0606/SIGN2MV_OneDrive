@@ -27,7 +27,7 @@ import numpy as np
 import soundfile as sf
 
 import protocol
-from common import MODELS, is_gpu_error, pick_device, write_json, ffmpeg, run
+from common import MODELS, is_gpu_error, pick_device, replace_retry, write_json, ffmpeg, run
 
 DEMUCS_SHIFTS = 1
 DEMUCS_OVERLAP = 0.25
@@ -260,6 +260,19 @@ def validate(out: Path, names: tuple[str, ...], ref: Path) -> None:
             raise RuntimeError(f"stem {n} length does not match the source")
 
 
+def free_gpu() -> None:
+    """Give the graphics memory of the model just used back, before the next one (a cover runs up to three
+    models in one process, on cards with 6-8 GB)."""
+    import gc
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def run_layer(layer: dict, song_dir: Path, device: str, report: Progress) -> str:
     stems = song_dir / "stems"
     final = stems / layer["key"]
@@ -294,22 +307,20 @@ def run_layer(layer: dict, song_dir: Path, device: str, report: Progress) -> str
         if device != "cuda" or not is_gpu_error(str(exc)):
             raise
         protocol.log(f"GPU failed ({str(exc)[:200]}); retrying on CPU")
-        try:
-            import torch
-            torch.cuda.empty_cache()
-        except Exception:  # noqa: BLE001
-            pass
+        free_gpu()
         for f in tmp.glob("*"):
             if f.is_file():
                 f.unlink()
         used = "cpu"
         report.device = "cpu"
         attempt("cpu")
+    if used != "cpu":
+        free_gpu()
 
     phase(report, "save")          # writing, checking and moving the stems (the bar would sit at 100 %)
     (tmp / "_input.wav").unlink(missing_ok=True)
     if kind == "second_pass":
-        os.replace(tmp / "instrumental.wav", tmp / "instrumental2.wav")
+        replace_retry(tmp / "instrumental.wav", tmp / "instrumental2.wav")
         (tmp / "vocals.wav").unlink(missing_ok=True)
         subtract(Path(layer["mix"]), tmp / "instrumental2.wav", tmp / "residual_vocals.wav")
         names = ("instrumental2", "residual_vocals")
@@ -330,7 +341,7 @@ def run_layer(layer: dict, song_dir: Path, device: str, report: Progress) -> str
     })
     if final.exists():
         shutil.rmtree(final, ignore_errors=True)
-    os.replace(tmp, final)
+    replace_retry(tmp, final)
     return used
 
 

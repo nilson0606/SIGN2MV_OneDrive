@@ -377,10 +377,13 @@ function importSection(song) {
     try {
       const refEnv = align.onsetEnvelope(await align.decode(ref.file));
       const notes = [];
-      ref.offset = 0;
+      if (!ref.byHand || byHand) { ref.offset = 0; ref.byHand = false; }
       for (const r of others) {
+        if (r.byHand && !byHand) continue;   // the user's own offset stays; only the button lines it up again
         await new Promise((ok) => setTimeout(ok, 0));   // keep the page responsive between files
         const { offset, z } = align.bestOffset(refEnv, align.onsetEnvelope(await align.decode(r.file)));
+        if (r.byHand && !byHand) continue;   // typed while this file was being compared
+        r.byHand = false;
         const sure = z >= align.SURE_Z;
         r.unsure = !sure;
         if (sure) r.offset = Math.round(offset * 100) / 100;
@@ -408,8 +411,8 @@ function importSection(song) {
       const len = el('span', { class: 'muted small' }, '…');
       const offBox = el('input', { type: 'number', step: 0.01, value: '0.00', style: 'width:80px', title: t('lib.stems_offset_tip') });
       const alignTag = el('span', { class: 'small muted' });
-      const row = { file: f, role, len, offBox, alignTag, secs: 0, offset: 0, node: null };
-      offBox.addEventListener('input', () => { row.offset = Number(offBox.value) || 0; alignTag.textContent = t('lib.stems_by_hand'); alignTag.className = 'small muted'; refreshStems(); });
+      const row = { file: f, role, len, offBox, alignTag, secs: 0, offset: 0, byHand: false, node: null };
+      offBox.addEventListener('input', () => { row.byHand = true; row.unsure = false; row.offset = Number(offBox.value) || 0; alignTag.textContent = t('lib.stems_by_hand'); alignTag.className = 'small muted'; refreshStems(); });
       row.node = el('div', { class: 'row', style: 'gap:8px;align-items:center' }, role, el('span', { class: 'grow' }, f.name), len,
         el('span', { class: 'small muted' }, t('lib.stems_offset')), offBox, alignTag,
         el('button', { class: 'btn small', title: t('common.delete'), onclick: () => {

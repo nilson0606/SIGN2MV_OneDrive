@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from app.paths import get_paths
+from app.settings import atomic_replace
 
 DEPTH_MODEL_REL = "depth/depth-v2.onnx"
 DEPTH_MODEL_SIZE = 99060839
@@ -125,7 +126,7 @@ def get_cached_depth(
         z = infer_depth_map(img)
         tmp = fp.with_suffix(".tmp.npy")
         np.save(tmp, z)
-        os.replace(tmp, fp)
+        atomic_replace(tmp, fp, allow_copy_fallback=False)
         return z
     return infer_depth_map(img)
 

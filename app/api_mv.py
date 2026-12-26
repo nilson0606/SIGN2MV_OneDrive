@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import functools
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
+from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -63,6 +65,7 @@ MEDIA_TYPES = {".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", "
                ".webm": "audio/webm", ".flac": "audio/flac", ".ogg": "audio/ogg", ".png": "image/png",
                ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 MAX_UPLOAD = 2 * 1024 ** 3
+MAX_PHOTO = 200 * 1024 ** 2
 
 
 def jerr(status: int, detail: str, **extra: Any) -> JSONResponse:
@@ -437,19 +440,21 @@ def router(ctx: Context) -> APIRouter:
     async def api_delete_projects(request: Request):
         configure()
         body = await request.json()
-        deleted = []
+        deleted, busy = [], []
         for s in body.get("slugs", []):
             try:
                 sid, name = core.parse_slug(str(s))
             except ProjectNotFound:
                 continue
-            if job_state() and ctx.song_busy(sid):
+            # any job of the song (a render, AI pictures, Whisper), or pictures still being put in
+            if ctx.song_busy(sid) or (ai_live() and ai_run["slug"] == str(s)):
+                busy.append(str(s))
                 continue
             pdir = Path(core.project_dir(str(s)))
             if pdir.is_dir() and pdir.parent == core.song_dir(sid) / "mv" and core.NAME_RE.match(pdir.name):
                 shutil.rmtree(pdir, ignore_errors=True)
                 deleted.append(str(s))
-        return {"status": "ok", "deleted": deleted, "remaining": core.list_project_slugs()}
+        return {"status": "ok", "deleted": deleted, "busy": busy, "remaining": core.list_project_slugs()}
 
     @r.post("/api/mv/project/create")
     async def api_create_project(request: Request):
@@ -513,7 +518,9 @@ def router(ctx: Context) -> APIRouter:
         finished MV found there are copied in, and audio outside the library is copied into the project.
         If the project already exists the page is asked first (replace: true overwrites, false makes a copy)."""
         configure()
-        body = await request.json()
+        return await asyncio.to_thread(import_project, await request.json())      # copies photos and an MV: takes a while
+
+    def import_project(body: Dict[str, Any]):
         sid = str(body.get("song_id", ""))
         src = body.get("project")
         if not isinstance(src, dict):
@@ -534,7 +541,32 @@ def router(ctx: Context) -> APIRouter:
         proj = {k: v for k, v in src.items() if k not in ("slug", "song_id", "name", "illust_dir", "whisper_json", "output_mv")}
         proj["slug"] = f"{sid}_{name}"
         pdir = Path(core.project_dir(proj["slug"]))
-        (pdir / "scenes").mkdir(parents=True, exist_ok=True)
+        # the board the JSON was exported from: the second board keeps its photos and Whisper result in alternate/
+        board = core._resolve(dict(proj, output_mv="", audio_file=""))
+        scenes, w_dst = Path(board["illust_dir"]), Path(board["whisper_json"])
+        old = pdir / "project.json"
+        if replace and old.is_file():
+            if ctx.song_busy(sid):
+                return jerr(409, "這首歌還有工作在進行（輸出、AI 繪圖或辨識），等它完成再覆蓋專案。")
+            # other open pages still show the project as it was: they may not save it back over this one
+            proj["storyboard_rev"] = load_project_dict(proj["slug"]).get("storyboard_rev")
+            if proj["storyboard_rev"] is None:
+                proj.pop("storyboard_rev")
+        scenes.mkdir(parents=True, exist_ok=True)
+
+        def copy_in(a: Path, b: Path) -> bool:
+            """False when it is the same file (a JSON put back over the project it came from)."""
+            if b.exists() and os.path.samefile(a, b):
+                return False
+            tmp = b.with_name(b.name + ".part")
+            try:
+                shutil.copy2(a, tmp)
+                core.atomic_replace(tmp, b)
+            finally:
+                with suppress(OSError):
+                    tmp.unlink(missing_ok=True)
+            return True
+
         copied = {"photos": 0, "whisper": False, "mv": False, "audio": False}
         audio = str(src.get("audio_file") or "")
         if audio and os.path.isfile(audio):
@@ -546,7 +578,7 @@ def router(ctx: Context) -> APIRouter:
                 if Path(audio).suffix.lower() in AUDIO_EXT:
                     (pdir / "audio").mkdir(exist_ok=True)
                     dst = pdir / "audio" / Path(audio).name
-                    shutil.copy2(audio, dst)
+                    copy_in(Path(audio), dst)
                     audio = str(dst)
                     copied["audio"] = True
         else:
@@ -559,26 +591,24 @@ def router(ctx: Context) -> APIRouter:
             to_copy = []
             for f in sorted(Path(old_dir).iterdir()):
                 if f.is_file() and f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
-                    dst = pdir / "scenes" / f.name
+                    dst = scenes / f.name
                     if replace or not dst.exists():
                         to_copy.append((f, dst))
             if to_copy:
-                core.accept_photos(str(pdir / "scenes"), [f for f, _ in to_copy])     # the user chose to import this project
+                core.accept_photos(str(scenes), [f for f, _ in to_copy])     # the user chose to import this project
                 for f, dst in to_copy:
-                    shutil.copy2(f, dst)
-                    copied["photos"] += 1
+                    copied["photos"] += copy_in(f, dst)
         old_w = str(src.get("whisper_json") or "")
         if old_w and os.path.isfile(old_w):
-            shutil.copy2(old_w, pdir / "whisper.json")
-            copied["whisper"] = True
+            copied["whisper"] = copy_in(Path(old_w), w_dst)
         out_name = f"{core.safe_file_title(proj.get('title', ''), name)}_MV.mp4"
         old_mv = str(src.get("output_mv") or "")
         if old_mv and os.path.isfile(old_mv):
             (pdir / "output").mkdir(exist_ok=True)
-            shutil.copy2(old_mv, pdir / "output" / out_name)
-            copied["mv"] = True
+            copied["mv"] = copy_in(Path(old_mv), pdir / "output" / out_name)
         proj["output_mv"] = out_name
-        return {"status": "ok", "project": save_project_dict(proj), "copied": copied}
+        return {"status": "ok", "project": save_project_dict(proj, new_storyboard=bool(replace and old.is_file())),
+                "copied": copied}
 
     def _fit_timeline_to_audio(proj: Dict[str, Any], probe: Dict[str, Any], min_dur: float) -> None:
         if proj.get("director_plan"):
@@ -1067,8 +1097,12 @@ def router(ctx: Context) -> APIRouter:
             frame = await asyncio.to_thread(render_single_styled_frame, proj, seg)
         prev_dir = Path(core.project_dir(proj["slug"])) / "previews"
         prev_dir.mkdir(parents=True, exist_ok=True)
-        for old in sorted(prev_dir.glob("preview_*.png"))[:-20]:   # keep the last 20 previews
-            old.unlink(missing_ok=True)
+        for old in sorted(prev_dir.glob("preview_*.png"), key=lambda f: int(f.stem.rsplit("_", 1)[-1])
+                          if f.stem.rsplit("_", 1)[-1].isdigit() else 0)[:-20]:   # keep the last 20 made
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:   # shown somewhere right now; the next preview tries again
+                pass
         out_p = prev_dir / f"preview_{seg_idx}_{int(time.time() * 1000)}.png"
         await asyncio.to_thread(frame.save, out_p, compress_level=1)
         return {"status": "ok", "preview_path": str(out_p), "segment": seg}
@@ -1195,6 +1229,13 @@ def router(ctx: Context) -> APIRouter:
         finally:
             tmp.unlink(missing_ok=True)
 
+    async def read_photo(file: UploadFile) -> bytes:
+        """A picture is read into memory: a film picked by mistake must not fill it."""
+        raw = await file.read(MAX_PHOTO + 1)
+        if len(raw) > MAX_PHOTO:
+            raise ValueError(f"檔案超過 {MAX_PHOTO >> 20} MB")
+        return raw
+
     def to_scene_png(raw: bytes, out_path: Path) -> None:
         """A photo the user sent, as the project's 1920x1080 PNG. It is put on the project's list of photos
         (core.accept_photo) before it gets its name, so it is never taken for a file from somewhere else."""
@@ -1264,7 +1305,7 @@ def router(ctx: Context) -> APIRouter:
         illust_dir = proj["illust_dir"]
         out_path = Path(illust_dir) / f"scene_{sid:02d}.png"
         try:
-            await asyncio.to_thread(to_scene_png, await file.read(), out_path)
+            await asyncio.to_thread(to_scene_png, await read_photo(file), out_path)
         except Exception as e:  # noqa: BLE001
             return jerr(400, f"讀不到這張圖片：{e}")
         for fn in _scene_files(illust_dir, sid):   # an old jpg/webp of the same slot would shadow nothing, but keep one file
@@ -1301,7 +1342,7 @@ def router(ctx: Context) -> APIRouter:
                 continue
             out_path = Path(illust_dir) / f"scene_{cur_sc:02d}.png"
             try:
-                await asyncio.to_thread(to_scene_png, await uf.read(), out_path)
+                await asyncio.to_thread(to_scene_png, await read_photo(uf), out_path)
             except Exception:  # noqa: BLE001
                 skipped.append(uf.filename)
                 continue
@@ -1449,7 +1490,7 @@ def router(ctx: Context) -> APIRouter:
             return jerr(404, str(exc))
         out_path = Path(instrumental_photo_path(proj["illust_dir"], key))
         try:
-            await asyncio.to_thread(to_scene_png, await file.read(), out_path)
+            await asyncio.to_thread(to_scene_png, await read_photo(file), out_path)
         except Exception as e:  # noqa: BLE001
             return jerr(400, f"讀不到這張圖片：{e}")
         return {"status": "ok", "key": key, "path": str(out_path),
@@ -1731,8 +1772,9 @@ def router(ctx: Context) -> APIRouter:
     # The ways of drawing: one. A card drawn the old ways ("pag", "steps") is drawn again this way.
     AI_WAYS: Dict[str, Dict[str, Any]] = {"klein": {"steps": 4, "guidance": 1.0}}
     ai_run: Dict[str, Any] = {"job": "", "slug": "", "items": [], "placed": [], "skipped": [], "total": 0, "error": "",
-                              "tone": "fresh", "dir": "", "task": None, "ended": 0.0, "way": ""}
+                              "tone": "fresh", "dir": "", "task": None, "ended": 0.0, "way": "", "starting": False}
     ai_gpu: Dict[str, Any] = {}
+    AI_PLACE_TRIES = 25                     # 0.4 s apart, on top of the retries of every single file operation
 
     def ai_paths() -> Dict[str, Path]:
         return {"pkgs": ctx.paths.runtime / "sana" / "pkgs", "home": ctx.paths.models / "sana",
@@ -1777,12 +1819,31 @@ def router(ctx: Context) -> APIRouter:
         job = ctx.jobs.get(ai_run["job"]) if ai_run["job"] else None
         return job if job and job["status"] in ("queued", "running") else None
 
+    def ai_live() -> bool:
+        """Pictures are being drawn, or the last of them are still being put in."""
+        task = ai_run.get("task")
+        return bool(ai_job()) or bool(task and task.is_alive())
+
+    def one_ai_run(handler):
+        """For the requests that start a run. The check and the claim happen together, before anything is awaited:
+        two requests at the same moment (two windows, a double click) would both find nothing running, and the
+        same pictures would be drawn, and in the cloud paid for, twice."""
+        @functools.wraps(handler)
+        async def guarded(request: Request):
+            if ai_run["starting"] or ai_live():
+                return jerr(409, "AI 繪圖正在畫另一批圖卡，等它畫完再試")
+            ai_run["starting"] = True
+            try:
+                return await handler(request)
+            finally:
+                ai_run["starting"] = False
+        return guarded
+
     def ai_info(slug: str) -> Dict[str, Any]:
         fake = os.environ.get("SIGN2MV_CARD_AI") == "fake"
         gpu = {"ok": True, "reason": "", "name": "fake", "mb": 0} if fake else ai_card_gpu()
         job = ai_job()
-        task = ai_run.get("task")
-        live = bool(job) or bool(task and task.is_alive())      # the last cards are still being put in
+        live = ai_live()
         mine = live and ai_run["slug"] == slug
         have = {"libs": True, "model": True} if fake else ai_have()
         out = {"available": bool(gpu["ok"]), "reason": gpu["reason"], "gpu": gpu["name"],
@@ -1798,6 +1859,16 @@ def router(ctx: Context) -> APIRouter:
                        queued=job["status"] == "queued", waiting_for=str(job.get("waiting_for") or ""))
         return out
 
+    def director_print(proj: Dict[str, Any], item: Dict[str, Any]) -> str:
+        """Fingerprint of the picture in a director shot's place now ("" = none)."""
+        path = resolve_scene_image_path(proj["illust_dir"], int(item["slot"][6:]))
+        if not path:
+            return ""
+        got = core._photo_print(path)
+        if got is None:
+            raise OSError(f"讀不到 {os.path.basename(path)}")
+        return got
+
     def ai_place(slug: str, item: Dict[str, Any], tone: str) -> bool:
         """Put a finished AI card into its slot, if the slot is still what it was when the run began."""
         try:
@@ -1812,7 +1883,8 @@ def router(ctx: Context) -> APIRouter:
         is_director = str(item.get("card") or "").startswith("director:")
         old_print = ""
         if is_director:
-            hit = {"slot": item["slot"]}
+            # over the picture that was there when the run began; one the user put in since then stays
+            hit = {"slot": item["slot"]} if director_print(proj, item) == item["was"] else None
         elif item.get("redraw"):
             hit = next((c for c in state["cards"] if c["slot"] == item["slot"] and c["print"] == item["print"]), None)
             old_print = item["print"]
@@ -1828,8 +1900,14 @@ def router(ctx: Context) -> APIRouter:
         img = cards.toned(img, tone)            # the tone of the cards: the same change of colours as a simple card
         if is_director:
             os.makedirs(illust_dir, exist_ok=True)
-            img.save(out_path)
-            core.accept_photo(illust_dir, out_path)
+            part = out_path.with_name(out_path.name + ".part")
+            try:
+                img.save(part, format="PNG", compress_level=1)
+                core.accept_photo(illust_dir, str(part))      # on the list before it has its name
+                core.atomic_replace(part, out_path, allow_copy_fallback=False)
+            finally:
+                with suppress(OSError):
+                    part.unlink(missing_ok=True)
             card_placed(proj, item["slot"], out_path)
             return True
         extra_meta = {"style": "ai", "aiseed": int(item["seed"]), "aiway": item["way"]}
@@ -1851,38 +1929,73 @@ def router(ctx: Context) -> APIRouter:
             return f"第 {slot[6:]} 張"
         return {"inst:intro": "前奏", "inst:outro": "尾奏"}.get(slot, "間奏")
 
+    def ai_keep(slug: str, item: Dict[str, Any]) -> str:
+        """A cloud picture is paid for: one that could not be put in its place is kept in the project
+        (not_placed/). Returns the file's path, "" when it could not be kept."""
+        pdir = Path(core.project_dir(slug))
+        if item.get("way") != "cloud" or not pdir.is_dir() or not os.path.exists(item["out"]):
+            return ""
+        hold = pdir / "not_placed"
+        name = re.sub(r"[^0-9A-Za-z_-]+", "_", item["slot"]) + time.strftime("_%Y%m%d_%H%M%S") + ".png"
+        try:
+            hold.mkdir(exist_ok=True)
+            shutil.copyfile(item["out"], hold / name)
+            return str(hold / name)
+        except OSError:
+            return ""
+
     def ai_watch(job_id: str) -> None:
         """(a thread of its own: the cards come in whether or not a page is asking)"""
-        slug, tone = ai_run["slug"], ai_run["tone"]
+        run = ai_run
+        slug, tone, work, items = run["slug"], run["tone"], run["dir"], list(run["items"])
+        placed, skipped = run["placed"], run["skipped"]
+        tries: Dict[str, int] = {}
+        kept: List[str] = []
+        lost = False
         try:
             while True:
                 job = ctx.jobs.get(job_id)
                 live = bool(job) and job["status"] in ("queued", "running")
-                for item in ai_run["items"]:
-                    if item["slot"] in ai_run["placed"] or item["slot"] in ai_run["skipped"]:
+                waiting = False
+                for item in items:
+                    slot = item["slot"]
+                    if slot in placed or slot in skipped or not os.path.exists(item["out"]):
                         continue
-                    if os.path.exists(item["out"]):
-                        try:
-                            ok = ai_place(slug, item, tone)
-                        except Exception as e:  # noqa: BLE001
-                            ok, ai_run["error"] = False, f"圖卡放不進去：{e}"
-                        ai_run["placed" if ok else "skipped"].append(item["slot"])
-                if not live:
-                    if job and job["status"] != "succeeded" and not ai_run["error"]:
-                        ai_run["error"] = ("已停止" if job["status"] == "cancelled"
-                                           else str(job.get("error_message") or job.get("error_code") or job["status"]))
+                    try:
+                        ok = ai_place(slug, item, tone)
+                    except Exception as e:  # noqa: BLE001
+                        # OneDrive or a viewer holds a file for a moment: the picture is drawn, so try again
+                        tries[slot] = tries.get(slot, 0) + 1
+                        if tries[slot] < AI_PLACE_TRIES:
+                            waiting = True
+                            continue
+                        ok, run["error"] = False, f"圖卡放不進去：{e}"
+                    if not ok:
+                        got = ai_keep(slug, item)
+                        kept.extend([got] if got else [])
+                        lost = lost or (item.get("way") == "cloud" and not got)
+                    (placed if ok else skipped).append(slot)
+                if not live and not waiting:
+                    if job and job["status"] != "succeeded" and not run["error"]:
+                        run["error"] = ("已停止" if job["status"] == "cancelled"
+                                        else str(job.get("error_message") or job.get("error_code") or job["status"]))
                     failed = ((job or {}).get("result") or {}).get("failed") or []
-                    if failed and not ai_run["error"]:      # the cloud refused some; the others are in
-                        ai_run["error"] = "；".join(f"{slot_label(f['slot'])}：{f['message']}" for f in failed[:3])
+                    if failed and not run["error"]:      # the cloud refused some; the others are in
+                        run["error"] = "；".join(f"{slot_label(f['slot'])}：{f['message']}" for f in failed[:3])
                         if len(failed) > 3:
-                            ai_run["error"] += f"；另外還有 {len(failed) - 3} 張"
+                            run["error"] += f"；另外還有 {len(failed) - 3} 張"
+                    if kept:
+                        run["error"] = (run["error"] + "；" if run["error"] else "") + \
+                            f"有 {len(kept)} 張雲端圖沒有放進分鏡（那一格已經換了照片，或檔案被鎖住），留在 {os.path.dirname(kept[0])}"
                     break
                 time.sleep(0.4)
         finally:
-            shutil.rmtree(ai_run["dir"], ignore_errors=True)
-            ai_run["ended"] = time.time()
+            if not lost:                    # a paid picture that is nowhere else stays in the work folder
+                shutil.rmtree(work, ignore_errors=True)
+            run["ended"] = time.time()
 
     @r.post("/api/mv/cards/ai")
+    @one_ai_run
     async def api_cards_ai(request: Request):
         """Draw with the image model: every part that shows no photo, or ("slot") one AI card again."""
         configure()
@@ -1988,6 +2101,8 @@ def router(ctx: Context) -> APIRouter:
             return jerr(404, str(exc))
         if "storyboard_rev" in body and body["storyboard_rev"] != proj.get("storyboard_rev"):
             return jerr(409, "分鏡已切換，未移除任何圖卡。")
+        if ai_run["starting"] or (ai_live() and ai_run["slug"] == str(proj.get("slug") or "")):
+            return jerr(409, "AI 繪圖還在畫這個專案的圖卡，請先按「停止」或等它畫完再移除。")
         illust_dir = proj["illust_dir"]
         removed = 0
         for c in card_state(proj)["cards"]:
@@ -2180,7 +2295,7 @@ def router(ctx: Context) -> APIRouter:
             for i, uf in enumerate(sorted(files, key=_nat_key)):
                 out = tmp_dir / f"{i:03d}.png"
                 try:
-                    await asyncio.to_thread(to_scene_png, await uf.read(), out)
+                    await asyncio.to_thread(to_scene_png, await read_photo(uf), out)
                 except Exception as e:  # noqa: BLE001
                     return jerr(400, f"讀不到這張圖片：{uf.filename}（{e}）")
                 ready.append((out, uf.filename))
@@ -2394,6 +2509,9 @@ def router(ctx: Context) -> APIRouter:
                 return jerr(409, "請等目前的渲染或繪圖完成再匯入劇本。")
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
+        return await asyncio.to_thread(import_director, proj, body)      # reads and copies every photo
+
+    def import_director(proj: Dict[str, Any], body: Dict[str, Any]):
         raw = body.get("plan")
         if isinstance(raw, str):
             try:
@@ -2414,6 +2532,8 @@ def router(ctx: Context) -> APIRouter:
                 import_credits=bool(body.get("import_credits", True)),
                 import_audio=bool(body.get("import_audio", True)),
             )
+        except core.StoryboardConflict as exc:
+            return jerr(409, str(exc))
         except ValueError as exc:
             return jerr(400, str(exc))
         except Exception as exc:  # noqa: BLE001
@@ -2434,6 +2554,7 @@ def router(ctx: Context) -> APIRouter:
         }
 
     @r.post("/api/mv/director/draw_ai")
+    @one_ai_run
     async def api_director_draw_ai(request: Request):
         """Draw images locally with FLUX.2 klein 4B from the project's imported director.json prompts."""
         configure()
@@ -2450,6 +2571,8 @@ def router(ctx: Context) -> APIRouter:
             return jerr(409, "AI 繪圖正在畫另一批圖卡，等它畫完再試")
         work = ctx.paths.tmp / f"dir_ai_{secrets.token_hex(6)}"
         items = director.build_director_ai_items(proj, work)
+        for it in items:
+            it["was"] = director_print(proj, it)
         if not items:
             return jerr(400, "目前的導演劇本內沒有任何英文分鏡 Prompt 可繪製")
         tone = str(body.get("tone") or (proj.get("director_plan") or {}).get("tone") or "fresh")
@@ -2563,7 +2686,7 @@ def router(ctx: Context) -> APIRouter:
             load_project_dict(slug)
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
-        raw = await file.read()
+        raw = await file.read(25 * 1024 * 1024 + 1)
         if len(raw) > 25 * 1024 * 1024:
             return jerr(400, "檔案太大（上限 25 MB）")
         try:
@@ -2723,6 +2846,7 @@ def router(ctx: Context) -> APIRouter:
 
     # ------------------------------------------------------------------ Route A: Cloud Image Generation
     @r.post("/api/mv/cards/cloud")
+    @one_ai_run
     async def api_cards_cloud(request: Request):
         """Draw storyboard scenes via user-configured cloud API (Gemini Nano Banana / OpenAI GPT-Image).
 
@@ -2771,6 +2895,8 @@ def router(ctx: Context) -> APIRouter:
         have = 0                            # shots left out because they have a picture
 
         dir_items_all = director.build_director_ai_items(proj, work)
+        for it in dir_items_all:
+            it["was"] = director_print(proj, it)
         state = await asyncio.to_thread(card_state, proj, "premium", card_follow(body))
 
         if one:

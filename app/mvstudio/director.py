@@ -15,8 +15,10 @@ import copy
 import math
 import os
 import re
+import secrets
 import shutil
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -1035,6 +1037,33 @@ def _copy_photo_fast(src: str, dst: str) -> None:
         _retry_win_io(lambda: rgb.save(dst, format="PNG", compress_level=1))
 
 
+def _src_sig(src: str) -> List[int]:
+    st = os.stat(src)
+    return [st.st_size, st.st_mtime_ns]
+
+
+def _put_photos(illust_dir: str, jobs: List[Tuple[str, str]]) -> None:
+    """Copy pictures (source, scene file) into the project. Each is made beside its place under another name and
+    put on the project's list of photos first: a page or a render that looks at the folder meanwhile never sees
+    half a picture, and never takes one for a stranger's file and moves it out of the way."""
+    made = [(src, dst, f"{dst}.{secrets.token_hex(3)}.part") for src, dst in jobs]
+    try:
+        if len(made) > 2:
+            with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 4)) as pool:
+                list(pool.map(lambda j: _copy_photo_fast(j[0], j[2]), made))
+        else:
+            for src, _dst, part in made:
+                _copy_photo_fast(src, part)
+        if made:
+            core.accept_photos(illust_dir, [part for _s, _d, part in made])
+        for _src, dst, part in made:
+            core.atomic_replace(part, dst)
+    finally:
+        for _src, _dst, part in made:
+            with suppress(OSError):
+                os.unlink(part)
+
+
 def _clear_stale_minimalist_inst_cards(illust_dir: str) -> None:
     """Remove generated minimalist inst_*.png cards when external director photos replace the storyboard.
 
@@ -1213,14 +1242,8 @@ def apply_director_plan(
                 continue
             seen_dsts.add(dst)
             copy_jobs.append((src, dst))
-        if len(copy_jobs) > 2:
-            with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 4)) as pool:
-                list(pool.map(lambda pair: _copy_photo_fast(pair[0], pair[1]), copy_jobs))
-        else:
-            for src, dst in copy_jobs:
-                _copy_photo_fast(src, dst)
+        _put_photos(illust_dir, [(s, d) for s, d in copy_jobs if os.path.abspath(s) != os.path.abspath(d)])
         if copy_jobs:
-            core.accept_photos(illust_dir, [dst for _src, dst in copy_jobs])
             imported_photos = len(copy_jobs)
         if imported_photos > 0:
             _clear_stale_minimalist_inst_cards(illust_dir)
@@ -1377,6 +1400,8 @@ def _bind_photos(proj: Dict[str, Any]) -> None:
         if sh.get("photo"):
             fp = os.path.join(folder, f"scene_{int(sh['scene']):02d}.png")
             sh["photo_print"] = core._photo_print(fp) or ""
+            with suppress(OSError):
+                sh["photo_sig"] = _src_sig(str(sh["photo"]))
     proj.pop("cards", None)
 
 
@@ -1454,22 +1479,17 @@ def resync_external_photos(
         if not switched_src and os.path.isfile(dst):
             try:
                 st_s, st_d = os.stat(src), os.stat(dst)
-                if st_s.st_size == st_d.st_size and int(st_s.st_mtime) == int(st_d.st_mtime):
+                # a picture that had to be converted has another size than its source: its marks tell
+                converted = (sh.get("photo_sig") == _src_sig(src) and sh.get("photo_print")
+                             and core._photo_print(dst) == sh.get("photo_print"))
+                if converted or (st_s.st_size == st_d.st_size and int(st_s.st_mtime) == int(st_d.st_mtime)):
                     unchanged += 1
                     continue
             except OSError:
                 pass
         copy_jobs.append((src, dst))
 
-    if len(copy_jobs) > 2:
-        with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 4)) as pool:
-            list(pool.map(lambda pair: _copy_photo_fast(pair[0], pair[1]), copy_jobs))
-    else:
-        for src, dst in copy_jobs:
-            _copy_photo_fast(src, dst)
-
-    if copy_jobs:
-        core.accept_photos(illust_dir, [dst for _src, dst in copy_jobs])
+    _put_photos(illust_dir, [(s, d) for s, d in copy_jobs if os.path.abspath(s) != os.path.abspath(d)])
 
     if copy_jobs:
         _clear_stale_minimalist_inst_cards(illust_dir)

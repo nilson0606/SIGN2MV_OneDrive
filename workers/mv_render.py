@@ -27,8 +27,12 @@ def main() -> None:
                    progress=hook)
     try:
         proj = core.load_project_dict(data["slug"])
-        for stale in (core.Path(core.project_dir(data["slug"])) / "output").glob("*.rendering.mp4"):
-            stale.unlink(missing_ok=True)
+        out_dir = core.Path(core.project_dir(data["slug"])) / "output"
+        for stale in [*out_dir.glob("*.rendering.mp4"), *out_dir.glob("*.swap.tmp.mp4")]:   # left by a run cut off
+            try:
+                stale.unlink(missing_ok=True)
+            except OSError:
+                pass
         res = core.execute_mv_render_pipeline(proj)
     except core.ProjectNotFound as exc:
         protocol.fail("project_not_found", str(exc))

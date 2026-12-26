@@ -12,9 +12,10 @@ into the store. A new Whisper result (listening to the whole song again) drops b
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
+
+from .settings import replace_json
 
 MIN_S = 2.0           # shorter stretches are not worth a second listen
 MAX_S = 120.0         # nor are longer ones (an anchor is missing)
@@ -49,7 +50,7 @@ def collect(w_json: Any) -> int:
         store = store_file(w_json)
         tmp = Path(str(store) + ".tmp")
         tmp.write_text(json.dumps({"windows": _read(store) + added}, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, store)
+        replace_json(tmp, store)
     try:
         new.unlink()
     except OSError:

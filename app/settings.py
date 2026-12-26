@@ -38,7 +38,11 @@ def atomic_replace(
     retries: int = 10,
     allow_copy_fallback: bool = True,
 ) -> None:
-    """Replace dst with src, tolerating transient Windows/OneDrive file locks (WinError 5/32/33)."""
+    """Replace dst with src, tolerating transient Windows/OneDrive file locks (WinError 5/32/33).
+
+    allow_copy_fallback: when dst stays locked, write into it instead. For pictures and media only: a reader (or
+    a crash) in the middle of the copy sees half a file, which for a JSON file means losing it. JSON files use
+    replace_json."""
     for attempt in range(retries):
         try:
             os.replace(src, dst)
@@ -63,6 +67,11 @@ def atomic_replace(
             raise
 
 
+def replace_json(src: Union[str, os.PathLike], dst: Union[str, os.PathLike]) -> None:
+    """atomic_replace for a file that must never be half written: waits about six seconds, then raises."""
+    atomic_replace(src, dst, retries=20, allow_copy_fallback=False)
+
+
 def atomic_write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
@@ -71,25 +80,46 @@ def atomic_write_json(path: Path, data: Any) -> None:
             json.dump(data, fh, ensure_ascii=False, indent=2)
             fh.flush()
             os.fsync(fh.fileno())
-        atomic_replace(tmp, path)
+        replace_json(tmp, path)
     except BaseException:
         with suppress(OSError):
             tmp.unlink(missing_ok=True)
         raise
 
 
+_last_good: dict[str, dict[str, Any]] = {}      # settings file -> what was read last
+
+
+def _stored(paths: Paths) -> dict[str, Any] | None:
+    """What the settings file holds; None when there is none. A locked or half written file (OneDrive, antivirus)
+    is tried again for a moment; then OSError (still locked) or ValueError (damaged) is raised."""
+    for attempt in range(6):
+        try:
+            with open(paths.settings_file, encoding="utf-8") as fh:
+                stored = json.load(fh)
+            if not isinstance(stored, dict):
+                raise ValueError("settings.json is not an object")
+            _last_good[str(paths.settings_file)] = stored
+            return stored
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            if attempt == 5:
+                raise
+            time.sleep(0.02 * (2 ** attempt))
+    return None
+
+
 def load(paths: Paths) -> dict[str, Any]:
     data = _defaults(paths)
     try:
-        with open(paths.settings_file, encoding="utf-8") as fh:
-            stored = json.load(fh)
-        if isinstance(stored, dict):
-            data.update({k: v for k, v in stored.items() if k in data})
-    except FileNotFoundError:
-        pass
+        stored = _stored(paths)
     except (OSError, ValueError):
-        # A damaged settings file must not stop the app from starting.
-        pass
+        # A damaged settings file must not stop the app from starting; a file that is only locked now must not
+        # send the app to an empty default library either.
+        stored = _last_good.get(str(paths.settings_file))
+    if stored:
+        data.update({k: v for k, v in stored.items() if k in data})
     data["schema_version"] = SCHEMA_VERSION
     return data
 
@@ -136,6 +166,15 @@ def check_library_dir(paths: Paths, value: Any) -> str:
 
 def update(paths: Paths, changes: dict[str, Any]) -> dict[str, Any]:
     with _lock:
+        # Saving writes the whole file: with nothing read, every other setting would go back to its default.
+        try:
+            _stored(paths)
+        except OSError:
+            raise SettingsError("settings_locked")
+        except ValueError:
+            if str(paths.settings_file) not in _last_good:
+                with suppress(OSError):
+                    shutil.copyfile(paths.settings_file, paths.settings_file.with_suffix(".damaged.json"))
         data = load(paths)
         for key, value in changes.items():
             if key == "language":
@@ -151,6 +190,7 @@ def update(paths: Paths, changes: dict[str, Any]) -> dict[str, Any]:
                 raise SettingsError("unknown_setting")
             data[key] = value
         atomic_write_json(paths.settings_file, data)
+        _last_good[str(paths.settings_file)] = dict(data)
         return data
 
 

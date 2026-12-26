@@ -32,6 +32,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
+from ..settings import atomic_replace
+from .concat import concat_path
 from . import cinema, depth as depth_mod, focus, lyric_style, micro_expr as micro_mod, motion, scene_focus, shot_effects, transitions_more
 
 SHADERS_DIR = Path(__file__).resolve().parent / "shaders"
@@ -59,6 +61,28 @@ TRANSITION_INDEX.update({k: transitions_more.FIRST_KIND + i for i, k in enumerat
 
 _PROBE_LOCK = threading.Lock()
 _PROBE_CACHE: Optional[Tuple[bool, str]] = None
+
+
+def _drain(proc: subprocess.Popen) -> Callable[[], bytes]:
+    """Read the encoder's messages on their own thread while frames are written to it: a full pipe of
+    warnings would stop ffmpeg, and with it the render, for good. Returns a function that gives them."""
+    got: List[bytes] = []
+    reader = threading.Thread(target=lambda: got.append(proc.stderr.read() if proc.stderr else b""), daemon=True)
+    reader.start()
+
+    def said() -> bytes:
+        reader.join(timeout=10)
+        return got[0] if got else b""
+    return said
+
+
+def _close(pipe: Any) -> None:
+    """Close the encoder's input. If it ended early, closing fails too: its exit code tells, and the next
+    encoder is tried (an error here used to give up the whole GPU render)."""
+    try:
+        pipe.close()
+    except OSError:
+        pass
 
 
 def gpu_render_disabled_by_env() -> bool:
@@ -1635,6 +1659,7 @@ def render_mv_gpu(
                         ]
                         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
                         set_active_proc(proc)
+                        said = _drain(proc)
                         try:
                             assert proc.stdin is not None
                             for fn in range(f0, f1):
@@ -1643,7 +1668,7 @@ def render_mv_gpu(
                                 raw = _render_frame_bytes(sess, fn, int(frame_to_line[fn]))
                                 try:
                                     proc.stdin.write(raw)
-                                except BrokenPipeError:
+                                except OSError:   # the encoder ended (Windows says so with other errors than a broken pipe)
                                     break
                                 done_frames += 1
                                 if done_frames % max(15, fps) == 0:
@@ -1654,24 +1679,26 @@ def render_mv_gpu(
                                         True, "render", 35 + int(frac * 55), enc_stage,
                                         f"已算 {done_frames}/{total_frames} 格（{int(frac * 100)}%）· {rfps:.0f} fps",
                                     )
-                            proc.stdin.close()
-                            err_b = proc.stderr.read() if proc.stderr else b""
+                            _close(proc.stdin)
                             proc.wait()
+                            err_b = said()
                         finally:
                             set_active_proc(None)
+                            if proc.poll() is None:   # a frame failed: do not leave the encoder waiting
+                                proc.kill()
                         check_cancel()
                         if proc.returncode != 0 or not os.path.exists(part_mp4) or os.path.getsize(part_mp4) == 0:
                             last_err = err_b.decode("utf-8", errors="replace").strip()
                             failed = True
                             break
-                        os.replace(part_mp4, target_mp4)
+                        atomic_replace(part_mp4, target_mp4, allow_copy_fallback=False)
                         seg_mp4s.append(target_mp4)
 
                     if not failed and len(seg_mp4s) == len(splits):
                         clist = os.path.join(chunk_dir, "gpu_chunks.txt")
                         with open(clist, "w", encoding="utf-8") as fh:
                             for p in seg_mp4s:
-                                fh.write(f"file '{p}'\n")
+                                fh.write(f"file '{concat_path(p)}'\n")
                         mux_cmd = [
                             ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
                             "-f", "concat", "-safe", "0", "-i", clist,
@@ -1715,6 +1742,7 @@ def render_mv_gpu(
                 ]
                 proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
                 set_active_proc(proc)
+                said = _drain(proc)
                 wall_t0 = time.time()
                 try:
                     assert proc.stdin is not None
@@ -1724,7 +1752,7 @@ def render_mv_gpu(
                         raw = _render_frame_bytes(sess, fn, int(frame_to_line[fn]))
                         try:
                             proc.stdin.write(raw)
-                        except BrokenPipeError:
+                        except OSError:   # the encoder ended (Windows says so with other errors than a broken pipe)
                             break
                         if (fn + 1) % max(15, fps) == 0 or fn == total_frames - 1:
                             frac = (fn + 1) / float(total_frames)
@@ -1734,11 +1762,13 @@ def render_mv_gpu(
                                 True, "render", 35 + int(frac * 55), enc_stage,
                                 f"已算 {fn + 1}/{total_frames} 格（{int(frac * 100)}%）· {rfps:.0f} fps",
                             )
-                    proc.stdin.close()
-                    err_b = proc.stderr.read() if proc.stderr else b""
+                    _close(proc.stdin)
                     proc.wait()
+                    err_b = said()
                 finally:
                     set_active_proc(None)
+                    if proc.poll() is None:   # a frame failed: do not leave the encoder waiting
+                        proc.kill()
                 check_cancel()
                 if proc.returncode == 0 and os.path.exists(tmp_out) and os.path.getsize(tmp_out) > 0:
                     encoder_used = enc_name
