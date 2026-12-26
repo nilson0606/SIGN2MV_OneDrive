@@ -188,3 +188,67 @@ def test_json_is_never_written_in_place(tmp_path, monkeypatch):
         settings.atomic_write_json(target, {"new": 2})
     assert json.loads(target.read_text(encoding="utf-8")) == {"old": 1}
     assert [p.name for p in tmp_path.iterdir()] == ["a.json"]
+
+
+# ---------------------------------------------------------------- anchors follow their words
+def _line(scene, start, end, text, locked=False):
+    return {"scene": scene, "start": start, "end": end, "text": text, "type": "lyric", "locked": locked}
+
+
+def test_anchor_stays_on_its_line_when_a_line_is_put_in():
+    from app.mvstudio import align
+    old = [_line(1, 0, 4, "第一句歌"), _line(2, 4, 9, "我愛的那個人", True), _line(3, 9, 15, "最後說再見")]
+    words = [{"start": 0.5, "end": 3, "text": "第一句歌"}, {"start": 5, "end": 8, "text": "我愛的那個人"},
+             {"start": 10, "end": 14, "text": "最後說再見"}]
+    pairs = [(1, "第一句歌"), (2, "新加的一句"), (3, "我愛的那個人"), (4, "最後說再見")]
+    got = [s for s in align.align_timeline_with_anchors_and_whisper(old, pairs, words, 20.0) if s["type"] == "lyric"]
+    held = [s for s in got if s.get("locked")]
+    assert [(s["text"], s["start"], s["end"]) for s in held] == [("我愛的那個人", 4, 9)]
+    assert [s["text"] for s in got] == [t for _, t in pairs]
+    assert all(a["end"] <= b["start"] + 1e-6 for a, b in zip(got, got[1:]))
+
+
+def test_anchor_matching_by_words_then_number():
+    from app.mvstudio.align import match_anchors
+    segs = [_line(1, 0, 1, "la la"), _line(2, 1, 2, "啦啦"), _line(3, 2, 3, "Hello world"), _line(4, 3, 4, "啦啦")]
+    a, b = _line(4, 3, 4, "啦啦", True), _line(3, 2, 3, "hello, World!", True)
+    assert match_anchors(segs, [a, b]) == {3: a, 2: b}                 # equal lines: the number tells which
+    edited = _line(2, 1, 2, "完全改寫", True)
+    assert match_anchors(segs, [edited]) == {1: edited}                # words edited in place
+    assert match_anchors(segs, [_line(9, 1, 2, "不存在", True)]) == {}  # gone: frozen onto nothing
+
+
+# ---------------------------------------------------------------- project JSON
+def _with_photos(pdir, board="", n=2):
+    scenes = pdir / board / "scenes"
+    scenes.mkdir(parents=True, exist_ok=True)
+    for i in range(n):
+        (scenes / f"scene_{i + 1:02d}.png").write_bytes(png((i * 90, 40, 77), size=(64, 36)))
+    core.accept_photos(str(scenes), sorted(scenes.glob("*.png")))
+
+
+def test_import_a_project_over_itself(client, root):
+    sid, slug, pdir = project(client, root, 12)
+    _with_photos(pdir)
+    src = client.get(f"/api/mv/project/{slug}").json()["project"]
+    (pdir / "whisper.json").write_text('{"segments": []}', encoding="utf-8")
+    src["intro_desc"] = "restored"
+    assert client.post("/api/mv/project/import", json={"song_id": sid, "project": src}).status_code == 409
+    got = client.post("/api/mv/project/import", json={"song_id": sid, "project": src, "replace": True})
+    assert got.status_code == 200, got.text
+    assert got.json()["project"]["intro_desc"] == "restored"
+    assert len(list((pdir / "scenes").glob("scene_*.png"))) == 2 and (pdir / "whisper.json").is_file()
+    # a page that still shows the project from before may not save over it
+    assert client.post("/api/mv/project/save", json=src).status_code == 409
+
+
+def test_import_keeps_photos_with_their_board(client, root):
+    sid, slug, pdir = project(client, root, 12)
+    _with_photos(pdir, "alternate")
+    src = client.get(f"/api/mv/project/{slug}").json()["project"]
+    src.update(storyboard_alt=True, illust_dir=str(pdir / "alternate" / "scenes"))
+    got = client.post("/api/mv/project/import", json={"song_id": sid, "project": src, "replace": False}).json()
+    new = got["project"]
+    assert got["copied"]["photos"] == 2 and new["slug"] != slug
+    seen = client.get(f"/api/mv/project/{new['slug']}").json()
+    assert sum(bool(s.get("exists")) for s in seen["scenes"]) == 2

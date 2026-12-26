@@ -5905,6 +5905,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ song_id: currentProject ? currentProject.song_id : '', project: importedProj, ...extra })
         });
+        await flushAutoSave();
         let res = await send({});
         let data = await res.json();
         if (res.status === 409 && data.status === 'exists') {
@@ -5921,7 +5922,7 @@
           const extras = [c.photos ? `${c.photos} 張照片` : '', c.whisper ? '歌詞辨識結果' : '', c.mv ? '已輸出的 MV' : '', c.audio ? '音檔' : ''].filter(Boolean);
           showToast(`📤 專案《${data.project.title || currentSlug}》匯入成功！${extras.length ? '（一併複製：' + extras.join('、') + '）' : ''}`);
         } else {
-          showToast('❌ 匯入儲存失敗：' + JSON.stringify(data), true);
+          showToast('❌ 匯入儲存失敗：' + (data.detail || JSON.stringify(data)), true);
         }
       } catch (err) {
         showToast(`❌ 匯入專案失敗：${err.message}`, true);

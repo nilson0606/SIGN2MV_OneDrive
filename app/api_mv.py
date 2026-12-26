@@ -517,7 +517,9 @@ def router(ctx: Context) -> APIRouter:
         finished MV found there are copied in, and audio outside the library is copied into the project.
         If the project already exists the page is asked first (replace: true overwrites, false makes a copy)."""
         configure()
-        body = await request.json()
+        return await asyncio.to_thread(import_project, await request.json())      # copies photos and an MV: takes a while
+
+    def import_project(body: Dict[str, Any]):
         sid = str(body.get("song_id", ""))
         src = body.get("project")
         if not isinstance(src, dict):
@@ -538,7 +540,32 @@ def router(ctx: Context) -> APIRouter:
         proj = {k: v for k, v in src.items() if k not in ("slug", "song_id", "name", "illust_dir", "whisper_json", "output_mv")}
         proj["slug"] = f"{sid}_{name}"
         pdir = Path(core.project_dir(proj["slug"]))
-        (pdir / "scenes").mkdir(parents=True, exist_ok=True)
+        # the board the JSON was exported from: the second board keeps its photos and Whisper result in alternate/
+        board = core._resolve(dict(proj, output_mv="", audio_file=""))
+        scenes, w_dst = Path(board["illust_dir"]), Path(board["whisper_json"])
+        old = pdir / "project.json"
+        if replace and old.is_file():
+            if ctx.song_busy(sid):
+                return jerr(409, "這首歌還有工作在進行（輸出、AI 繪圖或辨識），等它完成再覆蓋專案。")
+            # other open pages still show the project as it was: they may not save it back over this one
+            proj["storyboard_rev"] = load_project_dict(proj["slug"]).get("storyboard_rev")
+            if proj["storyboard_rev"] is None:
+                proj.pop("storyboard_rev")
+        scenes.mkdir(parents=True, exist_ok=True)
+
+        def copy_in(a: Path, b: Path) -> bool:
+            """False when it is the same file (a JSON put back over the project it came from)."""
+            if b.exists() and os.path.samefile(a, b):
+                return False
+            tmp = b.with_name(b.name + ".part")
+            try:
+                shutil.copy2(a, tmp)
+                core.atomic_replace(tmp, b)
+            finally:
+                with suppress(OSError):
+                    tmp.unlink(missing_ok=True)
+            return True
+
         copied = {"photos": 0, "whisper": False, "mv": False, "audio": False}
         audio = str(src.get("audio_file") or "")
         if audio and os.path.isfile(audio):
@@ -550,7 +577,7 @@ def router(ctx: Context) -> APIRouter:
                 if Path(audio).suffix.lower() in AUDIO_EXT:
                     (pdir / "audio").mkdir(exist_ok=True)
                     dst = pdir / "audio" / Path(audio).name
-                    shutil.copy2(audio, dst)
+                    copy_in(Path(audio), dst)
                     audio = str(dst)
                     copied["audio"] = True
         else:
@@ -563,26 +590,24 @@ def router(ctx: Context) -> APIRouter:
             to_copy = []
             for f in sorted(Path(old_dir).iterdir()):
                 if f.is_file() and f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
-                    dst = pdir / "scenes" / f.name
+                    dst = scenes / f.name
                     if replace or not dst.exists():
                         to_copy.append((f, dst))
             if to_copy:
-                core.accept_photos(str(pdir / "scenes"), [f for f, _ in to_copy])     # the user chose to import this project
+                core.accept_photos(str(scenes), [f for f, _ in to_copy])     # the user chose to import this project
                 for f, dst in to_copy:
-                    shutil.copy2(f, dst)
-                    copied["photos"] += 1
+                    copied["photos"] += copy_in(f, dst)
         old_w = str(src.get("whisper_json") or "")
         if old_w and os.path.isfile(old_w):
-            shutil.copy2(old_w, pdir / "whisper.json")
-            copied["whisper"] = True
+            copied["whisper"] = copy_in(Path(old_w), w_dst)
         out_name = f"{core.safe_file_title(proj.get('title', ''), name)}_MV.mp4"
         old_mv = str(src.get("output_mv") or "")
         if old_mv and os.path.isfile(old_mv):
             (pdir / "output").mkdir(exist_ok=True)
-            shutil.copy2(old_mv, pdir / "output" / out_name)
-            copied["mv"] = True
+            copied["mv"] = copy_in(Path(old_mv), pdir / "output" / out_name)
         proj["output_mv"] = out_name
-        return {"status": "ok", "project": save_project_dict(proj), "copied": copied}
+        return {"status": "ok", "project": save_project_dict(proj, new_storyboard=bool(replace and old.is_file())),
+                "copied": copied}
 
     def _fit_timeline_to_audio(proj: Dict[str, Any], probe: Dict[str, Any], min_dur: float) -> None:
         if proj.get("director_plan"):
@@ -2472,6 +2497,9 @@ def router(ctx: Context) -> APIRouter:
                 return jerr(409, "請等目前的渲染或繪圖完成再匯入劇本。")
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
+        return await asyncio.to_thread(import_director, proj, body)      # reads and copies every photo
+
+    def import_director(proj: Dict[str, Any], body: Dict[str, Any]):
         raw = body.get("plan")
         if isinstance(raw, str):
             try:
@@ -2492,6 +2520,8 @@ def router(ctx: Context) -> APIRouter:
                 import_credits=bool(body.get("import_credits", True)),
                 import_audio=bool(body.get("import_audio", True)),
             )
+        except core.StoryboardConflict as exc:
+            return jerr(409, str(exc))
         except ValueError as exc:
             return jerr(400, str(exc))
         except Exception as exc:  # noqa: BLE001

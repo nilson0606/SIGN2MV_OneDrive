@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import winaudio
@@ -264,6 +264,17 @@ def create_app(paths: Paths, *, port: int, request_shutdown: Callable[[], None] 
 
     # ---------------- feature routers ----------------
     from . import api_songs
+    from .mvstudio.core import PhotoListUnreadable, StoryboardConflict
+
+    @app.exception_handler(StoryboardConflict)
+    async def board_changed(_request: Request, exc: StoryboardConflict) -> JSONResponse:
+        """A save that came from a page showing another storyboard: say so (it was a bare 500)."""
+        return JSONResponse(status_code=409, content={"status": "error", "detail": str(exc)})
+
+    @app.exception_handler(PhotoListUnreadable)
+    async def photos_locked(_request: Request, exc: PhotoListUnreadable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"status": "error", "detail": str(exc)})
+
     app.include_router(api_songs.router(ctx))
     for factory in _load_feature_routers():
         app.include_router(factory(ctx))
