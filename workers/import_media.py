@@ -98,7 +98,8 @@ def is_network_failure(text: str) -> bool:
                           r"failed to establish|unable to resolve|getaddrinfo failed|name or service not known", low))
 
 
-def ytdlp(args: list[str], family: str, stage: str, lo: float, hi: float) -> None:
+def ytdlp(args: list[str], family: str, stage: str, lo: float, hi: float) -> str:
+    """Run yt-dlp; returns the end of what it said."""
     cmd = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist", "--no-cache-dir",
            "--js-runtimes", "deno", "--socket-timeout", "20", "--retries", "3", "--newline",
            "--progress-template", "download:PCT %(progress._percent_str)s", f"--force-{family}"] + args
@@ -116,6 +117,7 @@ def ytdlp(args: list[str], family: str, stage: str, lo: float, hi: float) -> Non
     if rc:
         text = re.sub(r"https?://\S+", "[url]", "\n".join(tail[-12:]))
         raise RuntimeError(text)
+    return "\n".join(tail)
 
 
 def to_wav(src: Path, dst: Path) -> None:
@@ -167,7 +169,9 @@ def import_youtube(song_dir: Path, url: str) -> dict:
     common = ["--match-filter", f"duration <= {MAX_SECONDS} & !is_live & !is_upcoming", "--write-info-json"]
 
     def attempt(fam: str) -> None:
-        ytdlp(common + ["-f", "bestaudio/best", "-o", str(work / "audio_dl.%(ext)s"), clean], fam, "download_audio", 2, 45)
+        said = ytdlp(common + ["-f", "bestaudio/best", "-o", str(work / "audio_dl.%(ext)s"), clean], fam, "download_audio", 2, 45)
+        if "does not pass filter" in said:   # yt-dlp skips it and ends without an error
+            raise ValueError("youtube_too_long")
         try:
             ytdlp(["--match-filter", f"duration <= {MAX_SECONDS} & !is_live", "-f", VIDEO_FORMAT,
                    "-o", str(work / "video_dl.%(ext)s"), clean], fam, "download_video", 45, 85)

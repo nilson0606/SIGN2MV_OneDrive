@@ -108,7 +108,7 @@ def rename_render(ctx: Context, song_id: str, rid: str, title: str) -> dict[str,
     f = renders_dir(ctx, song_id) / rid / "render.json"
     info = json.loads(f.read_text(encoding="utf-8"))
     info["title"] = str(title or "").strip()[:200] or info["title"]
-    tmp = f.with_suffix(".tmp")
+    tmp = f.with_name(f"render.{uuid.uuid4().hex[:8]}.tmp")
     tmp.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
     replace_json(tmp, f)
     return info
@@ -192,9 +192,9 @@ def saved_takes(ctx: Context) -> list[dict[str, Any]]:
             row = None if d.is_symlink() else _take(arc, d.name)   # _take checks the folder and its files
             _TAKES[key] = (stamp, row)
         if row:
-            out.append(row)
+            out.append(dict(row))   # a copy: the caller may add to it
     prefix = str(root) + os.sep
-    for key in [k for k in _TAKES if k.startswith(prefix) and k not in seen]:
+    for key in [k for k in list(_TAKES) if k.startswith(prefix) and k not in seen]:
         _TAKES.pop(key, None)
     out.sort(key=lambda r: r["created"], reverse=True)
     return out

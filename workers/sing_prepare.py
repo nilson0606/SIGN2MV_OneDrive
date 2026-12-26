@@ -94,6 +94,8 @@ def main() -> None:
         if key:
             from key_shift import shift_items
             source = read_json(ref_file)
+            if not isinstance(source, dict):
+                raise RuntimeError(f"{ref_file.name} cannot be read (locked or damaged); separate the song again")
             semis = int(key["semitones"])
             made += [Path(it["out_dir"]) for it in key["items"] if not (Path(it["out_dir"]) / "info.json").is_file()]
             shift_items(key["items"], semis, StageProgress("transposing", device))

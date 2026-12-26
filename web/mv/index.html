@@ -2407,7 +2407,7 @@
           <option value="role:outro" ${role === 'outro' ? 'selected' : ''}>🎬 尾奏</option>`;
         tl.forEach((seg, idx) => {
           const isSel = (idx === primaryIdx && !role) ? 'selected' : '';
-          const shortTxt = (seg.text || '').slice(0, 18);
+          const shortTxt = liveEsc((seg.text || '').slice(0, 18));
           selectOptionsHtml += `<option value="${idx}" ${isSel}>[Scene ${String(seg.scene).padStart(2, '0')} ${secToMmss(seg.start)}] ${shortTxt}</option>`;   // [SIGN2MV] the card's Scene number, not the line number
         });
 
@@ -2416,7 +2416,7 @@
           ? `/api/mv/media?path=${encodeURIComponent(sc.path)}&t=${sc.mtime || Date.now()}&thumb=480`
           : '';
 
-        const lyricVal = boundSeg ? (boundSeg.text || '').replace(/"/g, '&quot;') : '';
+        const lyricVal = boundSeg ? liveEsc(boundSeg.text) : '';
         const durSec = boundSeg ? (boundSeg.end - boundSeg.start).toFixed(2) : '';
 
         card.innerHTML = `
@@ -2744,7 +2744,7 @@
           const notes = [];
           if (c.existing) notes.push('<span class="iv-note ok">這裡已經有間奏卡（預設不勾）</span>');
           if (c.locked_overlap.length) notes.push(`<span class="iv-note">⚠️ 疊到已鎖定的 ${c.locked_overlap.map(scn).join('、')}：套用時會先問你要不要解鎖</span>`);
-          if (c.lyric_overlap.length) notes.push(`<span class="iv-note">⚠️ 會把 ${c.lyric_overlap.map(i => `「${(tl[i].text || '').slice(0, 10)}」`).join('、')} 壓短</span>`);
+          if (c.lyric_overlap.length) notes.push(`<span class="iv-note">⚠️ 會把 ${c.lyric_overlap.map(i => `「${liveEsc((tl[i].text || '').slice(0, 10))}」`).join('、')} 壓短</span>`);
           html += `<label class="iv-row"><input type="checkbox" class="iv-chk" data-k="${k}" ${c.existing ? '' : 'checked'} style="margin-top:3px;" />
             <span><b>${secToMmss(c.start)} ~ ${secToMmss(c.end)}</b>　<span style="color:var(--text-muted);">（人聲停 ${c.gap} 秒：${secToMmss(c.voice_end)} → ${secToMmss(c.voice_start)}）</span>
             ${notes.length ? '<br>' + notes.join('<br>') : ''}</span></label>`;
@@ -3117,7 +3117,7 @@
       lines.splice(pos, 0, line);
       box.value = lines.join('\n');
       showToast(`✔ 已在歌詞框第 ${pos + 1} 行加入「${line}」；按「⚡ 貼上並依 Whisper 自動對齊」後，間奏會放到人聲停的地方`);
-      setInlineStatus('step3StatusBox', 'ok', `🎻 已加入「${line}」（第 ${pos + 1} 行），對齊後生效。`);
+      setInlineStatus('step3StatusBox', 'ok', `🎻 已加入「${liveEsc(line)}」（第 ${pos + 1} 行），對齊後生效。`);
     }
     function bindSceneToLyricSegment(sceneId, segIdx) {
       if (!currentProject || !currentProject.timeline) return;
@@ -3129,7 +3129,7 @@
         previewSegmentFrame(segIdx);
         scheduleAutoSave();
         const msg = `✔ 已將 Scene ${String(sceneId).padStart(2, '0')} 照片指定給第 ${segIdx + 1} 段歌詞：「${currentProject.timeline[segIdx].text}」！`;
-        setInlineStatus('step2StatusBox', 'ok', msg);
+        setInlineStatus('step2StatusBox', 'ok', liveEsc(msg));
         showToast(msg);
       }
     }
@@ -3221,7 +3221,7 @@
           showToast(`✔ 已新增 Scene ${String(data.new_scene_id).padStart(2, '0')} 照片槽位！`);
         }
       } catch (e) {
-        setInlineStatus('step2StatusBox', 'err', `❌ 新增照片槽位失敗：${e.message}`);
+        setInlineStatus('step2StatusBox', 'err', `❌ 新增照片槽位失敗：${liveEsc(e.message)}`);
         showToast(`❌ 新增照片槽位失敗：${e.message}`, true);
       }
     }
@@ -3682,7 +3682,7 @@
         if (mRender) lines = await get(mRender[1]);
         if (!lines.length) lines = await get('original');   // 翻唱／唱錄沿用原曲的時間（跟歌曲庫一樣）
       } catch (e) {
-        setInlineStatus('step3StatusBox', 'err', `❌ 讀不到歌曲庫的字幕時間：${e.message}`);
+        setInlineStatus('step3StatusBox', 'err', `❌ 讀不到歌曲庫的字幕時間：${liveEsc(e.message)}`);
         return;
       }
       if (!lines.length) {
@@ -6155,6 +6155,7 @@
               renderSceneGallery();
             }
           }
+          if (data.gpu_failed) showToast(`⚠️ GPU 渲染失敗，這支是 CPU 版（沒有電影光影與鏡頭特效）：${data.gpu_failed}`, true);
           updateMvDownloadButtons(true);
           showFocusChecks(data.gpu_stats?.focus_checks);
           shotFX.report(data.gpu_stats?.effect_checks);
@@ -6259,7 +6260,7 @@
             <span style="color:#86efac; font-family:Consolas,monospace; min-width:165px;">
               建議進字(-0.7s): ${leadRec}s
             </span>
-            <span style="font-weight:700;">${s.text}</span>
+            <span style="font-weight:700;">${liveEsc(s.text)}</span>
           `;
           div.onclick = () => {
             audioEl.currentTime = Math.max(0, s.start - 0.5);
@@ -6374,7 +6375,7 @@
       fd.append('slug', currentSlug);
       fd.append('scene_id', sceneId);
       fd.append('file', file);
-      setInlineStatus('step2StatusBox', 'work', `⏳ 正在上傳並將 <strong>${file.name}</strong> 自動縮放為 1920x1080 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>...`);
+      setInlineStatus('step2StatusBox', 'work', `⏳ 正在上傳並將 <strong>${liveEsc(file.name)}</strong> 自動縮放為 1920x1080 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>...`);
       showToast(`正在上傳 Scene ${String(sceneId).padStart(2, '0')} 分鏡圖...`);
       try {
         const res = await fetch('/api/mv/upload_scene', { method: 'POST', body: fd });
@@ -6389,14 +6390,14 @@
           } else {
             await loadProject(currentSlug, true);
           }
-          const msg = `✅ 已成功將 <strong>${file.name}</strong> 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>！`;
+          const msg = `✅ 已成功將 <strong>${liveEsc(file.name)}</strong> 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>！`;
           setInlineStatus('step2StatusBox', 'ok', msg);
           showToast(`✔ 已成功放入 Scene ${String(sceneId).padStart(2, '0')} 分鏡圖！`);
         } else {
           throw new Error(data.detail || '上傳失敗');
         }
       } catch (e) {
-        setInlineStatus('step2StatusBox', 'err', `❌ 上傳照片失敗：${e.message}`);
+        setInlineStatus('step2StatusBox', 'err', `❌ 上傳照片失敗：${liveEsc(e.message)}`);
         showToast(`❌ 上傳照片失敗：${e.message}`, true);
       }
     }
@@ -6445,7 +6446,7 @@
           throw new Error(data.detail || '批次上傳失敗');
         }
       } catch (e) {
-        setInlineStatus('step2StatusBox', 'err', `❌ 批次上傳失敗：${e.message}`);
+        setInlineStatus('step2StatusBox', 'err', `❌ 批次上傳失敗：${liveEsc(e.message)}`);
         showToast(`❌ 批次上傳失敗：${e.message}`, true);
       }
     }
@@ -7295,13 +7296,13 @@
       const slug = currentSlug, sel = document.getElementById('selCardTone');
       const tone = sel ? sel.value : 'fresh';
       let state;
-      try { state = await cardsCall('plan'); } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${e.message}`); return; }
+      try { state = await cardsCall('plan'); } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${liveEsc(e.message)}`); return; }
       if ((state.cards || []).length) {
         if (switched) { cardsShow(state); showToast('已切回上次的極簡版，再按抽抽樂可以重抽。'); return; }
         // a draw of the lottery: the cards that are there are cleared first and a new set is drawn
         if (!confirm(`這首歌已經有 ${state.cards.length} 張圖卡。\n要清除它們、重新抽一組嗎？（你放的照片和時間軸都不會動）\n\n按「取消」就不做任何事。`)) return;
         try { const gone = await cardsCall('remove'); cardsTakePhotos(gone); state = await cardsCall('plan'); }
-        catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${e.message}`); return; }
+        catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${liveEsc(e.message)}`); return; }
       }
       if (!state.timeline) {
         setInlineStatus('step2StatusBox', 'err', '⚠️ 還沒有時間軸：請先到「📝 歌詞／字幕區」貼上歌詞並對齊，再按圖卡抽抽樂（圖卡是依每一句歌詞挑的）。');
@@ -7350,9 +7351,9 @@
         cardsTakePhotos(now); cardsShow(now);
       } catch (e) { await loadProject(currentSlug, true); }
       const name = CARD_TONES[tone];
-      if (failed) setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫完：${failed}（已畫好 ${done} 張）`);
+      if (failed) setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫完：${liveEsc(failed)}（已畫好 ${done} 張）`);
       else if (cardsStop) setInlineStatus('step2StatusBox', 'ok', `⏹️ 已停止，畫好 ${done} 張簡易圖卡（共 ${todo.length} 張）。`);
-      else setInlineStatus('step2StatusBox', 'ok', `✅ 已補上 ${done} 張「${name}」簡易圖卡。每一張都跟一般照片一樣，可以點它換成自己的照片。`);
+      else setInlineStatus('step2StatusBox', 'ok', `✅ 已補上 ${done} 張「${liveEsc(name)}」簡易圖卡。每一張都跟一般照片一樣，可以點它換成自己的照片。`);
       if (!failed) showToast(`✔ 簡易圖卡完成（${done} 張）`);
     }
 
@@ -7495,7 +7496,7 @@
         if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         setInlineStatus('step2StatusBox', 'ok', `➕ 已在第 ${sid} 格前面插入 ${n} 張照片（Scene ${String(sid).padStart(2, '0')} ~ ${String(sid + n - 1).padStart(2, '0')}），後面的卡片連同歌詞往後讓位；再用卡片下拉選單指定每張配哪一句。`);
         showToast(`✔ 已插入 ${n} 張照片`);
-      } catch (e) { showToast(`❌ 插入失敗：${e.message}`, true); setInlineStatus('step2StatusBox', 'err', `❌ 插入失敗：${e.message}`); }
+      } catch (e) { showToast(`❌ 插入失敗：${e.message}`, true); setInlineStatus('step2StatusBox', 'err', `❌ 插入失敗：${liveEsc(e.message)}`); }
     }
 
     // [SIGN2MV] drag a card's photo onto another card (old MV studio only had ◀ ▶)

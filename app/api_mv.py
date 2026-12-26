@@ -65,6 +65,7 @@ MEDIA_TYPES = {".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", "
                ".webm": "audio/webm", ".flac": "audio/flac", ".ogg": "audio/ogg", ".png": "image/png",
                ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 MAX_UPLOAD = 2 * 1024 ** 3
+MAX_PHOTO = 200 * 1024 ** 2
 
 
 def jerr(status: int, detail: str, **extra: Any) -> JSONResponse:
@@ -1096,8 +1097,12 @@ def router(ctx: Context) -> APIRouter:
             frame = await asyncio.to_thread(render_single_styled_frame, proj, seg)
         prev_dir = Path(core.project_dir(proj["slug"])) / "previews"
         prev_dir.mkdir(parents=True, exist_ok=True)
-        for old in sorted(prev_dir.glob("preview_*.png"))[:-20]:   # keep the last 20 previews
-            old.unlink(missing_ok=True)
+        for old in sorted(prev_dir.glob("preview_*.png"), key=lambda f: int(f.stem.rsplit("_", 1)[-1])
+                          if f.stem.rsplit("_", 1)[-1].isdigit() else 0)[:-20]:   # keep the last 20 made
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:   # shown somewhere right now; the next preview tries again
+                pass
         out_p = prev_dir / f"preview_{seg_idx}_{int(time.time() * 1000)}.png"
         await asyncio.to_thread(frame.save, out_p, compress_level=1)
         return {"status": "ok", "preview_path": str(out_p), "segment": seg}
@@ -1224,6 +1229,13 @@ def router(ctx: Context) -> APIRouter:
         finally:
             tmp.unlink(missing_ok=True)
 
+    async def read_photo(file: UploadFile) -> bytes:
+        """A picture is read into memory: a film picked by mistake must not fill it."""
+        raw = await file.read(MAX_PHOTO + 1)
+        if len(raw) > MAX_PHOTO:
+            raise ValueError(f"檔案超過 {MAX_PHOTO >> 20} MB")
+        return raw
+
     def to_scene_png(raw: bytes, out_path: Path) -> None:
         """A photo the user sent, as the project's 1920x1080 PNG. It is put on the project's list of photos
         (core.accept_photo) before it gets its name, so it is never taken for a file from somewhere else."""
@@ -1293,7 +1305,7 @@ def router(ctx: Context) -> APIRouter:
         illust_dir = proj["illust_dir"]
         out_path = Path(illust_dir) / f"scene_{sid:02d}.png"
         try:
-            await asyncio.to_thread(to_scene_png, await file.read(), out_path)
+            await asyncio.to_thread(to_scene_png, await read_photo(file), out_path)
         except Exception as e:  # noqa: BLE001
             return jerr(400, f"讀不到這張圖片：{e}")
         for fn in _scene_files(illust_dir, sid):   # an old jpg/webp of the same slot would shadow nothing, but keep one file
@@ -1330,7 +1342,7 @@ def router(ctx: Context) -> APIRouter:
                 continue
             out_path = Path(illust_dir) / f"scene_{cur_sc:02d}.png"
             try:
-                await asyncio.to_thread(to_scene_png, await uf.read(), out_path)
+                await asyncio.to_thread(to_scene_png, await read_photo(uf), out_path)
             except Exception:  # noqa: BLE001
                 skipped.append(uf.filename)
                 continue
@@ -1478,7 +1490,7 @@ def router(ctx: Context) -> APIRouter:
             return jerr(404, str(exc))
         out_path = Path(instrumental_photo_path(proj["illust_dir"], key))
         try:
-            await asyncio.to_thread(to_scene_png, await file.read(), out_path)
+            await asyncio.to_thread(to_scene_png, await read_photo(file), out_path)
         except Exception as e:  # noqa: BLE001
             return jerr(400, f"讀不到這張圖片：{e}")
         return {"status": "ok", "key": key, "path": str(out_path),
@@ -2283,7 +2295,7 @@ def router(ctx: Context) -> APIRouter:
             for i, uf in enumerate(sorted(files, key=_nat_key)):
                 out = tmp_dir / f"{i:03d}.png"
                 try:
-                    await asyncio.to_thread(to_scene_png, await uf.read(), out)
+                    await asyncio.to_thread(to_scene_png, await read_photo(uf), out)
                 except Exception as e:  # noqa: BLE001
                     return jerr(400, f"讀不到這張圖片：{uf.filename}（{e}）")
                 ready.append((out, uf.filename))
@@ -2674,7 +2686,7 @@ def router(ctx: Context) -> APIRouter:
             load_project_dict(slug)
         except ProjectNotFound as exc:
             return jerr(404, str(exc))
-        raw = await file.read()
+        raw = await file.read(25 * 1024 * 1024 + 1)
         if len(raw) > 25 * 1024 * 1024:
             return jerr(400, "檔案太大（上限 25 MB）")
         try:

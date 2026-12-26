@@ -17,7 +17,7 @@ import os
 import random
 import secrets
 import zlib
-from typing import Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 

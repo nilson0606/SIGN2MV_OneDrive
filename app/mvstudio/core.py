@@ -40,6 +40,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ..settings import atomic_replace, replace_json
 from . import cinema, lyric_style, motion
 from . import transitions_more
+from .concat import concat_path
 from .align import TRAD_TO_SIMP, build_guaranteed_fallback_timeline
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -1673,8 +1674,8 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
                     spec = (mplan[r][0], mplan[r][1], spans[r][0], max(1, spans[r][1] - spans[r][0] - 1))
                 pieces.append((fhs, fhe, spec))
                 line_pieces[idx].append((fhs, fhe, spec))
-                concat_lines.append(f"file '{base_frames[idx][0]}'\n{RATE}duration {(fhe - fhs) / FPS:.6f}\n")
-                text_lines.append(f"file '{text_paths[idx]}'\n{RATE}duration {(fhe - fhs) / FPS:.6f}\n")
+                concat_lines.append(f"file '{concat_path(base_frames[idx][0])}'\n{RATE}duration {(fhe - fhs) / FPS:.6f}\n")
+                text_lines.append(f"file '{concat_path(text_paths[idx])}'\n{RATE}duration {(fhe - fhs) / FPS:.6f}\n")
                 line_photo[idx].append((base_frames[idx][0], fhe - fhs))
                 line_text[idx].append((text_paths[idx], fhe - fhs))
             if idx == last or fte <= fhe:
@@ -1692,7 +1693,7 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
             n_tr = fte - fhe
             pieces.append((fhe, fte, None))
             line_pieces[idx].append((fhe, fte, None))
-            text_lines.append(f"file '{empty}'\n{RATE}duration {n_tr / FPS:.6f}\n")
+            text_lines.append(f"file '{concat_path(empty)}'\n{RATE}duration {n_tr / FPS:.6f}\n")
             line_text[idx].append((empty, n_tr))
             steps = [(k, fhe + k - 1, fhe + k) for k in range(1, n_tr + 1)]       # one picture per frame
             gold_end = gold_at(idx) if gold_at else 0
@@ -1734,10 +1735,10 @@ def _motion_streams(proj: Dict[str, Any], timeline: List[Dict[str, Any]], base_f
                         _check_cancel()
                         fut.result()
             for (k, fa, fb), p in zip(steps, paths):
-                concat_lines.append(f"file '{p}'\n{RATE}duration {(fb - fa) / FPS:.6f}\n")
+                concat_lines.append(f"file '{concat_path(p)}'\n{RATE}duration {(fb - fa) / FPS:.6f}\n")
                 line_photo[idx].append((p, fb - fa))
 
-    text_lines.append(f"file '{text_paths[-1]}'\n{RATE}")
+    text_lines.append(f"file '{concat_path(text_paths[-1])}'\n{RATE}")
     text_concat = os.path.join(frames_dir, "motion_text_concat.txt")
     with open(text_concat, "w", encoding="utf-8") as f:
         f.writelines(text_lines)
@@ -2142,7 +2143,7 @@ def swap_mv_audio(output_mv: str, audio_file: str) -> Dict[str, Any]:
     of the two (as a render does). The spectrum bars stay those of the audio the MV was rendered with."""
     info = audio_swap_check(output_mv, audio_file)
     t0 = time.time()
-    tmp_out = os.path.splitext(output_mv)[0] + ".swap.tmp.mp4"
+    tmp_out = os.path.splitext(output_mv)[0] + f".{secrets.token_hex(4)}.swap.tmp.mp4"
     cmd = [FFMPEG, "-hide_banner", "-y", "-i", output_mv, "-i", audio_file, "-map", "0:v:0", "-map", "1:a:0",
            "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-shortest", "-movflags", "+faststart", tmp_out]
     try:
@@ -2514,9 +2515,9 @@ def _encode_chunked(
         for li in range(s0, s1):
             for fp, nf in line_photo[li]:
                 if nf > 0:
-                    p_lines.append(f"file '{fp}'\n{RATE}duration {nf / FPS:.6f}\n")
+                    p_lines.append(f"file '{concat_path(fp)}'\n{RATE}duration {nf / FPS:.6f}\n")
                     last_p = fp
-        p_lines.append(f"file '{last_p}'\n{RATE}")
+        p_lines.append(f"file '{concat_path(last_p)}'\n{RATE}")
         with open(c_photo, "w", encoding="utf-8") as fh:
             fh.writelines(p_lines)
 
@@ -2529,8 +2530,8 @@ def _encode_chunked(
             for li in range(s0, s1):
                 for fp, nf in line_kara[li]:
                     if nf > 0:
-                        kl.append(f"file '{fp}'\n{RATE}duration {nf / FPS:.6f}\n")
-            kl.append(f"file '{kara_empty}'\n{RATE}")
+                        kl.append(f"file '{concat_path(fp)}'\n{RATE}duration {nf / FPS:.6f}\n")
+            kl.append(f"file '{concat_path(kara_empty)}'\n{RATE}")
             with open(c_kara, "w", encoding="utf-8") as fh:
                 fh.writelines(kl)
             c_kara_args = ["-f", "concat", "-safe", "0", "-i", c_kara]
@@ -2544,9 +2545,9 @@ def _encode_chunked(
             for li in range(s0, s1):
                 for fp, nf in line_text[li]:
                     if nf > 0:
-                        tl.append(f"file '{fp}'\n{RATE}duration {nf / FPS:.6f}\n")
+                        tl.append(f"file '{concat_path(fp)}'\n{RATE}duration {nf / FPS:.6f}\n")
                         last_t = fp
-            tl.append(f"file '{last_t}'\n{RATE}")
+            tl.append(f"file '{concat_path(last_t)}'\n{RATE}")
             with open(c_text, "w", encoding="utf-8") as fh:
                 fh.writelines(tl)
             c_text_args = ["-f", "concat", "-safe", "0", "-i", c_text]
@@ -2648,7 +2649,7 @@ def _encode_chunked(
         chunks_list = os.path.join(chunk_dir, "chunks_list.txt")
         with open(chunks_list, "w", encoding="utf-8") as fh:
             for _, mp4_p in sorted(chunk_mp4s):
-                fh.write(f"file '{mp4_p}'\n")
+                fh.write(f"file '{concat_path(mp4_p)}'\n")
 
         mux_cmd = [
             FFMPEG, "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", chunks_list,
@@ -2771,6 +2772,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
     # [SIGN2MV GPU] Fast 16-bit OpenGL 3.3 (ModernGL) render path (Stage 1 + Stage 2 Cinema + Combo B Micro-Expr).
     # Bypasses Stage 1/2 intermediate PNG disk writes and CPU ffmpeg perspective filters.
     # Transparently falls back to the original CPU/FFmpeg pipeline if disabled, unavailable, or on any GPU error.
+    gpu_failed = ""   # why the GPU render gave up; shown with the result, since the CPU picture can differ
     gpu_wanted = (not lyric_video) and bool(proj.get("gpu_render", True))
     if gpu_wanted:
         try:
@@ -2899,6 +2901,8 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
             except RenderCancelled:
                 raise
             except Exception as _gpu_err:  # noqa: BLE001
+                gpu_failed = f"{type(_gpu_err).__name__}: {_gpu_err}"[:300]
+                print(f"[MV] GPU 渲染失敗，改用 CPU：{gpu_failed}")
                 _tmp_out_fail = os.path.splitext(output_mv)[0] + ".rendering.mp4"
                 if os.path.exists(_tmp_out_fail):
                     try:
@@ -2907,7 +2911,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                         pass
                 update_progress(
                     True, "render", 4,
-                    "↩️ GPU 渲染初始化異常，自動切換原版穩定渲染路徑...",
+                    "↩️ GPU 渲染失敗，改用 CPU 合成（電影光影與鏡頭特效不會出現）...",
                     str(_gpu_err)[:220],
                 )
 
@@ -3033,7 +3037,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
 
         def _hold_line(path: str, n: int, li: int):
             if n > 0:
-                concat_lines.append(f"file '{path}'\n{RATE}duration {n / FPS:.6f}\n")
+                concat_lines.append(f"file '{concat_path(path)}'\n{RATE}duration {n / FPS:.6f}\n")
                 line_photo_nm[li].append((path, n))
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -3116,7 +3120,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
     # [SIGN2MV 2026-11-28] every picture of every list is read at the render's rate ("option framerate 60", see M_RATE): the
     # concat input otherwise keeps the 1/25 s time base of the picture reader, rounds each start to 40 ms and
     # drops pictures that fall on the same tick (a 0.4 s transition showed 10 of its 16 frames)
-    concat_lines.append(f"file '{base_frames[-1][0]}'\n{RATE}")
+    concat_lines.append(f"file '{concat_path(base_frames[-1][0])}'\n{RATE}")
     concat_file = os.path.join(frames_dir, "concat.txt")
     with open(concat_file, "w", encoding="utf-8") as f:
         f.writelines(concat_lines)
@@ -3169,7 +3173,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
 
         def _kadd(path: str, n: int, li: int):
             if n > 0:
-                k_lines.append(f"file '{path}'\n{k_rate}duration {n / FPS:.6f}\n")
+                k_lines.append(f"file '{concat_path(path)}'\n{k_rate}duration {n / FPS:.6f}\n")
                 line_kara[li].append((path, n))
 
         # [SIGN2MV 2026-11-29] on the pictures' own frames (frame_bounds): it changes with them, never a frame apart
@@ -3185,7 +3189,7 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
                 cur_n = n
             _kadd(_strip(i, cur_n), fhe - cur_f, i)
             _kadd(empty_p, fte - fhe, i)
-        k_lines.append(f"file '{empty_p}'\n{k_rate}")
+        k_lines.append(f"file '{concat_path(empty_p)}'\n{k_rate}")
         kara_concat = os.path.join(frames_dir, "karaoke_concat.txt")
         with open(kara_concat, "w", encoding="utf-8") as f:
             f.writelines(k_lines)
@@ -3292,12 +3296,14 @@ def _execute_mv_render_pipeline(proj: Dict[str, Any], scratch: str) -> Dict[str,
     update_progress(
         False, "render", 100,
         f"🎉《{title}》{spec} MV 合成渲染與驗收完成！(耗時 {elapsed}s)",
-        f"編碼器：{encoder_used}{cache_note} | 輸出：{output_mv}"
+        (f"⚠️ GPU 渲染失敗，這支是 CPU 版（沒有電影光影與鏡頭特效）：{gpu_failed} | " if gpu_failed else "")
+        + f"編碼器：{encoder_used}{cache_note} | 輸出：{output_mv}"
     )
     return {
         "status": "ok",
         "elapsed_sec": elapsed,
         "encoder": encoder_used,
+        "gpu_failed": gpu_failed,
         "spec": spec,
         "output_mv": output_mv,
         "cache_reused": cache_reused,
@@ -3601,20 +3607,34 @@ def _scene_files(illust_dir: str, sid: int) -> List[str]:
 
 
 def renumber_scene_files(illust_dir: str, mapping: Dict[int, int]) -> int:
-    """照片檔改號（先全部改成暫存名再改成新號，避免互相覆蓋）。回傳改了幾個檔"""
-    moves = []
+    """照片檔改號（先全部改成暫存名再改成新號，避免互相覆蓋）。回傳改了幾個檔。
+    中途有檔案被占用時，已改的全部改回原名再報錯：照片不會停在暫存名上而從專案裡消失。"""
+    def move(a: str, b: str) -> None:
+        atomic_replace(os.path.join(illust_dir, a), os.path.join(illust_dir, b), allow_copy_fallback=False)
+
+    moves = []          # [original name, temporary name, new name, where it is now]
     for old, new in mapping.items():
         if old == new:
             continue
         for fn in _scene_files(illust_dir, old):
-            tmp = f"__renum_{old:02d}_{fn}"
-            atomic_replace(os.path.join(illust_dir, fn), os.path.join(illust_dir, tmp), allow_copy_fallback=False)
-            moves.append((tmp, f"scene_{new:02d}" + fn[len(f"scene_{old:02d}"):]))
-    now = time.time()
-    for tmp, final in moves:
-        fp = os.path.join(illust_dir, final)
-        atomic_replace(os.path.join(illust_dir, tmp), fp, allow_copy_fallback=False)
-        os.utime(fp, (now, now))      # 改修改時間：合成快取與網頁縮圖才會更新
+            moves.append([fn, f"__renum_{old:02d}_{fn}", f"scene_{new:02d}" + fn[len(f"scene_{old:02d}"):], fn])
+    try:
+        for m in moves:
+            move(m[3], m[1])
+            m[3] = m[1]
+        now = time.time()
+        for m in moves:
+            move(m[3], m[2])
+            m[3] = m[2]
+            os.utime(os.path.join(illust_dir, m[2]), (now, now))   # 改修改時間：合成快取與網頁縮圖才會更新
+    except OSError:
+        for step in (1, 0):   # back over the temporary names, for the same reason
+            for m in moves:
+                if m[3] not in (m[0], m[step]):
+                    with suppress(OSError):
+                        move(m[3], m[step])
+                        m[3] = m[step]
+        raise
     return len(moves)
 
 

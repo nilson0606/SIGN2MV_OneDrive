@@ -1071,7 +1071,38 @@
     "✨ 本機 AI 生成定妝照": "✨ Local AI Casting Photo",
     "⏳ 生成定妝照中…": "⏳ Generating casting photo…",
     "正在輸出 MV，等它完成再生成定妝照": "An MV is rendering; wait until it finishes before generating a casting photo",
-    "使用本機 NVIDIA 顯示卡免費生成 1 張試鏡定妝照": "Generate 1 studio casting reference photo locally for free on your NVIDIA GPU"
+    "使用本機 NVIDIA 顯示卡免費生成 1 張試鏡定妝照": "Generate 1 studio casting reference photo locally for free on your NVIDIA GPU",
+    "🎛️ 逐鏡轉場": "🎛️ Per-shot",
+    "針對單一交界設定專屬轉場樣式、秒數、強度與柔化程度": "Customize transition style, duration, strength, and softness for a single boundary",
+    "🎛️ 逐鏡轉場設定（秒數・強度・柔化）": "🎛️ Per-shot transition (duration · strength · softness)",
+    "◀ 上一處": "◀ Prev",
+    "下一處 ▶": "Next ▶",
+    "專案預設": "Project default",
+    "導演劇本": "Director script",
+    "手動自訂": "Manual override",
+    "轉場樣式": "Transition style",
+    "沿用預設": "Use default",
+    "沿用專案預設": "Use project default",
+    "0%＝最柔和淡化 · 100%＝標準效果 · 200%＝加強特效": "0% = soft dissolve · 100% = standard · 200% = boosted effect",
+    "0%＝標準邊緣 · 100%＝最柔滑暈染與緩入緩出": "0% = standard edge · 100% = soft feathering & smoother ease",
+    "循環預覽目前交界的轉場效果。": "Looping preview of the selected boundary transition.",
+    "還原此鏡為預設": "Reset this shot",
+    "清除全部手動轉場": "Clear all manual overrides",
+    "套用此鏡": "Apply",
+    "至少需要 2 段時間軸才能設定逐鏡轉場": "At least 2 timeline segments are needed for per-shot transitions",
+    "提醒：前後為同一張照片，實際輸出時照片不會轉場（只換字幕）。": "Note: both sides use the same photo, so only subtitles will transition in the rendered video.",
+    "✔ 已清除所有手動轉場設定": "✔ Cleared all manual per-shot transition overrides",
+    "暖光淡化": "Warm fade",
+    "柔邊擦除": "Soft wipe",
+    "這首歌還有工作在進行（輸出、AI 繪圖或辨識），等它完成再覆蓋專案。": "This song still has work in progress (rendering, AI drawing or transcription). Wait for it to finish before replacing the project.",
+    "AI 繪圖還在畫這個專案的圖卡，請先按「停止」或等它畫完再移除。": "AI is still drawing this project's cards. Press Stop or wait before removing them.",
+    "↩️ GPU 渲染失敗，改用 CPU 合成（電影光影與鏡頭特效不會出現）...": "↩️ The GPU render failed; using the CPU instead (no cinema lighting or shot effects)...",
+    "✔ 剛才沒存成的改動，現在已經存好了": "✔ The change that could not be saved earlier is saved now",
+    "📝 框裡是上次貼上、還沒對齊的歌詞。不要的話按「📋 純歌詞」換回目前時間軸的歌詞。": "📝 These are the lyrics you pasted last time and did not align yet. If you do not want them, press “📋 Plain lyrics” to load the timeline's lyrics.",
+    "✔ 另一個專案的對齊完成": "✔ The other project's alignment is done",
+    "⚠️ 另一個專案的對齊沒有完成": "⚠️ The other project's alignment did not finish",
+    "切回那個專案就會看到": "Switch back to that project to see it",
+    "前後兩段都上鎖，時間沒有動；空出來的時間會停在前一段的畫面。": "Both neighbours are locked, so no time was moved; the free time holds the previous picture."
   },
   "patterns": [
     {
@@ -2849,29 +2880,54 @@
     {
       "zh": "逐鏡轉場：{0} {1}s / 強度 {2}% / 柔化 {3}%",
       "en": "Per-shot transition: {0} {1}s / strength {2}% / softness {3}%"
+    },
+    {
+      "zh": "檔案超過 {0} MB",
+      "en": "The file is larger than {0} MB"
+    },
+    {
+      "zh": "讀不到 {0}",
+      "en": "Cannot read {0}"
+    },
+    {
+      "zh": "有 {0} 張雲端圖沒有放進分鏡（那一格已經換了照片，或檔案被鎖住），留在 {1}",
+      "en": "{0} cloud pictures were not put on the storyboard (that slot has another photo now, or the file was locked). They are kept in {1}"
+    },
+    {
+      "zh": "photos.json 暫時讀不到（可能正被 OneDrive 或防毒軟體使用），請稍後再試：{0}",
+      "en": "photos.json cannot be read right now (OneDrive or an antivirus may be using it). Try again shortly: {0}"
+    },
+    {
+      "zh": "⚠️ GPU 渲染失敗，這支是 CPU 版（沒有電影光影與鏡頭特效）：{0} | {1}",
+      "en": "⚠️ The GPU render failed; this is the CPU version (no cinema lighting or shot effects): {0} | {1}"
+    },
+    {
+      "zh": "⚠️ GPU 渲染失敗，這支是 CPU 版（沒有電影光影與鏡頭特效）：{0}",
+      "en": "⚠️ The GPU render failed; this is the CPU version (no cinema lighting or shot effects): {0}"
+    },
+    {
+      "zh": "⚠️ 已刪除 {0} 個專案。有 {1} 個還在工作（輸出、AI 繪圖或辨識），沒有刪：{2}",
+      "en": "⚠️ Deleted {0} projects. {1} still have work in progress (rendering, AI drawing or transcription) and were kept: {2}"
+    },
+    {
+      "zh": "❌ 專案《{0}》最後的改動沒有存成：{1}",
+      "en": "❌ The last change to “{0}” was not saved: {1}"
+    },
+    {
+      "zh": "❌ 沒有存檔：{0}",
+      "en": "❌ Not saved: {0}"
+    },
+    {
+      "zh": "❌ 自動儲存失敗：{0}。改動還在畫面上，請先不要重新整理；稍後會再試，也可以按「💾 儲存專案」。",
+      "en": "❌ Autosave failed: {0}. Your changes are still on the page: do not reload yet. It will try again shortly, or press “💾 Save project”."
+    },
+    {
+      "zh": "❌ 專案沒有存成：{0}。改動還在畫面上，請先不要重新整理，稍後再按一次「💾 儲存專案」。",
+      "en": "❌ The project was not saved: {0}. Your changes are still on the page: do not reload, and press “💾 Save project” again shortly."
+    },
+    {
+      "zh": "❌ 音檔沒有置入：{0}",
+      "en": "❌ The audio was not added: {0}"
     }
-  ],
-  "🎛️ 逐鏡轉場": "🎛️ Per-shot",
-  "針對單一交界設定專屬轉場樣式、秒數、強度與柔化程度": "Customize transition style, duration, strength, and softness for a single boundary",
-  "🎛️ 逐鏡轉場設定（秒數・強度・柔化）": "🎛️ Per-shot transition (duration · strength · softness)",
-  "◀ 上一處": "◀ Prev",
-  "下一處 ▶": "Next ▶",
-  "專案預設": "Project default",
-  "導演劇本": "Director script",
-  "手動自訂": "Manual override",
-  "轉場樣式": "Transition style",
-  "沿用預設": "Use default",
-  "沿用專案預設": "Use project default",
-  "0%＝最柔和淡化 · 100%＝標準效果 · 200%＝加強特效": "0% = soft dissolve · 100% = standard · 200% = boosted effect",
-  "0%＝標準邊緣 · 100%＝最柔滑暈染與緩入緩出": "0% = standard edge · 100% = soft feathering & smoother ease",
-  "循環預覽目前交界的轉場效果。": "Looping preview of the selected boundary transition.",
-  "還原此鏡為預設": "Reset this shot",
-  "清除全部手動轉場": "Clear all manual overrides",
-  "套用此鏡": "Apply",
-  "關閉": "Close",
-  "至少需要 2 段時間軸才能設定逐鏡轉場": "At least 2 timeline segments are needed for per-shot transitions",
-  "提醒：前後為同一張照片，實際輸出時照片不會轉場（只換字幕）。": "Note: both sides use the same photo, so only subtitles will transition in the rendered video.",
-  "✔ 已清除所有手動轉場設定": "✔ Cleared all manual per-shot transition overrides",
-  "暖光淡化": "Warm fade",
-  "柔邊擦除": "Soft wipe"
+  ]
 }

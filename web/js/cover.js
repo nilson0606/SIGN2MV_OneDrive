@@ -528,10 +528,15 @@ function writeForm(p) {
 function scheduleSave() {
   if (!songId) return;
   clearTimeout(saveTimer);
-  const id = songId;
-  saveTimer = setTimeout(async () => {
-    try { await api.put(`/api/cover/songs/${id}/settings`, { params: readForm() }); } catch { /* not important */ }
-  }, 600);
+  saveTimer = setTimeout(saveNow, 600);
+}
+/** Save a waiting change now, for the song it was made on (before another song is opened, too). */
+async function saveNow() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!songId) return;
+  try { await api.put(`/api/cover/songs/${songId}/settings`, { params: readForm() }); } catch { /* not important */ }
 }
 
 function updateVis() {
@@ -619,8 +624,11 @@ function fillSongs() {
 }
 songSel.addEventListener('change', () => openSong(songSel.value || null));
 
+let opening = 0;
 async function openSong(id) {
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  const turn = ++opening;
+  await saveNow();   // the form still shows the song that is being left
+  if (turn !== opening) return;   // another song was picked meanwhile
   songId = id;
   songSel.value = id || '';
   songState = null;
@@ -629,9 +637,10 @@ async function openSong(id) {
   mf_.uploaded = null; mf_.file.value = ''; mf_.info.textContent = '';
   keyAudio.removeAttribute('src');
   if (!id) { origPlayer.removeAttribute('src'); songInfo.textContent = ''; renderVersions(); return; }
-  try {
-    songState = await api.get(`/api/cover/songs/${id}`);
-  } catch (err) { toast(errorText(err), true); return; }
+  let got;
+  try { got = await api.get(`/api/cover/songs/${id}`); } catch (err) { if (turn === opening) toast(errorText(err), true); return; }
+  if (turn !== opening) return;
+  songState = got;
   const song = songById(id);
   origPlayer.src = song && song.source ? mediaUrl(id, song.source.audio) : '';
   updateSongInfo();

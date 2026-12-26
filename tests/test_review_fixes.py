@@ -273,7 +273,7 @@ def test_reimported_tracks_get_new_caches(tmp_path):
         for i, (role, f) in enumerate((("instrumental", 200), ("lead", freq))):
             p = tmp_path / f"{i}.wav"
             x = (0.2 * np.sin(2 * np.pi * f * np.arange(44100) / 44100)).astype("float32")
-            sf.write(str(p), np.stack([x, x], 1), 44100, subtype="FLOAT")
+            sf.write(str(p), np.stack([x, x], 1), 44100, subtype="PCM_16")
             items.append({"path": str(p), "name": p.name, "role": role, "offset": offset if role == "lead" else 0})
         return import_media.import_stems(song, items, True)
 
@@ -308,3 +308,134 @@ def test_heard_words_belong_to_their_audio(client, root):
     assert ready()
     f.write_text(json.dumps({"segments": [], "source_mark": "sha256:other"}), encoding="utf-8")
     assert not ready()
+
+
+# ---------------------------------------------------------------- uploads, files, the encoder
+def test_uploads_do_not_stay_behind(client, root, monkeypatch):
+    from app.context import Context
+    tmp = root / "runtime" / "tmp"
+    sid = client.post("/api/songs", json={"title": "Upload"}).json()["song_id"]
+    files = {"file": ("a.wav", b"RIFF" + b"0" * 5000, "audio/wav")}
+    left = lambda: sorted(p.name for p in tmp.glob("upload_*"))  # noqa: E731
+    answers = iter([False, True])                       # free when the upload starts, busy when it has arrived
+    monkeypatch.setattr(Context, "song_busy", lambda self, song_id: next(answers, False))
+    before = left()
+    r = client.post(f"/api/songs/{sid}/import/file", files=files)
+    assert r.status_code == 409 and left() == before
+    # a cancelled import: its file goes with the next upload
+    seen = []
+    monkeypatch.setattr(Context, "song_busy", lambda self, song_id: False)
+    monkeypatch.setattr(Context, "submit", lambda self, **kw: seen.append(kw["input"]["path"]) or {"id": f"gone{len(seen)}"})
+    client.post(f"/api/songs/{sid}/import/file", files=files)
+    assert os.path.exists(seen[0])
+    client.post(f"/api/songs/{sid}/import/file", files=files)
+    assert not os.path.exists(seen[0]) and os.path.exists(seen[1])
+
+
+def test_half_deleted_songs_go_at_the_next_start(tmp_path):
+    from app.library import Library
+    gone = tmp_path / "songs" / "x.deleting"
+    (gone / "source").mkdir(parents=True)
+    Library(tmp_path).recover_interrupted_imports()
+    assert not gone.exists()
+
+
+def test_renumbering_photos_is_all_or_nothing(tmp_path, monkeypatch):
+    for i in (1, 2, 3):
+        (tmp_path / f"scene_{i:02d}.png").write_bytes(bytes([i]))
+    real = core.atomic_replace
+    for stuck in ("scene_02.png", "scene_04.png"):      # cannot be renamed away / cannot get its new name
+        def locked(src, dst, **kw):
+            if stuck == "scene_02.png" and os.path.basename(str(src)) == stuck or os.path.basename(str(dst)) == stuck == "scene_04.png":
+                raise PermissionError(13, "in use")
+            return real(src, dst, **kw)
+        monkeypatch.setattr(core, "atomic_replace", locked)
+        with pytest.raises(PermissionError):
+            core.renumber_scene_files(str(tmp_path), {1: 2, 2: 3, 3: 4})
+        assert [p.read_bytes() for p in sorted(tmp_path.iterdir())] == [b"\1", b"\2", b"\3"]
+        assert [p.name for p in sorted(tmp_path.iterdir())] == ["scene_01.png", "scene_02.png", "scene_03.png"]
+    monkeypatch.setattr(core, "atomic_replace", real)
+    assert core.renumber_scene_files(str(tmp_path), {1: 2, 2: 1}) == 2
+    assert (tmp_path / "scene_01.png").read_bytes() == b"\2"
+
+
+def test_lists_for_ffmpeg_take_a_quote_in_the_path(tmp_path):
+    import subprocess
+    from app.mvstudio.concat import concat_path
+    folder = tmp_path / "Tom's 'songs'"
+    folder.mkdir()
+    clip, lst = folder / "a.wav", tmp_path / "list.txt"
+    subprocess.run([core.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", str(clip)], check=True)
+    lst.write_text(f"file '{concat_path(clip)}'\n" * 2, encoding="utf-8")
+    subprocess.run([core.FFMPEG, "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), str(tmp_path / "b.wav")], check=True)
+    assert abs(core.probe_media_file(str(tmp_path / "b.wav"))["duration"] - 2) < 0.1
+
+
+def test_a_talkative_encoder_does_not_stop_the_render():
+    import subprocess
+    import sys
+    gpu_render = pytest.importorskip("app.mvstudio.gpu_render")
+    code = "import sys; sys.stderr.write('w' * 1000000); sys.stderr.flush(); n = len(sys.stdin.buffer.read()); sys.stderr.write(str(n))"
+    proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    said = gpu_render._drain(proc)
+    for _ in range(20):
+        proc.stdin.write(b"0" * 100000)
+    gpu_render._close(proc.stdin)
+    assert proc.wait(timeout=20) == 0 and said().endswith(b"2000000")
+
+
+def test_a_silent_microphone_is_given_up(monkeypatch):
+    import subprocess
+    import sys
+    from app import native_mic
+    monkeypatch.setattr(native_mic, "HEADER_TIMEOUT_S", 0.5)
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE)
+    t0 = time.time()
+    assert "逾時" in native_mic.NativeMicrophone._read_header(proc) and time.time() - t0 < 10
+    ok = subprocess.Popen([sys.executable, "-c", "print('{\"sampleRate\":48000,\"channels\":1,\"label\":\"m\"}\\nrest', end='')"],
+                          stdout=subprocess.PIPE)
+    assert native_mic.NativeMicrophone._read_header(ok)[0]["label"] == "m"
+
+
+def test_a_finished_part_file_is_used(tmp_path, monkeypatch):
+    """Stopped between the last byte and the rename: the server answers 416 to "the rest, please"."""
+    import hashlib
+    import http.server
+    import sys
+    monkeypatch.syspath_prepend(str(core.Path(__file__).resolve().parents[1] / "installer"))
+    install = pytest.importorskip("install")
+    body = b"model" * 1000
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            self.send_response(416 if start >= len(body) else 206 if start else 200)
+            self.end_headers()
+            self.wfile.write(body[start:])
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setattr(install.time, "sleep", lambda s: None)
+    url, sha = f"http://127.0.0.1:{srv.server_port}/m", hashlib.sha256(body).hexdigest()
+    try:
+        for name, part in (("a", body), ("b", body + b"junk"), ("c", b"x" * len(body)), ("d", body[:700])):
+            (tmp_path / f"{name}.part").write_bytes(part)
+            assert install.download(url, tmp_path / name, sha256=sha, size=len(body)).read_bytes() == body
+            assert not (tmp_path / f"{name}.part").exists()
+    finally:
+        srv.shutdown()
+        sys.modules.pop("install", None)
+
+
+def test_too_long_youtube_is_said(tmp_path, monkeypatch):
+    import sys
+    monkeypatch.syspath_prepend(str(core.Path(__file__).resolve().parents[1] / "workers"))
+    import import_media
+    monkeypatch.setattr(import_media, "ipv6_ok", lambda: False)
+    monkeypatch.setattr(import_media, "ytdlp", lambda *a: "[download] x does not pass filter (duration <= 900), skipping ..")
+    with pytest.raises(ValueError, match="youtube_too_long"):
+        import_media.import_youtube(tmp_path, "https://www.youtube.com/watch?v=abcdefghijk")
+    sys.modules.pop("import_media", None)
