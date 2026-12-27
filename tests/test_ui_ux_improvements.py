@@ -154,8 +154,20 @@ def test_sing_three_tab_structure_and_i18n():
     assert 'html[data-sing-tab] #local-section[data-state="warning"]{display:block !important}' in css
     assert 'border-block-end:3px solid var(--accent)' in css
 
+    # #mask-panel lives collapsed by default inside #score-section (not #prepare-settings)
+    score_block = html[html.index('id="score-section"'):html.index('id="segment-section"')]
+    prep_block = html[html.index('id="prepare-settings"'):html.index('id="prepare-progress-panel"')]
+    m_mask = re.search(r'<details\b[^>]*id="mask-panel"[^>]*>', score_block)
+    assert m_mask, "#mask-panel must be a <details> inside #score-section"
+    assert " open" not in m_mask.group(0), "#mask-panel must be collapsed by default"
+    assert 'id="mask-panel"' not in prep_block
+    assert 'id="mask-summary-count"' in score_block
+    assert "避免和聲與誤判人聲列入計分" in score_block
+    mask_js = (SING_DIR / "mask-editor.mjs").read_text(encoding="utf-8")
+    assert "mask-summary-count" in mask_js
+
     if shutil.which("node"):
-        for mjs in ("navigation.mjs", "sign2mv-embed.mjs", "recording-post.mjs", "i18n-catalog.mjs"):
+        for mjs in ("navigation.mjs", "sign2mv-embed.mjs", "recording-post.mjs", "mask-editor.mjs", "i18n-catalog.mjs"):
             proc = subprocess.run(["node", "--check", str(SING_DIR / mjs)], capture_output=True, text=True, encoding="utf-8")
             assert proc.returncode == 0, f"{mjs}: {proc.stderr}"
 
@@ -168,7 +180,7 @@ def test_sing_three_tab_structure_and_i18n():
                     "import assert from 'node:assert/strict';"
                     "import { pathToFileURL } from 'node:url';"
                     f"const cat = await import(pathToFileURL({str(SING_DIR / 'i18n-catalog.mjs')!r}).href);"
-                    "for (const k of ['唱錄工作區','🎤 練唱與錄音','🎚️ 錄音後製與 A/B 精修','🎙️ 收音與延遲校正','新錄音'])"
+                    "for (const k of ['唱錄工作區','🎤 練唱與錄音','🎚️ 錄音後製與 A/B 精修','🎙️ 收音與延遲校正','新錄音','分離與音高設定 · 試聽','避免和聲與誤判人聲列入計分'])"
                     " assert.equal(typeof cat.messages[k], 'string', k);"
                 ),
             ],

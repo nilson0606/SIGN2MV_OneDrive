@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **Sing unscored-region mask panel moved to scoring section** (`web/sing/index.html`, `web/sing/mask-editor.mjs`, `web/sing/style.css`, `web/sing/i18n-catalog.mjs`, `tests/test_ui_ux_improvements.py`): moved `#mask-panel` (`不計分區間遮罩（選用）`) out of `#prepare-settings` into `#score-section` as a collapsed-by-default `<details>` card with a live `已設 N 段` count badge and `避免和聲與誤判人聲列入計分` hint (preserving all existing saved masks).
 - **MV jump & library loading speedup** (`tests/test_ui_ux_improvements.py`):
   - **Single-pass MV iframe boot & lightweight refresh** (`web/js/mv.js`, `web/js/main.js`, `web/mv/sign2mv-mv.js`, `web/mv/index.html`): passing `songId`/`renderId` via iframe query params eliminates 2–3× redundant `initStudio()` / `loadProject()` calls on entry, `sign2mv:refresh` now refreshes only project/audio lists (`refreshOnly: true`), and Home recent workspace buttons dispatch `open-workspace` so switching to another song works immediately.
   - **Media probe cache** (`app/mvstudio/core.py`): `probe_media_file()` caches successful `ffprobe` / WAV-intro results by `(path, mtime_ns, size)` (LRU max 512; errors are never cached).

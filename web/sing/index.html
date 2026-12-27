@@ -107,6 +107,14 @@
       <div class="recording-levels"><div><label for="recording-voice-level">歌唱者音量 <output id="recording-voice-value">70%</output></label><input id="recording-voice-level" type="range" min="0" max="200" value="70" disabled></div><div><label for="recording-backing-level">配樂／和音音量 <output id="recording-backing-value">30%</output></label><input id="recording-backing-level" type="range" min="0" max="200" value="30" disabled></div></div>
       <p id="recording-balance-status" class="help" role="status">自動平衡 · 平滑調整音量，低音量或未偵測到穩定歌聲時不自動增強麥克風。只影響錄音，不影響評分；每輪開始前設定。</p>
     </details>
+    <details id="mask-panel" class="whole-guide-control" tabindex="-1"><summary id="mask-heading">不計分區間遮罩（選用）<span class="fold-caption">避免和聲與誤判人聲列入計分</span><span id="mask-summary-count" class="fold-caption"></span></summary>
+      <p class="help">載入歌曲基準後，可用播放器定位樂器或誤判段落。遮罩內顯示「休息」，不計音準、進拍或完整度，也不會跳過或靜音影片。預設沒有遮罩。</p>
+      <p id="mask-song" class="help">尚未載入歌曲基準。</p>
+      <div class="mask-times"><div><label for="mask-start">起點（秒或 分:秒）</label><input id="mask-start" type="text" inputmode="decimal" placeholder="例如 0:32.5"><button id="mask-mark-start" type="button" class="secondary" disabled>目前位置設為起點</button></div><div><label for="mask-end">終點（秒或 分:秒）</label><input id="mask-end" type="text" inputmode="decimal" placeholder="例如 0:48"><button id="mask-mark-end" type="button" class="secondary" disabled>目前位置設為終點</button></div></div>
+      <div class="button-row mask-actions"><button id="mask-add" type="button" disabled>新增並保存遮罩</button><button id="mask-clear" type="button" class="secondary" disabled>清除全部遮罩</button></div>
+      <ul id="mask-list" class="mask-list"></ul><p id="mask-status" class="status" role="status">請先載入歌曲基準。</p>
+      <p class="footnote">遮罩自動保存於本機歌曲庫，不需重新分離；同一影片、同一分析範圍的所有模型共用。重疊或相連區間會合併，每輪演唱開始後固定。區間起點包含、終點不包含，以基準音高格判定（通常 0.1 秒）。</p>
+    </details>
     <div class="button-row score-actions"><button id="sing-start" disabled type="button">從頭開始唱且評分</button><button id="finish-song" disabled type="button" class="secondary">結束並結算</button></div>
     <p id="recording-status" class="status" role="status">錄音停止後存入本機歌曲庫的「錄音」目錄；不會上傳雲端。</p>
     <div id="recording-rescue" hidden></div>
@@ -212,7 +220,7 @@
     </section>
     <section id="prepare-section" data-sing-tab="sing" tabindex="-1" class="card prepare-card">
       <div class="section-top"><h2>聲曲分離與音高旋律擷取</h2><span class="subtle">本機分析與歌曲庫</span></div>
-      <details id="prepare-settings" class="settings-fold" tabindex="-1"><summary>分離與音高設定 · 遮罩與試聽</summary>
+      <details id="prepare-settings" class="settings-fold" tabindex="-1"><summary>分離與音高設定 · 試聽</summary>
         <div class="preset-heading"><h3>新歌預設設定</h3><span class="pill">可展開進階設定調整</span></div>
         <dl class="preparation-preset">
           <div><dt>分析範圍</dt><dd>完整歌曲，最長 15 分鐘</dd></div>
@@ -243,14 +251,6 @@
         <div class="button-row"><button id="preview-vocals" class="secondary" disabled>試聽人聲</button><button id="preview-accompaniment" class="secondary" disabled>試聽伴奏</button></div>
         <div class="button-row" id="lead-preview-buttons" hidden><button id="preview-lead" class="secondary" disabled>試聽主唱</button><button id="preview-backing" class="secondary" disabled>試聽和音</button></div>
         <audio id="stem-audio" controls preload="none" hidden></audio><p id="preview-status" class="status" role="status">請先載入歌曲，才能查看試聽音軌。</p><button id="preview-build" class="secondary" type="button" hidden>補建試聽音軌</button>
-      </section>
-      <section id="mask-panel" class="settings-subsection" tabindex="-1" aria-labelledby="mask-heading"><h3 id="mask-heading">不計分區間遮罩（選用）</h3>
-        <p class="help">載入歌曲基準後，可用播放器定位樂器或誤判段落。遮罩內顯示「休息」，不計音準、進拍或完整度，也不會跳過或靜音影片。預設沒有遮罩。</p>
-        <p id="mask-song" class="help">尚未載入歌曲基準。</p>
-        <div class="mask-times"><div><label for="mask-start">起點（秒或 分:秒）</label><input id="mask-start" type="text" inputmode="decimal" placeholder="例如 0:32.5"><button id="mask-mark-start" type="button" class="secondary" disabled>目前位置設為起點</button></div><div><label for="mask-end">終點（秒或 分:秒）</label><input id="mask-end" type="text" inputmode="decimal" placeholder="例如 0:48"><button id="mask-mark-end" type="button" class="secondary" disabled>目前位置設為終點</button></div></div>
-        <div class="button-row mask-actions"><button id="mask-add" type="button" disabled>新增並保存遮罩</button><button id="mask-clear" type="button" class="secondary" disabled>清除全部遮罩</button></div>
-        <ul id="mask-list" class="mask-list"></ul><p id="mask-status" class="status" role="status">請先載入歌曲基準。</p>
-        <p class="footnote">遮罩自動保存於本機歌曲庫，不需重新分離；同一影片、同一分析範圍的所有模型共用。重疊或相連區間會合併，每輪演唱開始後固定。區間起點包含、終點不包含，以基準音高格判定（通常 0.1 秒）。</p>
       </section>
       </details>
       <div class="button-row prepare-buttons"><button id="prepare-song" type="button">準備歌曲基準</button><button id="rebuild-song" class="secondary" type="button" disabled>重新分離並覆蓋</button><button id="cancel-song" class="secondary" type="button" disabled>取消／卸載</button></div>

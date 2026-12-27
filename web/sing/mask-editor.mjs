@@ -33,6 +33,8 @@ export function createMaskEditor(options) {
       row.append(label,jump,remove); $('mask-list').append(row);
     }
     $('mask-status').textContent = !reference ? '請先載入歌曲基準。' : !options.supported() ? '本機工具需要更新並重新啟動，才能保存遮罩。' : reference.masks?.length ? `已保存 ${reference.masks.length} 段不計分區間。` : '目前沒有遮罩，依原本歌曲基準評分。';
+    const badge = $('mask-summary-count');
+    if (badge) badge.textContent = reference?.masks?.length ? `已設 ${reference.masks.length} 段` : '';
     controls();
   }
   async function commit(intervals) {

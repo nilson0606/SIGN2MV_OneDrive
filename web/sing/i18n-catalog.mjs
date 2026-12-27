@@ -462,6 +462,7 @@ export const messages = {
   "聲曲分離與音高旋律擷取": "Stem separation and pitch extraction",
   "本機分析與歌曲庫": "Local analysis and song library",
   "分離與音高設定 · 遮罩與試聽": "Separation and pitch settings · Masks and previews",
+  "分離與音高設定 · 試聽": "Separation and pitch settings · Previews",
   "新歌預設設定": "Defaults for new songs",
   "可展開進階設定調整": "Expand advanced settings to customize",
   "分析範圍": "Analysis range",
@@ -502,6 +503,7 @@ export const messages = {
   "請先載入歌曲，才能查看試聽音軌。": "Load a song to view preview stems.",
   "補建試聽音軌": "Rebuild preview stems",
   "不計分區間遮罩（選用）": "Unscored region masks (optional)",
+  "避免和聲與誤判人聲列入計分": "Exclude backing or false-detected vocals from scoring",
   "載入歌曲基準後，可用播放器定位樂器或誤判段落。遮罩內顯示「休息」，不計音準、進拍或完整度，也不會跳過或靜音影片。預設沒有遮罩。": "After loading a reference, locate instrumental or misidentified sections with the player. Masked regions show “Rest” and are excluded from pitch, timing, and completeness scores. Video is not skipped or muted. No masks are set by default.",
   "尚未載入歌曲基準。": "No song reference loaded.",
   "起點（秒或 分:秒）": "Start (seconds or min:sec)",
@@ -2069,6 +2071,7 @@ export const messages = {
 };
 
 export const templates = [
+  ["已設 {0} 段", "{0} active", []],
   ["已勾選 {0} 項：{1}", "{0} active: {1}", []],
   ["正在準備 {0} 以對齊 A／B 音量…", "Preparing {0} to match A/B loudness…", []],
   ["只顯示目前歌曲音軌（{0}／{1} 筆）", "Current track only ({0} of {1})", []],
