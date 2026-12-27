@@ -3,6 +3,12 @@
 // handles "make an MV of this song / this take" requests from the SIGN2MV shell.
 (function () {
   'use strict';
+  try {
+    const th = localStorage.getItem('sign2mv.theme');
+    document.documentElement.dataset.theme = (th === 'classic' || th === 'day') ? th : 'studio';
+  } catch (e) {
+    document.documentElement.dataset.theme = 'studio';
+  }
   // Every request that changes something carries the SIGN2MV control header.
   const nativeFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
@@ -119,20 +125,12 @@ function sign2mvTakePendingAudio(songId) {
 }
 
 async function sign2mvOpenForSong(songId, renderId, explicit) {
-  await initStudio();
-  const audio = renderId ? availableAudios.find(a => a.render_id === renderId) : null;
-  const projects = allProjects.filter(p => p.song_id === songId).sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
-  if (projects.length) {
-    await loadProject(projects[0].slug);
-    if (audio && currentProject && currentProject.audio_file !== audio.path) {
-      document.getElementById('inpAudioFile').value = audio.path;
-      await bindAndProbeAudioPath(audio.path);
-    }
-    return;
-  }
-  sign2mvPending = { songId, audio: audio ? audio.path : '' };
-  // only a 完整 MV button asks for a new project; just opening the page does not pop up a dialog
-  if (explicit) openNewProjectModal();
+  await initStudio({
+    preferSongId: songId,
+    preferRenderId: renderId || '',
+    openModalIfMissing: !!explicit,
+    reuseIfCurrent: true,
+  });
 }
 
 // [SIGN2MV] while a render runs the page is locked (Nilson's rule). Opening another song's project from another
@@ -171,7 +169,9 @@ window.addEventListener('message', (event) => {
     sign2mvOpenForSong(m.songId, m.renderId || '', m.explicit !== false).catch(e => showToast(`❌ ${e.message}`, true));
   } else if (m.type === 'sign2mv:refresh') {
     if (sign2mvRendering()) { sign2mvRefreshAfterRender = true; return; }
-    initStudio();
+    initStudio({ refreshOnly: true });
+  } else if (m.type === 'sign2mv:theme' && typeof m.theme === 'string') {
+    document.documentElement.dataset.theme = (m.theme === 'classic' || m.theme === 'day') ? m.theme : 'studio';
   }
 });
 

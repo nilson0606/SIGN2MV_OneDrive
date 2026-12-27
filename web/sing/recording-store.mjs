@@ -123,19 +123,31 @@ export class BrowserRecordingStore {
 // IndexedDB buffers an active take. Completed recordings move to the local helper.
 export class RecordingStore {
   constructor({status=()=>{}}={}){
-    this.browser=new BrowserRecordingStore();this.status=status;this.pending=Promise.resolve();this.diskRows=[];this.session=null;this.listRequest=null;
+    this.browser=new BrowserRecordingStore();this.status=status;this.pending=Promise.resolve();this.diskRows=[];this.session=null;this.listRequest=null;this.cachedInfo=null;this.infoEtag=null;
     // takes waiting here for the library must not be evicted when the browser runs short of space
     try{navigator.storage?.persist?.().catch(()=>{});}catch{}
   }
+  clearCache(){this.cachedInfo=null;this.infoEtag=null;this.listRequest=null;}
+  applyArchiveMutation(response,updater){
+    const prev=response?.headers?.get('X-Archive-Prev-ETag');
+    const next=response?.headers?.get('X-Archive-ETag');
+    if(this.cachedInfo&&this.infoEtag&&prev&&next&&prev===this.infoEtag){
+      updater(this.cachedInfo);
+      this.infoEtag=next;
+    }else{
+      this.cachedInfo=null;
+      this.infoEtag=null;
+    }
+  }
   open(){return this.browser.open();}
   serial(work){this.listRequest=null;const result=this.pending.then(work);this.pending=result.catch(()=>{});return result;}
-  async request(route,{method='GET',body,root}={}){
+  async request(route,{method='GET',body,root,headers={},allowNotModified=false}={}){
     const base='/sr';
     if(!this.session||Date.now()-this.session.time>5000){const r=await fetch(base+'/session',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw new Error('本機工具無法連接。');this.session={...await r.json(),time:Date.now()};}
     if(!this.session.features?.includes('recording-library'))throw new Error('請更新並重新啟動本機工具，才能搬存錄音。');
     const url=base+route+(root?'?root='+encodeURIComponent(root):'');
-    const r=await fetch(url,{method,headers:{'X-Karaoke-Token':this.session.token,...(body?{'Content-Type':'application/octet-stream'}:{})},body,signal:AbortSignal.timeout(body?180000:30000)});
-    if(!r.ok){if(r.status===403)this.session=null;const value=await r.json().catch(()=>({}));throw new Error(value.error||'錄音資料夾操作失敗。');}return r;
+    const r=await fetch(url,{method,cache:'no-store',headers:{'X-Karaoke-Token':this.session.token,...(body?{'Content-Type':'application/octet-stream'}:{}),...headers},body,signal:AbortSignal.timeout(body?180000:30000)});
+    if(!r.ok&&!(allowNotModified&&r.status===304)){if(r.status===403)this.session=null;const value=await r.json().catch(()=>({}));throw new Error(value.error||'錄音資料夾操作失敗。');}return r;
   }
   replaceMix(meta,blob){return this.serial(()=>this.browser.replaceMix(meta,blob));}
   // A take being recorded or finished holds the lock 'sign2mv-recording:<id>' (this tab or another one);
@@ -144,7 +156,15 @@ export class RecordingStore {
     if(!navigator.locks)return null;
     return navigator.locks.request(recordingLock(row.id),{ifAvailable:true},lock=>lock?this.browser.finalize(row):null);
   }
-  async info(){return (await this.request('/recordings')).json();}
+  async info(force=false){
+    const headers=!force&&this.cachedInfo&&this.infoEtag?{'If-None-Match':this.infoEtag}:{};
+    const r=await this.request('/recordings',{headers,allowNotModified:Boolean(headers['If-None-Match'])});
+    if(r.status===304&&this.cachedInfo)return this.cachedInfo;
+    const data=await r.json();
+    this.cachedInfo=data;
+    this.infoEtag=r.headers.get('ETag')||null;
+    return data;
+  }
   async move(meta,info){
     if(info.deleted.includes(meta.id)){await this.browser.delete(meta.id);return null;}
     let stored=info.records.find(r=>r.id===meta.id);
@@ -153,7 +173,9 @@ export class RecordingStore {
       const mix=await this.browser.blob(meta),voice=meta.rawBytes?await this.browser.blob(meta,'voice'):new Blob();
       if(mix.size!==meta.bytes||voice.size!==(meta.rawBytes||0))throw new Error('瀏覽器原始音檔不完整，未搬存也未刪除。');
       const bytes=new TextEncoder().encode(JSON.stringify(meta)),prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,bytes.length,true);
-      stored=await(await this.request('/recordings/'+meta.id,{method:'POST',body:new Blob([prefix,bytes,mix,voice]),root:info.path})).json();
+      const res=await this.request('/recordings/'+meta.id,{method:'POST',body:new Blob([prefix,bytes,mix,voice]),root:info.path});
+      stored=await res.json();
+      this.applyArchiveMutation(res,ci=>{ci.records=[stored,...ci.records.filter(r=>r.id!==stored.id)];});
     }
     if(stored.bytes!==meta.bytes||(stored.rawBytes||0)!==(meta.rawBytes||0))throw new Error('本機錄音大小與瀏覽器副本不符，保留原檔。');
     // Server commits and re-reads the complete manifest/audio sizes before replying.
@@ -165,7 +187,9 @@ export class RecordingStore {
     if(chunk&&!meta.complete)return this.browser.save(meta,chunk,index,track);
     return this.serial(async()=>{
       if(meta._archiveRoot&&!chunk){
-        const stored=await(await this.request('/recordings/'+meta.id+'/metadata',{method:'POST',body:new Blob([JSON.stringify(meta)]),root:meta._archiveRoot})).json();
+        const res=await this.request('/recordings/'+meta.id+'/metadata',{method:'POST',body:new Blob([JSON.stringify(meta)]),root:meta._archiveRoot});
+        const stored=await res.json();
+        this.applyArchiveMutation(res,ci=>{ci.records=ci.records.map(r=>r.id===stored.id?stored:r);});
         this.diskRows=this.diskRows.map(r=>r.id===meta.id?stored:r);return;
       }
       await this.browser.save(meta,chunk,index,track);
@@ -221,7 +245,9 @@ export class RecordingStore {
     let response;
     try{response=await this.request('/recordings/'+id+'/patch',{method:'POST',body:new Blob([JSON.stringify(changes)]),root:known._archiveRoot});}
     catch(error){if(this.session&&!this.session.features?.includes('recording-patch'))throw new Error('請重新啟動新版本機工具，才能把分析結果存回錄音。');throw error;}
-    const stored=await response.json();this.diskRows=this.diskRows.map(r=>r.id===id?stored:r);return stored;
+    const stored=await response.json();
+    this.applyArchiveMutation(response,ci=>{ci.records=ci.records.map(r=>r.id===stored.id?stored:r);});
+    this.diskRows=this.diskRows.map(r=>r.id===id?stored:r);return stored;
   });}
   delete(id){return this.serial(async()=>{
     const known=this.diskRows.find(r=>r.id===id);let info;
@@ -229,7 +255,10 @@ export class RecordingStore {
     // and the target on the server; rescanning every other recording adds no safety.
     if(!known)try{info=await this.info();}catch{/* Browser-only takes remain deletable offline. */}
     const disk=info?.records.find(r=>r.id===id)||known;
-    if(disk){await this.request('/recordings/'+id,{method:'DELETE',root:disk._archiveRoot});}
+    if(disk){
+      const res=await this.request('/recordings/'+id,{method:'DELETE',root:disk._archiveRoot});
+      this.applyArchiveMutation(res,ci=>{ci.records=ci.records.filter(r=>r.id!==id);if(!ci.deleted.includes(id))ci.deleted=[...ci.deleted,id];});
+    }
     await this.browser.delete(id);this.diskRows=this.diskRows.filter(r=>r.id!==id);
   });}
   async deleteAll(){const rows=await this.list();for(const row of rows)await this.delete(row.id);return rows.length;}

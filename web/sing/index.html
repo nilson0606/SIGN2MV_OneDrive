@@ -99,7 +99,7 @@
     <p id="result-title" class="score-title">尚未選定歌曲</p>
     <div class="whole-guide-control"><label for="sing-guide-mode">演唱時帶唱</label><select id="sing-guide-mode"><option value="original" selected>原唱＋伴樂（預設）</option><option value="lead">原唱＋伴樂（不含和音）</option><option value="backing">只有伴樂／和音</option></select><p class="help">開始前選擇，按「從頭開始唱且評分」套用。只有伴樂需已保存分離音軌；請戴耳機，避免原唱被麥克風收進錄音。</p></div>
     <label class="check-option"><input id="guide-mono" type="checkbox"><span>耳機單聲道（左右耳聽到一樣的聲音，適合只戴一邊耳機；分段錄音也適用）</span></label>
-    <div class="ear-switches"><span>耳機聲音</span><label class="check-option"><input id="guide-ear-left" type="checkbox" checked><span>左耳</span></label><label class="check-option"><input id="guide-ear-right" type="checkbox" checked><span>右耳</span></label><span class="ear-meters" title="唱錄頁實際送到左右耳的音量"><span>送出音量</span><span>左</span><i id="ear-meter-left"></i><span>右</span><i id="ear-meter-right"></i></span><p class="help">取消勾選＝那一耳靜音。只戴一邊時，把拿下的那邊靜音，就不會漏音進麥克風；可試左耳或右耳哪邊好唱。每次打開唱錄頁都會回到兩耳都有聲音。右邊的「送出音量」是唱錄頁實際送到左右耳的聲音，靜音的那邊應該不會動。</p><p id="windows-mono-warning" class="windows-mono-warning" role="status" hidden>⚠ Windows 的「單聲道音訊」目前開著：Windows 會把左右聲道混在一起，所以左右耳開關和「耳機單聲道」都不會有作用。要用的話，按 Win＋A → 協助工具 → 關閉「單聲道音訊」；唱完再打開，關閉 SIGN2MV 時也會提醒你。</p></div>
+    <div class="ear-switches"><span>耳機聲音</span><label class="check-option"><input id="guide-ear-left" type="checkbox" checked><span>左耳</span></label><label class="check-option"><input id="guide-ear-right" type="checkbox" checked><span>右耳</span></label><span class="ear-meters" title="唱錄頁實際送到左右耳的音量"><span>送出音量</span><span>左</span><i id="ear-meter-left"></i><span>右</span><i id="ear-meter-right"></i></span><details class="help-fold ear-help-fold"><summary>左右耳靜音與送出音量說明</summary><p class="help">取消勾選＝那一耳靜音。只戴一邊時，把拿下的那邊靜音，就不會漏音進麥克風；可試左耳或右耳哪邊好唱。每次打開唱錄頁都會回到兩耳都有聲音。右邊的「送出音量」是唱錄頁實際送到左右耳的聲音，靜音的那邊應該不會動。</p></details><p id="windows-mono-warning" class="windows-mono-warning" role="status" hidden>⚠ Windows 的「單聲道音訊」目前開著：Windows 會把左右聲道混在一起，所以左右耳開關和「耳機單聲道」都不會有作用。要用的話，按 Win＋A → 協助工具 → 關閉「單聲道音訊」；唱完再打開，關閉 SIGN2MV 時也會提醒你。</p></div>
     <div class="whole-guide-control"><label for="score-difficulty">評分難度</label><select id="score-difficulty" aria-describedby="difficulty-help"><option value="standard" selected>標準（預設）</option><option value="strict">嚴格</option><option value="relaxed">寬鬆</option></select><p id="difficulty-help" class="help"></p></div>
     <details id="recording-balance" class="whole-guide-control"><summary>人聲／伴樂音量平衡 · 與分段錄音共用</summary>
       <label class="check-option"><input id="recording-manual" type="checkbox">手動設定比例＋自動微調</label>
@@ -126,7 +126,7 @@
     <p id="take-difficulty" class="help" aria-live="polite">尚未開始演唱；每輪開始後固定難度。</p>
     <p id="score-status" class="status" role="status">準備歌曲並開啟麥克風後，按播放就開始評分。</p>
       </section>
-      <section id="segment-section" class="segment-section" aria-labelledby="segment-heading">
+      <section id="segment-section" data-sing-tab="sing" class="segment-section" aria-labelledby="segment-heading">
         <div class="section-top"><h3 id="segment-heading">正式錄音（可以分段錄）</h3><span id="segment-mode-label" class="badge">整首評分模式</span></div>
         <div class="button-row"><button id="segment-open" type="button" class="secondary" disabled>開啟錄音模式</button><button id="segment-whole" type="button" class="secondary" hidden>回整首評分</button></div>
         <p class="help">「從頭開始唱且評分」保留原本錄音與整首評分。錄音模式可邊播放邊加分界，不寫入整首分數。</p>
@@ -188,7 +188,7 @@
           <div class="button-row"><button id="segment-compose" type="button">試合完整一版</button><button id="segment-join" type="button" class="secondary">試合並聽本段接合</button></div>
           <audio id="segment-audio" controls hidden preload="metadata"></audio>
           <div class="button-row"><button id="segment-export" type="button" class="secondary" disabled>存到錄音後處理</button><button id="segment-download" type="button" class="secondary" disabled>下載試合 WAV</button></div>
-          <p class="help">單段錄音保存在分段區，試合只供暫存試聽，兩者都不加入錄音後處理。滿意後按「存到錄音後處理」，才保存完整成品供後製及 A/B。試合可加伴樂，校正預設 400 ms；原始分段錄音保留。</p>
+          <details class="help-fold"><summary>分段暫存與存到後製說明</summary><p class="help">單段錄音保存在分段區，試合只供暫存試聽，兩者都不加入錄音後處理。滿意後按「存到錄音後處理」，才保存完整成品供後製及 A/B。試合可加伴樂，校正預設 400 ms；原始分段錄音保留。</p></details>
           <div class="segment-clear"><button id="segment-delete-song-takes" type="button" class="secondary" disabled>清除此歌曲的所有分段錄音</button><p id="segment-clear-result" class="status recording-action-result" role="status" hidden></p><p class="help">只刪除目前歌曲的各段錄音版本。段落分界、其他歌曲、整首錄音與錄音後處理中的已存成品都保留。</p></div>
           </details>
     </aside>
@@ -234,7 +234,7 @@
             <label>分離模式<select id="vocal-mode"><option value="all" selected>人聲／伴奏分離（預設）</option><option value="lead">主唱／和音分離（伴樂保留原唱和音）</option></select></label>
           </div>
           <label><input id="keep-preview" type="checkbox" checked> 保留分離音軌（試聽、只有伴樂與錄音合成需要）</label>
-          <p class="help">想在「只有伴樂」時保留原唱的和音，選「主唱／和音分離」並保留音軌，再按「準備歌曲基準」。只有人聲／伴奏的舊歌需要建立這個新版本；已有主唱／和音版本可直接載入。分離模型可能誤判，先試聽主唱與和音確認。</p>
+          <details class="help-fold"><summary>主唱／和音分離說明</summary><p class="help">想在「只有伴樂」時保留原唱的和音，選「主唱／和音分離」並保留音軌，再按「準備歌曲基準」。只有人聲／伴奏的舊歌需要建立這個新版本；已有主唱／和音版本可直接載入。分離模型可能誤判，先試聽主唱與和音確認。</p></details>
           <button id="preparation-reset" type="button" class="secondary">還原分離預設</button>
           </fieldset>
         </details>
@@ -572,7 +572,7 @@
           <div><label for="post-edit-fadeIn">開頭淡入（秒）</label><input id="post-edit-fadeIn" type="number" min="0" max="30" step="0.1" value="0"></div>
           <div><label for="post-edit-fadeOut">結尾淡出（秒）</label><input id="post-edit-fadeOut" type="number" min="0" max="30" step="0.1" value="0"></div>
         </div>
-        <p class="help">淡入從保留段落的開頭開始，淡出在結尾結束；0 秒關閉，兩者合計不可超過保留長度。指定結束點會一起裁掉其後的殘響。每次從完整來源重算，不累加剪輯；重設後可恢復全段。原始歌聲及評分資料保留，重新評分仍依完整原始演唱。</p>
+        <details class="help-fold"><summary>剪輯與淡入淡出規則說明</summary><p class="help">淡入從保留段落的開頭開始，淡出在結尾結束；0 秒關閉，兩者合計不可超過保留長度。指定結束點會一起裁掉其後的殘響。每次從完整來源重算，不累加剪輯；重設後可恢復全段。原始歌聲及評分資料保留，重新評分仍依完整原始演唱。</p></details>
         <button id="post-edit-reset" type="button" class="secondary">重設剪輯與淡入淡出</button>
       </fieldset>
         <div class="stage-tools" data-stage="6">
@@ -587,7 +587,7 @@
         <button id="post-effects-reset" type="button" class="secondary">重設本組全部效果與局部編輯</button>    </div>
     <div class="button-row"><button id="post-audition-quick" type="button" class="secondary" disabled>片段試聽目前設定</button><button id="post-remix" type="button" disabled>重新合成（音量／延時／音色／剪輯）</button><button id="post-mp3" type="button" class="secondary" disabled>已存成品轉 MP3 並下載</button></div>
     <p id="post-dirty-hint" class="status" role="status" hidden></p>
-    <p class="help">重新合成會另存一筆，並保存獨立的原始歌聲與後製資料，可再次編輯或轉 MP3；原錄音保留。配樂／和音需歌曲庫中的同版本音軌。舊成品或單獨匯出的 WAV／MP3 若沒有原始歌聲及時間資料，無法直接分軌後製。選「不保存錄音」時不保留後處理資料。</p>
+    <details class="help-fold"><summary>重新合成與保留原始歌聲說明</summary><p class="help">重新合成會另存一筆，並保存獨立的原始歌聲與後製資料，可再次編輯或轉 MP3；原錄音保留。配樂／和音需歌曲庫中的同版本音軌。舊成品或單獨匯出的 WAV／MP3 若沒有原始歌聲及時間資料，無法直接分軌後製。選「不保存錄音」時不保留後處理資料。</p></details>
     <details id="recordings-panel"><summary>整首演唱與已保存成品</summary><p class="help">此清單顯示整首演唱與明確保存的完整成品；分段錄音請在分段區挑選、試聽或刪除。停止錄音後自動保存於歌曲庫下的「錄音」目錄；Chrome 與 Edge 連到同一本機工具即可共用。既有瀏覽器錄音會自動搬存，成功確認後才清除舊副本；未搬存成功仍保留在瀏覽器。直接按 YouTube 播放只評分；要錄音請按「從頭開始唱且評分」。</p><div class="button-row"><button id="recording-refresh" class="secondary" type="button">重新整理／搬存錄音</button><button id="recording-delete-all" class="secondary" type="button">刪除此清單錄音</button></div><audio id="recording-audio" controls hidden></audio><ul id="recording-list" class="library-list"></ul></details>
   </section>
     <details id="timing-section" tabindex="-1" class="card timing-card section-fold" hidden><!-- [SIGN2MV 2026-11-19] 不顯示：收音延遲改由「延遲校正」設定；程式與滑桿（設定值）保留 -->
@@ -611,8 +611,11 @@
     <details id="latency-check" data-sing-tab="setup" tabindex="-1" class="card section-fold latency-check">
       <summary><span class="step">04</span> 延遲校正 <span class="fold-caption">可略過 · 目前收音延遲 <output id="lc-current">400 ms</output></span></summary>
       <div class="fold-body">
-        <p class="help">唱歌時，你的聲音進到電腦會比歌晚一點（耳機或喇叭放出來、你聽到再唱、麥克風收進來）。這裡唱一段大家都會的《小星星》，找出這個延遲，以後評分和錄音都用它。請戴耳機；麥克風還沒開的話，按「開始校正」會自動打開（用「03 即時音高與收音」選的麥克風）。</p>
-        <p class="help">按「開始校正」後會倒數 5、4、3、2、1，接著跟著提示唱（約 30 秒）。第一句是暖身，不計分。唱名、「啦」或歌詞都可以，男生唱低八度也可以。這裡只看「進拍」分數：唱完會自動找延遲（100～500 ms，每 10 ms 一格，取進拍最高分那段的正中間），也可以改延遲再按「重新評分」比較；滿意就按「套用並結束」。</p>
+        <p class="help">戴上耳機、唱一段約 30 秒的《小星星》，自動測出收音延遲並套用。</p>
+        <details class="help-fold"><summary>校正流程與計分細節</summary>
+          <p class="help">唱歌時，你的聲音進到電腦會比歌晚一點（耳機或喇叭放出來、你聽到再唱、麥克風收進來）。這裡唱一段大家都會的《小星星》，找出這個延遲，以後評分和錄音都用它。請戴耳機；麥克風還沒開的話，按「開始校正」會自動打開（用「03 即時音高與收音」選的麥克風）。</p>
+          <p class="help">按「開始校正」後會倒數 5、4、3、2、1，接著跟著提示唱（約 30 秒）。第一句是暖身，不計分。唱名、「啦」或歌詞都可以，男生唱低八度也可以。這裡只看「進拍」分數：唱完會自動找延遲（100～500 ms，每 10 ms 一格，取進拍最高分那段的正中間），也可以改延遲再按「重新評分」比較；滿意就按「套用並結束」。</p>
+        </details>
         <label class="check-option"><input id="lc-guide" type="checkbox" checked><span>播放提示旋律</span></label>
         <div id="lc-notes" class="lc-notes" aria-hidden="true"></div>
         <div class="button-row"><button id="lc-start" type="button">開始校正</button><button id="lc-stop" type="button" class="secondary" disabled>停止</button><button id="lc-skip" type="button" class="secondary">略過</button></div>
@@ -647,8 +650,10 @@
     <details id="recording-settings" class="settings-fold" tabindex="-1"><summary>錄音設定 <span class="fold-caption">錄音內容</span></summary>
     <label for="recording-mode">演唱錄音儲存</label><select id="recording-mode"><option value="voice">歌唱者</option><option value="mix" selected>歌唱者＋配樂／和音（預設）</option><option value="off">不保存錄音</option></select>
     <p class="help">新錄音使用同步無損 WAV，保留原始歌聲供後製，檔案會比壓縮錄音大；每輪最多 30 分鐘。</p>
-    <p class="help">按「從頭開始唱且評分」，影片開始播放時同步錄音；停止收音、結束並結算或影片播完時保存。暫停／緩衝時暫停錄音。依已載入版本自動選軌：兩軌版本加入伴奏；四軌版本加入伴奏＋和音，不加入原唱主唱或全部人聲。超過音軌長度後只錄歌唱者。請戴耳機，避免原唱從喇叭漏入麥克風。</p>
-    <p class="help">錄音成品的歌聲校正使用「延遲校正」裡的收音延遲（預設＋400 ms）：停止錄音後歌聲往前移，配樂與和音不移動。原始歌聲保留，可在錄音後處理逐筆調整。</p>
+    <details class="help-fold"><summary>自動選軌與延遲校正說明</summary>
+      <p class="help">按「從頭開始唱且評分」，影片開始播放時同步錄音；停止收音、結束並結算或影片播完時保存。暫停／緩衝時暫停錄音。依已載入版本自動選軌：兩軌版本加入伴奏；四軌版本加入伴奏＋和音，不加入原唱主唱或全部人聲。超過音軌長度後只錄歌唱者。請戴耳機，避免原唱從喇叭漏入麥克風。</p>
+      <p class="help">錄音成品的歌聲校正使用「延遲校正」裡的收音延遲（預設＋400 ms）：停止錄音後歌聲往前移，配樂與和音不移動。原始歌聲保留，可在錄音後處理逐筆調整。</p>
+    </details>
     </details>
     <p class="footnote">暫停與緩衝不計分。漏唱與跳過的段落會降低分數；「整首歌曲」模式也會計入提前結束的剩餘段落。可在中途按「結束並結算」，或等影片播完自動結算。進拍分數依旋律起音估計，不是專業聲樂評鑑。</p>
     <details id="history-panel"><summary>分數紀錄 · 勾選清除</summary><label class="check-option"><input id="history-select-all" type="checkbox">全選</label><ul id="score-history" class="score-history"></ul><div class="button-row history-actions"><button id="delete-history-selected" class="secondary" type="button" disabled>清除勾選紀錄</button><button id="clear-history" class="secondary" type="button">全部清除</button></div><p id="history-status" class="help" role="status">只清除分數，不刪除演唱錄音或歌曲。</p></details>

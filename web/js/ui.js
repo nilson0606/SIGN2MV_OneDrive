@@ -21,8 +21,15 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-export function toast(message, bad = false, ms = 4500) {
+export function toast(message, bad = false, ms = 4500, action = null) {
   const box = el('div', { class: bad ? 'bad' : '' }, message);
+  if (action && action.label && typeof action.onClick === 'function') {
+    box.append(' ', el('button', {
+      type: 'button',
+      class: 'btn small primary toast-action',
+      onclick: () => { box.remove(); action.onClick(); },
+    }, action.label));
+  }
   $('#toast').append(box);
   setTimeout(() => box.remove(), ms);
 }
@@ -32,7 +39,7 @@ export function confirmDialog(message, okLabel) {
   $('#confirm-text').textContent = message;
   $('#confirm-yes').textContent = okLabel || t('common.ok');
   return new Promise((resolve) => {
-    const done = (v) => { dlg.close(); cleanup(); resolve(v); };
+    const done = (v) => { dlg.returnValue = ''; dlg.close(); cleanup(); resolve(v); };
     const yes = () => done(true);
     const no = () => done(false);
     const cancel = (e) => { e.preventDefault(); done(false); };
@@ -44,7 +51,39 @@ export function confirmDialog(message, okLabel) {
     $('#confirm-yes').addEventListener('click', yes);
     $('#confirm-no').addEventListener('click', no);
     dlg.addEventListener('cancel', cancel);
+    dlg.returnValue = '';
     dlg.showModal();
+    $('#confirm-no')?.focus();
+  });
+}
+
+export function promptDialog(message, defaultValue = '', okLabel) {
+  const dlg = $('#prompt-dialog');
+  const label = $('#prompt-label');
+  const input = $('#prompt-input');
+  const cancelBtn = $('#prompt-cancel');
+  const okBtn = $('#prompt-ok');
+  if (!dlg || typeof dlg.showModal !== 'function') {
+    return Promise.resolve(window.prompt(message, defaultValue ?? ''));
+  }
+  label.textContent = message || '';
+  input.value = defaultValue ?? '';
+  cancelBtn.textContent = t('common.cancel');
+  okBtn.textContent = okLabel || t('common.ok');
+  return new Promise((resolve) => {
+    const onCancelClick = () => dlg.close('');
+    const onClose = () => {
+      cancelBtn.removeEventListener('click', onCancelClick);
+      const val = dlg.returnValue === 'ok' ? input.value : null;
+      dlg.returnValue = '';
+      resolve(val);
+    };
+    cancelBtn.addEventListener('click', onCancelClick);
+    dlg.addEventListener('close', onClose, { once: true });
+    dlg.returnValue = '';
+    dlg.showModal();
+    input.focus();
+    input.select();
   });
 }
 
@@ -80,5 +119,7 @@ export function fmtBytes(n) {
 
 export function fmtDate(ts) {
   if (!ts) return '';
-  return new Date(ts * 1000).toLocaleString(document.documentElement.lang === 'en' ? 'en-US' : 'zh-TW');
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return new Date(n > 1e11 ? n : n * 1000).toLocaleString(document.documentElement.lang === 'en' ? 'en-US' : 'zh-TW');
 }

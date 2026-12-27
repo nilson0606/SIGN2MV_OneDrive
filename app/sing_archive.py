@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -24,6 +25,22 @@ MAX_AUDIO = 384 * 1024 * 1024
 MAX_META = 16 * 1024 * 1024
 FORMAT = "karaoke-recording-v1"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
+_REV_LOCK = threading.Lock()
+_ARCHIVE_REV: dict[str, int] = {}
+
+
+def archive_rev(root: Path) -> int:
+    key = os.path.normcase(str(Path(root).resolve()))
+    with _REV_LOCK:
+        return _ARCHIVE_REV.get(key, 0)
+
+
+def _bump_rev(root: Path) -> None:
+    key = os.path.normcase(str(Path(root).resolve()))
+    with _REV_LOCK:
+        _ARCHIVE_REV[key] = _ARCHIVE_REV.get(key, 0) + 1
 
 
 class ArchiveError(Exception):
@@ -245,6 +262,7 @@ class RecordingArchive:
             (stage / "metadata.json").write_text(json.dumps({"format": FORMAT, "recording": meta}, ensure_ascii=False),
                                                 encoding="utf-8")
             atomic_replace(stage, target, retries=20, allow_copy_fallback=False)
+            _bump_rev(self.root)
             return self.get(rec_id)
         finally:
             if stage.exists() and stage.parent == self.root and stage.name.startswith(".incoming-"):
@@ -258,6 +276,7 @@ class RecordingArchive:
                 or (meta.get("rawMime") or meta["mime"]) != (prior.get("rawMime") or prior["mime"])):
             raise ArchiveError("不能在更新成績時改寫音檔資訊。")
         self.atomic(self.dir(rec_id) / "metadata.json", json.dumps({"format": FORMAT, "recording": meta}, ensure_ascii=False))
+        _bump_rev(self.root)
         return self.get(rec_id)
 
     # [SIGN2MV] change named fields of the stored metadata only, merged with what is on disk now, so a page
@@ -318,6 +337,7 @@ class RecordingArchive:
         if d.exists() or d.is_symlink():
             self.owned(rec_id)
             shutil.rmtree(d, ignore_errors=True)
+        _bump_rev(self.root)
 
 
 def sniff_format(head: bytes) -> str | None:

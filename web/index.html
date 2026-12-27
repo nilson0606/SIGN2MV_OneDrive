@@ -24,6 +24,7 @@
     <button data-page="settings" data-i18n="nav.settings">設定</button>
   </nav>
   <div class="spacer"></div>
+  <button type="button" id="mv-progress-pill" class="badge mv-prog-pill hidden"></button>
   <span id="queue-indicator" class="badge"></span>
   <select id="lang-select" data-i18n-aria="nav.language">
     <option value="zh-TW">繁體中文</option>
@@ -39,6 +40,13 @@
 
   <!-- HOME -->
   <section class="page" id="page-home">
+    <div class="panel home-recent-panel hidden" id="home-recent-panel">
+      <div class="row home-recent-head">
+        <h2 data-i18n="home.recent" style="margin:0;flex:1">最近工作 · 一鍵繼續</h2>
+        <button type="button" class="btn small" id="home-recent-all" data-goto="library" data-i18n="home.recent_all">前往歌曲庫 ↗</button>
+      </div>
+      <div class="home-recent-list" id="home-recent-list"></div>
+    </div>
     <div class="grid">
       <div class="panel">
         <h2 data-i18n="home.status">系統狀態</h2>
@@ -69,6 +77,10 @@
           <button class="btn primary" id="new-song-btn" data-i18n="lib.add">新增歌曲</button>
         </div>
         <div class="row"><input type="text" id="song-search" data-i18n-placeholder="lib.search" style="flex:1"></div>
+        <div class="row lib-sort-row">
+          <select id="song-sort" data-i18n-aria="lib.sort_label" style="flex:1;min-width:120px"></select>
+          <select id="song-stage-filter" data-i18n-aria="lib.filter_label" style="flex:1;min-width:110px"></select>
+        </div>
         <p class="muted small" id="library-path"></p>
         <div class="row"><button class="btn small" id="open-finished" data-i18n="lib.finished_open" data-i18n-title="lib.finished_hint">📂 成品資料夾</button></div>
         <p class="muted small" id="library-usage"></p>
@@ -89,7 +101,7 @@
       <div class="row"><h2 data-i18n="jobs.title" style="margin:0;flex:1">工作佇列</h2>
         <button class="btn small" id="jobs-clear" data-i18n="jobs.clear">🧹 清除已完成</button></div>
       <p class="muted small" data-i18n="jobs.hint">顯示卡工作一次只跑一個，其他排隊；不用顯示卡的工作可以同時跑。</p>
-      <div class="row">
+      <div class="row hidden" id="jobs-demo-row">
         <span class="muted" data-i18n="jobs.demo">測試工作：</span>
         <input type="number" id="demo-seconds" value="15" min="1" max="600" style="width:80px">
         <span class="muted" data-i18n="common.seconds">秒</span>
@@ -121,9 +133,19 @@
 <dialog id="confirm-dialog">
   <p id="confirm-text"></p>
   <div class="row" style="justify-content:flex-end">
-    <button class="btn" id="confirm-no" data-i18n="common.cancel">取消</button>
-    <button class="btn danger" id="confirm-yes" data-i18n="common.ok">確定</button>
+    <button type="button" class="btn" id="confirm-no" autofocus data-i18n="common.cancel">取消</button>
+    <button type="button" class="btn danger" id="confirm-yes" data-i18n="common.ok">確定</button>
   </div>
+</dialog>
+<dialog id="prompt-dialog" aria-labelledby="prompt-label">
+  <form method="dialog" id="prompt-form">
+    <label id="prompt-label" for="prompt-input"></label>
+    <input type="text" id="prompt-input" autofocus>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" class="btn" id="prompt-cancel" data-i18n="common.cancel">取消</button>
+      <button type="submit" value="ok" class="btn primary" id="prompt-ok" data-i18n="common.ok">確定</button>
+    </div>
+  </form>
 </dialog>
 <div id="toast"></div>
 <script type="module" src="/js/main.js"></script>

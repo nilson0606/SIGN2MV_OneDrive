@@ -1,8 +1,8 @@
 // SIGN2MV web app shell: navigation, language, status, library, jobs, settings.
 import { api } from './api.js';
 import { t, setLanguage, language, errorText, onLanguageChange } from './i18n.js';
-import { $, $$, el, toast, confirmDialog, fmtBytes } from './ui.js';
-import { bus, pages, registerPage } from './app-state.js';
+import { $, $$, el, toast, confirmDialog, fmtBytes, fmtDate } from './ui.js';
+import { bus, pages, registerPage, state, selectSong } from './app-state.js';
 import { logView } from './joblog.js';
 import { stageText, queuedText, elapsedText } from './jobview.js';
 import { srvText, onServerTextReady } from './srvtext.js';
@@ -11,10 +11,14 @@ let bannerDismissed = '';   // version banner closed for this mismatch
 
 const WEB_API_LEVEL = 1;
 let status = null;
+let currentPageName = 'home';
+let mvProg = null;
+let mvProgDoneTimer = null;
 
 // ---------------- navigation ----------------
 function showPage(name) {
   if (!$(`#page-${name}`)) name = 'home';
+  currentPageName = name;
   $$('section.page').forEach((s) => s.classList.toggle('active', s.id === `page-${name}`));
   $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
   // per tab: a new start (start.bat opens a new tab) begins on the home page; reloading a tab keeps its page
@@ -43,6 +47,7 @@ $('#theme-btn').addEventListener('click', () => {
   const next = THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length];
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem('sign2mv.theme', next); } catch { /* ignore */ }
+  bus.dispatchEvent(new CustomEvent('theme-change', { detail: next }));
   updateThemeButton();
 });
 updateThemeButton();
@@ -53,12 +58,62 @@ function updateHomeImages() {
   $$('[data-home-hero]').forEach((img) => { img.src = `/img/home/${lang}/hero.jpg`; });
 }
 updateHomeImages();
-onLanguageChange(() => { updateManualLink(); renderStatus(); renderJobs(); updateThemeButton(); updateHomeImages(); });
+onLanguageChange(() => { updateManualLink(); renderStatus(); renderHomeRecent(); renderJobs(); renderMvProgressPill(); updateThemeButton(); updateHomeImages(); });
 onServerTextReady(() => renderJobs());
 $('#lang-select').addEventListener('change', async (e) => {
   setLanguage(e.target.value);
   try { await api.put('/api/settings', { language: e.target.value }); } catch (err) { toast(errorText(err), true); }
 });
+
+// ---------------- home recent work ----------------
+function renderHomeRecent() {
+  const panel = $('#home-recent-panel');
+  const list = $('#home-recent-list');
+  if (!panel || !list) return;
+  const songs = Array.isArray(state.songs) ? state.songs : [];
+  if (!songs.length) {
+    panel.classList.add('hidden');
+    list.replaceChildren();
+    return;
+  }
+  panel.classList.remove('hidden');
+  const recent = [...songs]
+    .sort((a, b) => (b.updated_at || b.created_at || 0) - (a.updated_at || a.created_at || 0))
+    .slice(0, 5);
+  const stageMeta = [
+    ['stems', 'lib.stage.stems'],
+    ['sing', 'lib.stage.sing'],
+    ['cover', 'lib.stage.cover'],
+    ['mv', 'lib.stage.mv'],
+  ];
+  list.replaceChildren(...recent.map((s) => {
+    const st = s.stages || {};
+    const dots = el('div', { class: 'stage-dots' }, ...stageMeta.map(([key, labelKey]) => {
+      const done = !!st[key];
+      const label = t(labelKey);
+      return el('span', {
+        class: 'stage-dot' + (done ? ` done ${key}` : ''),
+        title: t(done ? 'lib.stage.done' : 'lib.stage.todo', label),
+      }, label);
+    }));
+    const ts = s.updated_at || s.created_at || 0;
+    return el('div', { class: 'home-recent-row' },
+      el('div', { class: 'home-recent-main' },
+        el('div', { class: 'home-recent-top' },
+          el('button', {
+            type: 'button',
+            class: 'home-recent-title',
+            onclick: () => { selectSong(s.song_id); showPage('library'); },
+          }, s.title),
+          ts ? el('span', { class: 'muted small home-recent-time' }, fmtDate(ts)) : null),
+        dots),
+      el('div', { class: 'home-recent-actions' },
+        el('button', { type: 'button', class: 'btn small', onclick: () => { selectSong(s.song_id); bus.dispatchEvent(new CustomEvent('open-workspace', { detail: { page: 'sing', songId: s.song_id } })); } }, t('home.recent_sing')),
+        el('button', { type: 'button', class: 'btn small', onclick: () => { selectSong(s.song_id); bus.dispatchEvent(new CustomEvent('open-workspace', { detail: { page: 'mv', songId: s.song_id } })); } }, t('home.recent_mv')),
+        el('button', { type: 'button', class: 'btn small', onclick: () => { selectSong(s.song_id); bus.dispatchEvent(new CustomEvent('open-workspace', { detail: { page: 'cover', songId: s.song_id } })); } }, t('home.recent_cover'))));
+  }));
+}
+bus.addEventListener('songs', () => renderHomeRecent());
 
 // ---------------- status ----------------
 function renderStatus() {
@@ -200,6 +255,58 @@ function jobLine(j) {
   return row;
 }
 
+function renderMvProgressPill() {
+  const pill = $('#mv-progress-pill');
+  if (!pill) return;
+  if (mvProg && mvProg.active) {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(mvProg.percent) || 0)));
+    pill.textContent = mvProg.title ? t('mv.prog_pill', mvProg.title, pct) : t('mv.prog_pill_noname', pct);
+    pill.title = mvProg.stage || t('mv.prog_hint');
+    pill.classList.remove('hidden', 'succeeded');
+    pill.classList.add('running');
+    return;
+  }
+  if (mvProg && mvProg.doneBanner) {
+    pill.textContent = t('mv.prog_done_pill');
+    pill.title = mvProg.stage || t('mv.prog_done_btn');
+    pill.classList.remove('hidden', 'running');
+    pill.classList.add('succeeded');
+    return;
+  }
+  const job = jobs.find((j) => j.kind === 'mv_render' && j.status === 'running');
+  if (job) {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(job.percent) || 0)));
+    pill.textContent = job.title ? t('mv.prog_pill', job.title, pct) : t('mv.prog_pill_noname', pct);
+    pill.title = t('mv.prog_hint');
+    pill.classList.remove('hidden', 'succeeded');
+    pill.classList.add('running');
+    return;
+  }
+  pill.classList.add('hidden');
+  pill.classList.remove('running', 'succeeded');
+}
+$('#mv-progress-pill')?.addEventListener('click', () => showPage('mv'));
+bus.addEventListener('mv-progress', (e) => {
+  const d = e.detail || {};
+  const wasActive = !!(mvProg && mvProg.active);
+  if (d.active) {
+    if (mvProgDoneTimer) { clearTimeout(mvProgDoneTimer); mvProgDoneTimer = null; }
+    mvProg = { active: true, kind: d.kind || 'render', percent: d.percent, stage: d.stage, title: d.title || '' };
+  } else {
+    if (wasActive && d.completed && (d.kind === 'render' || (mvProg && mvProg.kind === 'render'))) {
+      mvProg = { active: false, doneBanner: true, stage: d.stage, title: d.title || '' };
+      if (mvProgDoneTimer) clearTimeout(mvProgDoneTimer);
+      mvProgDoneTimer = setTimeout(() => { mvProg = null; mvProgDoneTimer = null; renderMvProgressPill(); }, 8000);
+      if (currentPageName !== 'mv') {
+        toast(t('mv.prog_done_toast', d.title || 'MV'), false, 10000, { label: t('mv.prog_done_btn'), onClick: () => showPage('mv') });
+      }
+    } else {
+      mvProg = null;
+    }
+  }
+  renderMvProgressPill();
+});
+
 function renderJobs() {
   const list = $('#job-list');
   const shown = [...jobs].reverse().slice(0, 60);
@@ -208,6 +315,7 @@ function renderJobs() {
   const ind = $('#queue-indicator');
   ind.textContent = active ? t('jobs.active_n', active) : t('jobs.idle');
   ind.classList.toggle('running', active > 0);
+  renderMvProgressPill();
 }
 
 async function cancelJob(j) {
@@ -240,6 +348,11 @@ async function addDemo(lane) {
 }
 $('#demo-gpu').addEventListener('click', () => addDemo('gpu'));
 $('#demo-cpu').addEventListener('click', () => addDemo('cpu'));
+try {
+  if (new URLSearchParams(location.search).get('debug') === '1') {
+    $('#jobs-demo-row')?.classList.remove('hidden');
+  }
+} catch { /* ignore */ }
 
 // ---------------- settings ----------------
 async function loadSettings() {
@@ -274,7 +387,7 @@ $('#set-names-save').addEventListener('click', async () => {
 
 registerPage('jobs', { onShow: loadJobs });
 registerPage('settings', { onShow: loadSettings });
-registerPage('home', { onShow: () => loadStatus() });
+registerPage('home', { onShow: () => { loadStatus(); renderHomeRecent(); } });
 
 // ---------------- start ----------------
 (async function start() {

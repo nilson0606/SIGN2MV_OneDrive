@@ -5,7 +5,7 @@
 // anchors where lines were not heard at all is listened to again by Whisper (app/relisten.py).
 // keys.dictate (the library's lyric picture): 「🎧 自動聽寫歌詞」 fills the box with what Whisper heard, as a draft.
 import { api } from './api.js';
-import { el, toast } from './ui.js';
+import { el, toast, confirmDialog } from './ui.js';
 import { t, errorText } from './i18n.js';
 import { jobBox } from './jobview.js';
 
@@ -50,7 +50,7 @@ export function lyricsEditor(keys = {}) {
   // [2026-11-18] 「重新辨識」: Whisper listens to the whole song again and then, with the lyrics as they are now, to
   // the stretches whose lines are not placed. The user changed the lyrics and wanted a way to make it listen
   // again; 「自動對時間」 keeps what was heard and only listens again where lines are not placed.
-  const forceBtn = el('button', { class: 'btn small', onclick: () => { if (confirm(t('qmvl.force_ask'))) align(false, 0, true, true); } });
+  const forceBtn = el('button', { class: 'btn small', onclick: async () => { if (await confirmDialog(t('qmvl.force_ask'))) align(false, 0, true, true); } });
   const addBtn = el('button', { class: 'btn small', onclick: () => {
     const at = r2(player.currentTime || (lines.length ? lines[lines.length - 1].end : 0));
     lines.push({ start: at, end: r2(at + 3), text: t('qmvl.new_line') });
@@ -219,7 +219,7 @@ export function lyricsEditor(keys = {}) {
     if (!songId) return;
     const mine = here();
     if (!round) {
-      if (area.value.trim() && !confirm(t('qmvl.dictate_replace'))) return;
+      if (area.value.trim() && !(await confirmDialog(t('qmvl.dictate_replace')))) return;
       // the first listening separates the vocals: the same last question as for the timing
       if (!heardReady && keys.beforeAlign && !(await keys.beforeAlign('dictate'))) return;
       if (!mine()) return;
@@ -240,7 +240,7 @@ export function lyricsEditor(keys = {}) {
         return;
       }
       if (!res.lines) { status.textContent = t('qmvl.dictate_none'); return; }
-      if (area.value !== before && area.value.trim() && !confirm(t('qmvl.dictate_replace'))) { status.textContent = ''; return; }
+      if (area.value !== before && area.value.trim() && !(await confirmDialog(t('qmvl.dictate_replace')))) { status.textContent = ''; return; }
       area.value = res.text;
       status.textContent = t('qmvl.dictate_done', res.lines);
       area.focus();

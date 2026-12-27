@@ -69,6 +69,14 @@ SHIFT_MAX_S = 2.0
 SHIFT_KEEP = {"song.json", "source"}
 
 
+def _ts_seconds(val: Any) -> float:
+    try:
+        t = float(val or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return t / 1000.0 if t > 1e11 else t
+
+
 def _has_content(p: Path) -> bool:
     return p.is_file() or (p.is_dir() and any(_has_content(c) for c in p.iterdir()))
 
@@ -240,8 +248,74 @@ def router(ctx: Context) -> APIRouter:
             songs = ctx.library().list()
         except OSError:
             return err("library_unavailable", 500)
+        from .api_sing import video_id_for
+        from .renders import list_renders, saved_takes
+        takes_by_video: dict[str, list[dict[str, Any]]] = {}
+        try:
+            for take in saved_takes(ctx):
+                takes_by_video.setdefault(take["video_id"], []).append(take)
+        except OSError:
+            pass
         for s in songs:
-            s["busy"] = ctx.song_busy(s["song_id"])
+            sid = s["song_id"]
+            s["busy"] = ctx.song_busy(sid)
+            updated_at = _ts_seconds(s.get("created_at"))
+            src = s.get("source") or {}
+            sdir = ctx.library().song_dir(sid)
+            try:
+                sf = sdir / "source" / "source.json"
+                if sf.is_file():
+                    updated_at = max(updated_at, sf.stat().st_mtime)
+            except OSError:
+                pass
+            has_stems = bool(src.get("stems_provided"))
+            if not has_stems:
+                try:
+                    sd = sdir / "stems"
+                    has_stems = sd.is_dir() and any(p.is_dir() for p in sd.iterdir())
+                except OSError:
+                    has_stems = False
+            renders = list_renders(ctx, sid)
+            for rd in renders:
+                updated_at = max(updated_at, _ts_seconds(rd.get("created_at")))
+            takes = takes_by_video.get(video_id_for(sid), [])
+            for tk in takes:
+                updated_at = max(updated_at, _ts_seconds(tk.get("created")))
+            has_sing = bool(takes) or any(rd.get("kind") == "sing" for rd in renders)
+            has_cover = any(rd.get("kind") == "cover" for rd in renders)
+            has_mv = False
+            try:
+                mvd = sdir / "mv"
+                if mvd.is_dir():
+                    for pd in mvd.iterdir():
+                        if not pd.is_dir() or pd.name.startswith(("_", ".")):
+                            continue
+                        pj = pd / "project.json"
+                        if pj.is_file():
+                            updated_at = max(updated_at, pj.stat().st_mtime)
+                        outd = pd / "output"
+                        if outd.is_dir():
+                            for mp4 in outd.glob("*.mp4"):
+                                if mp4.name.endswith(".rendering.mp4"):
+                                    continue
+                                has_mv = True
+                                updated_at = max(updated_at, mp4.stat().st_mtime)
+            except OSError:
+                pass
+            try:
+                qvd = sdir / "quickmv"
+                if qvd.is_dir():
+                    for qd in qvd.iterdir():
+                        if not qd.is_dir() or qd.name == "lyrics" or qd.name.startswith(("_", ".")):
+                            continue
+                        vf = qd / "video.mp4"
+                        if vf.is_file():
+                            has_mv = True
+                            updated_at = max(updated_at, vf.stat().st_mtime)
+            except OSError:
+                pass
+            s["stages"] = {"stems": has_stems, "sing": has_sing, "cover": has_cover, "mv": has_mv}
+            s["updated_at"] = updated_at
         return {"songs": songs}
 
     @r.post("/api/songs")

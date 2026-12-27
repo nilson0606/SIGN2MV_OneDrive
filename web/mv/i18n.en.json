@@ -13,6 +13,19 @@
     "進階相片光影設定": "Advanced photo lighting",
     "歌詞與字幕": "Lyrics and subtitles",
     "極簡圖卡": "Simple cards",
+    "確認操作": "Confirm action",
+    "確定刪除勾選的專案？": "Delete selected projects?",
+    "刪除專案": "Delete projects",
+    "確定清空重置所有專案？": "Clear and reset all projects?",
+    "清空重置": "Clear and reset",
+    "確定重新對齊導演版？": "Re-align the Director board?",
+    "仍要重新對齊": "Re-align anyway",
+    "確定清空分鏡圖片？": "Clear scene images?",
+    "清空圖片": "Clear images",
+    "確定刪除勾選的分鏡照片？": "Delete selected scene photos?",
+    "刪除照片": "Delete photos",
+    "💡 一行一句貼上歌詞（支援純文字、[Scene NN] 或 [MM:SS.xx] · 展開看前奏／間奏寫法）": "💡 Paste one lyric line per row (plain text, [Scene NN], or [MM:SS.xx] · expand for intro/interlude format)",
+    "會刪除「所有」專案的設定與時間軸（含手調過的字幕時間），回到一個全新空白專案。\n各專案的分鏡照片與成品 MV 檔案會留在原資料夾（只有空白專案 new_song 的照片會清掉）。\n刪除後無法復原。": "Deletes settings and timelines for ALL projects (including hand-tuned subtitle times) and resets to one blank project.\nScene photos and finished MV files stay in their folders (only the blank project new_song's photos are cleared).\nThis cannot be undone.",
     "請先帶入歌詞": "Import lyrics first",
     "劇本與外部照片": "Script and external photos",
     "⚡ Whisper 對齊歌詞": "⚡ Align lyrics with Whisper",
@@ -1151,7 +1164,9 @@
     "插入段落": "Insert segment",
     "新增段落": "Add segment",
     "刪除段落": "Delete segment",
-    "延展尾韻": "Extend tails"
+    "延展尾韻": "Extend tails",
+    "ℹ️ 使用須知": "ℹ️ Notes",
+    "MV 工作站使用須知": "MV Studio notes"
   },
   "patterns": [
     {
@@ -3033,6 +3048,10 @@
     {
       "zh": "既有成品 MP4 是用「{0}」產出的，但你現在停在「{1}」（目前有 {2} 張照片）。\n\n確定要用目前的「{1}」重新渲染並覆蓋既有成品嗎？",
       "en": "The existing MP4 was rendered from {0}, while you are currently on {1} ({2} photos).\n\nOverwrite the existing MP4 with {1}?"
+    },
+    {
+      "zh": "即將刪除勾選的 {0} 個專案：\n\n會一起刪除：專案設定與時間軸、分鏡照片、成品 MV、專案音檔、Whisper 辨識結果、合成暫存。\n刪除後無法復原。\n（歌曲庫的原曲、唱錄與翻唱成品不會被刪）",
+      "en": "Deleting {0} selected project(s):\n\nThis removes project settings and timelines, scene photos, rendered MVs, project audio, Whisper results, and render temp files.\nThis cannot be undone.\n(Original songs, sing takes, and AI covers in the Library are kept.)"
     }
   ]
 }

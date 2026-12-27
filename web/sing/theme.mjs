@@ -1,21 +1,35 @@
 // v2：預設改成「控台」（跟 AI 翻唱的控台外觀一致）；v1 存的選擇不沿用，第一次打開一律是控台。
 const key = 'karaoke.theme.v2';
 const picker = document.getElementById('theme-select');
-const themeColors = { console: '#0b1118', current: '#070b15', warm: '#120f16' };
+const themeColors = { console: '#0b1118', current: '#070b15', warm: '#120f16', day: '#eef2f6' };
+const embedded = document.documentElement.dataset.sign2mv === '1';
+function mapShellTheme(shellTheme) {
+  if (shellTheme === 'day') return 'day';
+  if (shellTheme === 'classic') return 'current';
+  return 'console';
+}
 function applyTheme(value) {
   const theme = Object.hasOwn(themeColors, value) ? value : 'console';
   document.documentElement.dataset.theme = theme;
-  picker.value = theme;
-  document.querySelector('meta[name="theme-color"]').content = themeColors[theme];
+  if (picker && [...picker.options].some((o) => o.value === theme)) picker.value = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = themeColors[theme];
   window.dispatchEvent(new Event('karaoke-theme-change'));
 }
 let saved;
-try { saved = localStorage.getItem(key); } catch { /* Private browser settings can block storage. */ }
+try {
+  saved = embedded ? mapShellTheme(localStorage.getItem('sign2mv.theme')) : localStorage.getItem(key);
+} catch { /* Private browser settings can block storage. */ }
 applyTheme(saved);
-picker.addEventListener('change', () => {
-  applyTheme(picker.value);
-  try { localStorage.setItem(key, picker.value); } catch { /* Theme still works for this visit. */ }
-});
+if (embedded) {
+  window.addEventListener('sign2mv-theme', (e) => applyTheme(mapShellTheme(e.detail)));
+}
+if (picker) {
+  picker.addEventListener('change', () => {
+    applyTheme(picker.value);
+    try { localStorage.setItem(key, picker.value); } catch { /* Theme still works for this visit. */ }
+  });
+}
 
 // Decorative motion never reads audio or starts an audio context.
 const motionPicker = document.getElementById('motion-toggle');

@@ -3,7 +3,7 @@
 // vocal sections, volume envelopes, voice models and training.
 import { api } from './api.js';
 import { t, errorText, onLanguageChange, applyTranslations } from './i18n.js';
-import { $, el, toast, confirmDialog, fmtDate, fmtTime, fmtBytes } from './ui.js';
+import { $, el, toast, confirmDialog, promptDialog, fmtDate, fmtTime, fmtBytes } from './ui.js';
 import { logView } from './joblog.js';
 import { bus, registerPage, state, goto, mediaUrl, songById, reloadJobs } from './app-state.js';
 import { jobBox } from './jobview.js';
@@ -1069,7 +1069,7 @@ function versionItem(v, hi) {
         } catch (err) { toast(errorText(err), true); }
       } }, t('cover.tracks')),
       el('button', { class: 'btn small', onclick: async () => {
-        const title = prompt(t('cover.rename_prompt'), v.title);
+        const title = await promptDialog(t('cover.rename_prompt'), v.title, t('common.rename'));
         if (!title) return;
         try { await api.patch(`/api/cover/songs/${songId}/versions/${v.id}`, { title }); await openSong(songId); }
         catch (err) { toast(errorText(err), true); }

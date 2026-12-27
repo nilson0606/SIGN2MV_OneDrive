@@ -2058,6 +2058,14 @@ export const messages = {
   "套用 8-Bit 數位顆粒": "Applying 8-Bit crusher",
   "套用復古質感紋理": "Applying vintage FX texture",
   "關閉": "Off",
+  "左右耳靜音與送出音量說明": "Ear mute & output meter details",
+  "分段暫存與存到後製說明": "Segment drafts & saving to post-production",
+  "主唱／和音分離說明": "Lead / backing separation details",
+  "剪輯與淡入淡出規則說明": "Trim & fade rules",
+  "重新合成與保留原始歌聲說明": "Re-render & original vocal retention",
+  "戴上耳機、唱一段約 30 秒的《小星星》，自動測出收音延遲並套用。": "Put on headphones and sing ~30 s of Twinkle Twinkle Little Star to measure and apply mic latency automatically.",
+  "校正流程與計分細節": "Calibration steps & scoring details",
+  "自動選軌與延遲校正說明": "Auto track selection & latency offset details",
 };
 
 export const templates = [

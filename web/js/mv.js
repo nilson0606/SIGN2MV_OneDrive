@@ -21,17 +21,20 @@ let loaded = false;
 let ready = false;
 let pending = null;
 let busy = false;
+let iframeProgressBusy = false;
+let skipNextSongsRefresh = false;
 let tab = 'full';
 try { tab = localStorage.getItem('sign2mv.mv.tab') === 'quick' ? 'quick' : 'full'; } catch { /* storage unavailable */ }
 
-function setTab(name) {
+function setTab(name, opts = {}) {
+  const { skipLoad = false } = opts;
   tab = name === 'quick' ? 'quick' : 'full';
   try { localStorage.setItem('sign2mv.mv.tab', tab); } catch { /* ignore */ }
   tabQuick.classList.toggle('active', tab === 'quick');
   tabFull.classList.toggle('active', tab === 'full');
   quickPane.classList.toggle('hidden', tab !== 'quick');
   fullPane.classList.toggle('hidden', tab !== 'full');
-  if (tab === 'full') load();
+  if (tab === 'full') { if (!skipLoad) load(); }
   else quick.show();
 }
 function labelTabs() {
@@ -51,27 +54,45 @@ function encoderLine(it) {
 }
 
 // ------------------------------------------------------------------ full MV (iframe)
-function load() {
+function load(opts = {}) {
   if (loaded) return;
   loaded = true;
-  frame.src = `/mv/index.html?lang=${language() === 'en' ? 'en' : 'zh-TW'}`;
+  const params = new URLSearchParams({ lang: language() === 'en' ? 'en' : 'zh-TW' });
+  if (opts.songId) params.set('songId', opts.songId);
+  if (opts.renderId) params.set('renderId', opts.renderId);
+  if (opts.explicit) params.set('explicit', '1');
+  frame.src = `/mv/index.html?${params.toString()}`;
 }
 function send(message) { frame.contentWindow?.postMessage(message, location.origin); }
-function openSong(songId, renderId) {
-  load();
-  const msg = { type: 'sign2mv:mv-open', songId, renderId: renderId || '', explicit: true };   // a 完整 MV button
+function openSong(songId, renderId, explicit = true) {
+  if (!loaded) {
+    pending = null;
+    load({ songId, renderId: renderId || '', explicit });
+    return;
+  }
+  const msg = { type: 'sign2mv:mv-open', songId, renderId: renderId || '', explicit };
   if (ready) send(msg); else pending = msg;
 }
 
+function currentShellTheme() { return document.documentElement.dataset.theme || 'studio'; }
 window.addEventListener('message', (event) => {
   if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
   const m = event.data || {};
   if (m.type === 'sign2mv:mv-ready') {
     ready = true;
+    send({ type: 'sign2mv:theme', theme: currentShellTheme() });
     if (pending) { send(pending); pending = null; }
+  } else if (m.type === 'sign2mv:mv-progress') {
+    iframeProgressBusy = !!m.active;
+    bus.dispatchEvent(new CustomEvent('mv-progress', { detail: m }));
+  } else if (m.type === 'sign2mv:mv-projects-changed') {
+    skipNextSongsRefresh = true;
+    bus.dispatchEvent(new Event('reload-songs'));
+    bus.dispatchEvent(new CustomEvent('storage-changed'));
   }
 });
-frame.addEventListener('load', () => { ready = false; });
+frame.addEventListener('load', () => { ready = false; iframeProgressBusy = false; });
+bus.addEventListener('theme-change', (e) => { if (ready) send({ type: 'sign2mv:theme', theme: e.detail }); });
 
 // ------------------------------------------------------------------ quick MV
 const quick = (() => {
@@ -224,6 +245,7 @@ const quick = (() => {
   async function refreshAfterDelete() {
     if (songId) await loadSong(songId);
     if (scope === 'all') await loadAll();
+    bus.dispatchEvent(new Event('reload-songs'));
     bus.dispatchEvent(new CustomEvent('storage-changed'));
   }
 
@@ -352,17 +374,19 @@ const quick = (() => {
 // ------------------------------------------------------------------ routing
 bus.addEventListener('mv-open', (e) => {
   const d = e.detail || {};
-  goto('mv');
-  if (d.mode === 'quick') { setTab('quick'); quick.open(d.songId, d.renderId); }
-  else { setTab('full'); openSong(d.songId, d.renderId); }
+  if (d.mode === 'quick') { setTab('quick'); goto('mv'); quick.open(d.songId, d.renderId); }
+  else { setTab('full', { skipLoad: true }); openSong(d.songId, d.renderId, true); goto('mv'); }
 });
 bus.addEventListener('open-workspace', (e) => {
   if (e.detail.page !== 'mv') return;
-  goto('mv');
-  if (tab === 'quick') quick.open(e.detail.songId, 'original');
-  else openSong(e.detail.songId, '');
+  if (tab === 'quick') { goto('mv'); quick.open(e.detail.songId, 'original'); }
+  else { setTab('full', { skipLoad: true }); openSong(e.detail.songId, '', true); goto('mv'); }
 });
-bus.addEventListener('songs', () => { if (ready) send({ type: 'sign2mv:refresh' }); quick.refreshSongs(); });
+bus.addEventListener('songs', () => {
+  if (skipNextSongsRefresh) { skipNextSongsRefresh = false; }
+  else if (ready) { send({ type: 'sign2mv:refresh' }); }
+  quick.refreshSongs();
+});
 bus.addEventListener('renders-changed', () => { if (ready) send({ type: 'sign2mv:refresh' }); quick.reload(); });
 bus.addEventListener('jobs', (e) => {
   busy = (e.detail || []).some((j) => ['mv_render', 'mv_whisper', 'mv_relisten'].includes(j.kind) && ['queued', 'running'].includes(j.status));
@@ -376,12 +400,13 @@ onLanguageChange(() => {
 labelTabs();
 registerPage('mv', {
   onShow() {
-    const first = !loaded;
-    setTab(tab);
-    if (tab === 'full' && first && !pending && state.selectedSongId) {
-      pending = { type: 'sign2mv:mv-open', songId: state.selectedSongId, renderId: '', explicit: false };   // just opening the page
+    if (tab === 'full' && !loaded) {
+      setTab('full', { skipLoad: true });
+      load(state.selectedSongId ? { songId: state.selectedSongId, renderId: '', explicit: false } : {});
+    } else {
+      setTab(tab);
     }
   },
-  busy: () => busy,
+  busy: () => busy || iframeProgressBusy,
   busyText: () => t('mv.busy'),
 });

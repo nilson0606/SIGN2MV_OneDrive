@@ -1,13 +1,21 @@
 // Library page: song list, import (YouTube / file), source preview, stems and key preview.
 import { api } from './api.js';
 import { t, errorText, onLanguageChange, setText, language } from './i18n.js';
-import { $, el, toast, confirmDialog, choiceDialog, fmtDate, fmtTime, fmtBytes } from './ui.js';
+import { $, el, toast, confirmDialog, promptDialog, choiceDialog, fmtDate, fmtTime, fmtBytes } from './ui.js';
 import { bus, state, selectSong, songById, mediaUrl, reloadJobs } from './app-state.js';
 import { jobBox } from './jobview.js';
 import { lyricVideoBody } from './lyric-video.js';
 import * as align from './stem-align.js';
 
 let filter = '';
+let sortBy = 'created';
+let mvFilter = 'all';
+try {
+  const s = localStorage.getItem('sign2mv.lib.sort');
+  if (['created', 'updated', 'size', 'title'].includes(s)) sortBy = s;
+  const f = localStorage.getItem('sign2mv.lib.mvFilter');
+  if (['all', 'no_mv', 'has_mv'].includes(f)) mvFilter = f;
+} catch { /* storage unavailable */ }
 let sizes = {};   // song_id -> bytes on disk
 const expanded = new Set();   // saved-stem rows whose children are shown
 
@@ -54,25 +62,85 @@ $('#open-finished')?.addEventListener('click', () => openFinished());
 bus.addEventListener('job-finished', () => loadSizes());
 // a lyric picture became the song's picture (also when the page was reloaded while it was being made)
 bus.addEventListener('job-finished', (e) => { if (e.detail && e.detail.kind === 'lyricvideo' && e.detail.status === 'succeeded') loadSongs(); });
+bus.addEventListener('mv-progress', (e) => { if (e.detail && !e.detail.active && e.detail.completed) loadSongs(); });
 bus.addEventListener('settings', (e) => { setText($('#library-path'), 'lib.location', e.detail.library_dir || ''); });
 bus.addEventListener('song-selected', () => { renderList(); renderDetail(); });
-onLanguageChange(() => { renderList(); renderDetail(); });
+onLanguageChange(() => { renderControls(); renderList(); renderDetail(); });
+
+function renderControls() {
+  const sortSel = $('#song-sort');
+  if (sortSel) {
+    sortSel.replaceChildren(
+      el('option', { value: 'created' }, t('lib.sort_created')),
+      el('option', { value: 'updated' }, t('lib.sort_updated')),
+      el('option', { value: 'size' }, t('lib.sort_size')),
+      el('option', { value: 'title' }, t('lib.sort_title')),
+    );
+    sortSel.value = sortBy;
+  }
+  const fSel = $('#song-stage-filter');
+  if (fSel) {
+    fSel.replaceChildren(
+      el('option', { value: 'all' }, t('lib.filter_all')),
+      el('option', { value: 'no_mv' }, t('lib.filter_no_mv')),
+      el('option', { value: 'has_mv' }, t('lib.filter_has_mv')),
+    );
+    fSel.value = mvFilter;
+  }
+}
+$('#song-sort')?.addEventListener('change', (e) => {
+  sortBy = e.target.value;
+  try { localStorage.setItem('sign2mv.lib.sort', sortBy); } catch { /* ignore */ }
+  renderList();
+});
+$('#song-stage-filter')?.addEventListener('change', (e) => {
+  mvFilter = e.target.value;
+  try { localStorage.setItem('sign2mv.lib.mvFilter', mvFilter); } catch { /* ignore */ }
+  renderList();
+});
+renderControls();
 
 export function sourceBadge(s) {
   if (!s.source) return el('span', { class: 'badge failed' }, t('lib.no_source'));
   return el('span', { class: 'badge' }, t(s.source.vocals_only ? 'lib.source.vocals_only' : `lib.source.${s.source.type}`));
 }
 
+function stageDots(s) {
+  const st = s.stages || {};
+  const items = [
+    ['stems', t('lib.stage.stems')],
+    ['sing', t('lib.stage.sing')],
+    ['cover', t('lib.stage.cover')],
+    ['mv', t('lib.stage.mv')],
+  ];
+  return el('div', { class: 'stage-dots' }, ...items.map(([key, label]) => {
+    const done = !!st[key];
+    return el('span', {
+      class: 'stage-dot' + (done ? ` done ${key}` : ''),
+      title: t(done ? 'lib.stage.done' : 'lib.stage.todo', label),
+    }, label);
+  }));
+}
+
 function renderList() {
   const list = $('#song-list');
-  const songs = state.songs.filter((s) => !filter || s.title.toLowerCase().includes(filter));
+  const songs = state.songs.filter((s) => {
+    if (filter && !s.title.toLowerCase().includes(filter)) return false;
+    if (mvFilter === 'no_mv' && s.stages && s.stages.mv) return false;
+    if (mvFilter === 'has_mv' && !(s.stages && s.stages.mv)) return false;
+    return true;
+  }).slice();
+  if (sortBy === 'updated') songs.sort((a, b) => (b.updated_at || b.created_at || 0) - (a.updated_at || a.created_at || 0));
+  else if (sortBy === 'size') songs.sort((a, b) => (sizes[b.song_id] || 0) - (sizes[a.song_id] || 0));
+  else if (sortBy === 'title') songs.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), language()));
+  else songs.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   if (!songs.length) { list.replaceChildren(el('div', { class: 'empty' }, t('lib.empty'))); return; }
   list.replaceChildren(...songs.map((s) => el('div', {
     class: 'item' + (state.selectedSongId === s.song_id ? ' selected' : ''), style: 'cursor:pointer',
     onclick: () => selectSong(s.song_id),
   }, el('div', { class: 'grow' }, el('b', {}, s.title), el('div', { class: 'muted small' },
     s.source ? `${fmtTime(s.source.duration)} · ` : '', sizes[s.song_id] ? `${fmtBytes(sizes[s.song_id])} · ` : '',
-    fmtDate(s.created_at))), sourceBadge(s))));
+    fmtDate(s.created_at)), stageDots(s)), sourceBadge(s))));
 }
 
 $('#song-search').addEventListener('input', (e) => { filter = e.target.value.trim().toLowerCase(); renderList(); });
@@ -141,7 +209,7 @@ function renderDetail() {
 }
 
 async function rename(song) {
-  const title = prompt(t('lib.rename_prompt'), song.title);
+  const title = await promptDialog(t('lib.rename_prompt'), song.title, t('common.rename'));
   if (title === null) return;
   try { await api.patch(`/api/songs/${song.song_id}`, { title }); await loadSongs(); }
   catch (err) { toast(errorText(err), true); }
@@ -1101,7 +1169,7 @@ function storedCopies(song) {
       toast(t('stored.deleted', fmtBytes(res.bytes || 0)));
     } catch (err) { toast(errorText(err), true); }
     load();
-    loadSizes();
+    loadSongs();
     bus.dispatchEvent(new CustomEvent('storage-changed'));
   }
 

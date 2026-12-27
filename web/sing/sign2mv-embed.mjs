@@ -111,6 +111,7 @@ window.addEventListener('message',event=>{
   if(m.type==='sign2mv:takes-changed')refreshTakesSoon();
   // switch in place: a reload was skipped while a take was pending (almost always), so the page stayed in the old language
   if(m.type==='sign2mv:lang')setLanguage(m.lang==='en'?'en':'zh-Hant');
+  if(m.type==='sign2mv:theme'&&typeof m.theme==='string')window.dispatchEvent(new CustomEvent('sign2mv-theme',{detail:m.theme}));
 });
 // Report the loaded song and busy state so the shell can warn before leaving.
 new MutationObserver(()=>post({type:'sign2mv:sing-state',busy:busyPhase()})).observe($('player-section'),{attributes:true,attributeFilter:['data-workflow']});

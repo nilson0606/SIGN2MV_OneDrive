@@ -18,6 +18,55 @@ html[data-sign2mv] #mv-clear-all,
 html[data-sign2mv] #mv-clear-result,
 html[data-sign2mv] a[href="#local-section"] { display: none !important; }
 html[data-sign2mv] body { background: var(--bg, #0b1118); }
+/* Compact embedded chrome: SIGN2MV shell already renders brand, theme switcher, and language picker */
+html[data-sign2mv] main > header,
+html[data-sign2mv] .studio-intro { display: none !important; }
+html[data-sign2mv] main { padding-top: 10px; }
+/* Light (day) theme synced from SIGN2MV shell */
+:root[data-theme="day"], html[data-sign2mv][data-theme="day"] {
+  color-scheme: light;
+  --bg:#eef2f6; --card:#ffffff; --line:#cbd5e1; --text:#1e293b; --soft:#475569;
+  --accent:#0e7490; --warm:#b45309; --notice-bg:#e0f2fe; --notice-border:#7dd3fc;
+  --input-border:#94a3b8; --input-bg:#f8fafc; --button-text:#ffffff;
+  --secondary-border:#94a3b8; --video-bg:#e2e8f0; --placeholder-border:#94a3b8;
+  --track:#cbd5e1; --graph-bg:#f1f5f9; --beat-idle:#cbd5e1; --accent-glow:#0e749033;
+  --muted-bg:#e2e8f0; --ready-border:#0284c7; --warning-border:#d97706;
+  --inset-bg:#f8fafc; --inset-border:#cbd5e1; --icon-bg:#e0f2fe;
+  --step-border:#cbd5e1; --step-done:#0e7490; --choice-border:#0e7490;
+  --choice-bg:#e0f2fe; --library-heading:#e0f2fe; --chart-grid:#cbd5e1; --chart-label:#475569;
+}
+html[data-sign2mv][data-theme="day"] .card {
+  border-color: rgba(180, 132, 20, .45) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .08);
+}
+html[data-sign2mv][data-theme="day"] .card:focus-within {
+  border-color: rgba(161, 98, 7, .85) !important;
+  box-shadow: 0 0 0 1px rgba(161, 98, 7, .35), 0 12px 24px -8px rgba(15, 23, 42, .16);
+}
+html[data-sign2mv][data-theme="day"] button.secondary {
+  color: #1e293b; background: #ffffff; border-color: #94a3b8;
+}
+html[data-sign2mv][data-theme="day"] .section-nav {
+  background: #eef2f6f2; border-bottom-color: #cbd5e1;
+}
+html[data-sign2mv][data-theme="day"] #post-audio-box {
+  background: #f0f9ff; border-color: #0284c7; box-shadow: 0 4px 14px rgba(15, 23, 42, .08);
+}
+html[data-sign2mv][data-theme="day"] #post-ab-editor { background: var(--card); }
+html[data-sign2mv][data-theme="day"] #post-ab-editor .ab-editor-heading { background: #f8fafc; }
+html[data-sign2mv][data-theme="day"] #latency-check.card {
+  --accent:#15803d; --accent-glow:#15803d2e; --button-text:#ffffff;
+  --notice-bg:#dcfce7; --notice-border:#86efac; --choice-bg:#dcfce7; --choice-border:#16a34a;
+  background: linear-gradient(180deg, #f0fdf4, #ffffff 70%); border-color: #16a34a !important;
+}
+html[data-sign2mv][data-theme="day"] #segment-output-panel {
+  --accent:#6d28d9; --soft:#4c1d95; --text:#1e1b4b; --button-text:#ffffff;
+  --input-bg:#f5f3ff; --input-border:#a78bfa; --secondary-border:#8b5cf6;
+  background: #f5f3ff; border-color: #8b5cf6;
+}
+html[data-sign2mv][data-theme="day"] #post-dirty-hint { color: #b45309; }
+html[data-sign2mv][data-theme="day"] .sign2mv-note[data-kind="wait"] { background: #fef3c7; border-color: #d97706; color: #78350f; }
+html[data-sign2mv][data-theme="day"] .sign2mv-note[data-kind="bad"] { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; }
 /* microphone permission notice and repeated segment messages (SIGN2MV) */
 .sign2mv-note { position: sticky; top: 0; z-index: 50; margin: 0 0 8px; padding: 10px 14px; border-radius: 8px;
   font-weight: 600; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }

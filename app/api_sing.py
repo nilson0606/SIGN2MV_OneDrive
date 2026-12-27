@@ -336,11 +336,43 @@ def router(ctx: Context) -> APIRouter:
         return json_err(400, "歌曲庫位置請到 SIGN2MV 的「設定」修改。")
 
     # ------------------------------------------------------------ references
-    def ref_dir(cache_id: str) -> tuple[Path, dict[str, Any], dict[str, Any]] | None:
+    ref_meta_lock = threading.Lock()
+    ref_meta_cache: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}
+    _REF_SUMMARY_KEYS = (
+        "stems", "title", "baseTitle", "pitchShift", "keyFormant", "sourceCacheId",
+        "duration", "vocalMode", "separationModel", "pitchMethod", "separationMethod",
+        "savedAt", "sourceHash", "leadGate",
+    )
+
+    def _read_ref_summary(ref_file: Path) -> dict[str, Any] | None:
+        key = str(ref_file)
+        try:
+            st = ref_file.stat()
+        except OSError:
+            with ref_meta_lock:
+                ref_meta_cache.pop(key, None)
+            return None
+        stamp = (st.st_mtime_ns, st.st_size)
+        with ref_meta_lock:
+            hit = ref_meta_cache.get(key)
+            if hit is not None and hit[0] == stamp:
+                return dict(hit[1])
+        try:
+            raw = json.loads(ref_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(raw, dict):
+            return None
+        summary = {k: raw[k] for k in _REF_SUMMARY_KEYS if k in raw}
+        with ref_meta_lock:
+            ref_meta_cache[key] = (stamp, summary)
+        return dict(summary)
+
+    def ref_dir(cache_id: str, song: dict[str, Any] | None = None) -> tuple[Path, dict[str, Any], dict[str, Any]] | None:
         p = parse_cache_key(cache_id)
         if not p:
             return None
-        s = song_for_video(p["videoId"])
+        s = song if song is not None else song_for_video(p["videoId"])
         if not s:
             return None
         return sing_dir(s["song_id"]) / cache_id, p, s
@@ -356,8 +388,8 @@ def router(ctx: Context) -> APIRouter:
             masks = []
         return [{"start": m["start"], "end": min(m["end"], duration)} for m in masks if m["start"] < min(m["end"], duration)]
 
-    def load_reference(cache_id: str) -> dict[str, Any] | None:
-        found = ref_dir(cache_id)
+    def load_reference(cache_id: str, *, song: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        found = ref_dir(cache_id, song=song)
         if not found:
             return None
         d, p, s = found
@@ -378,27 +410,45 @@ def router(ctx: Context) -> APIRouter:
         if not auth(request):
             return json_err(403, "Session token required")
         rows = []
+        seen_files: set[str] = set()
         for vid, s in song_index().items():
-            base = sing_dir(s["song_id"])
+            song_dir = ctx.library().song_dir(s["song_id"])
+            base = song_dir / "sing"
             if not base.is_dir():
                 continue
             for d in base.iterdir():
                 if not d.is_dir() or not CACHE_RE.match(d.name):
                     continue
-                ref = load_reference(d.name)
+                p = parse_cache_key(d.name)
+                if not p:
+                    continue
+                ref_file = d / "reference.json"
+                seen_files.add(str(ref_file))
+                ref = _read_ref_summary(ref_file)
                 if not ref:
                     continue
-                song_dir = ctx.library().song_dir(s["song_id"])
-                size = sum((song_dir / rel).stat().st_size for rel in (ref.get("stems") or {}).values()
-                           if (song_dir / rel).is_file())
-                rows.append({"id": d.name, "videoId": vid, "title": ref["title"], "baseTitle": ref.get("baseTitle") or ref["title"],
+                stems = ref.get("stems") or {}
+                size = 0
+                has_preview = bool(stems)
+                for rel in stems.values():
+                    sp = song_dir / rel
+                    try:
+                        size += sp.stat().st_size
+                    except OSError:
+                        has_preview = False
+                range_seconds = p["seconds"]
+                rows.append({"id": d.name, "videoId": vid, "title": ref.get("title") or s["title"],
+                             "baseTitle": ref.get("baseTitle") or ref.get("title") or s["title"],
                              "pitchShift": ref.get("pitchShift", 0), "keyFormant": bool(ref.get("keyFormant")),
-                             "keyLegacy": d.name.endswith("_f"), "stale": reference_stale(ref, s, ref["rangeSeconds"]),
+                             "keyLegacy": d.name.endswith("_f"), "stale": reference_stale(ref, s, range_seconds),
                              "sourceCacheId": ref.get("sourceCacheId"),
-                             "seconds": ref["rangeSeconds"], "duration": ref.get("duration"), "hasPreview": ref["hasPreview"],
+                             "seconds": range_seconds, "duration": ref.get("duration"), "hasPreview": has_preview,
                              "vocalMode": ref.get("vocalMode", "all"), "separationModel": ref.get("separationModel", "demucs"),
                              "pitchMethod": ref.get("pitchMethod", "yin"), "separationMethod": ref.get("separationMethod", "single"),
                              "savedAt": ref.get("savedAt", ""), "bytes": size})
+        with ref_meta_lock:
+            for k in [k for k in ref_meta_cache if k not in seen_files]:
+                ref_meta_cache.pop(k, None)
         rows.sort(key=lambda x: x["savedAt"], reverse=True)
         return {"songs": rows}
 
@@ -607,8 +657,8 @@ def router(ctx: Context) -> APIRouter:
         force = bool(data.get("force"))
         job_id = uuid.uuid4().hex
         preview = data.get("preview", True) is not False
-        cached_ref = load_reference(key_id)
-        base_ref = load_reference(base_key) if shift else cached_ref
+        cached_ref = load_reference(key_id, song=s)
+        base_ref = load_reference(base_key, song=s) if shift else cached_ref
         base_stale = bool(base_ref) and (reference_stale(base_ref, s, seconds) or (needs_lead_gate(base_ref) and not legacy))
         if cached_ref and (reference_stale(cached_ref, s, seconds) or (needs_lead_gate(cached_ref) and not legacy)):
             cached_ref = None   # the song's audio was replaced since, or the melody still has leaked backing vocals
@@ -709,10 +759,26 @@ def router(ctx: Context) -> APIRouter:
         return {"cleared": True}
 
     # ------------------------------------------------------------ recordings archive
-    from .sing_archive import RecordingArchive, ArchiveError, export_mp3
+    from .sing_archive import RecordingArchive, ArchiveError, archive_rev, export_mp3
     archive_lock = threading.Lock()
     mp3_lock = threading.Lock()
     list_cache: dict[tuple[str, str], tuple[Any, ...]] = {}
+
+    def archive_etag(arc: RecordingArchive) -> str:
+        arc.ready()
+        try:
+            root_mtime = arc.root.stat().st_mtime_ns
+        except OSError:
+            root_mtime = 0
+        del_file = arc.root / ".deleted.json"
+        try:
+            dst = del_file.stat()
+            del_mtime, del_size = dst.st_mtime_ns, dst.st_size
+        except OSError:
+            del_mtime, del_size = 0, 0
+        rev = archive_rev(arc.root)
+        raw = f"{arc.root}|{root_mtime}|{del_mtime}|{del_size}|{rev}".encode("utf-8")
+        return f'"{hashlib.sha1(raw).hexdigest()[:20]}"'
 
     def locked(fn, *args):
         with archive_lock:
@@ -737,11 +803,19 @@ def router(ctx: Context) -> APIRouter:
             arc = archive()
             check_root(request, arc)
 
-            def build() -> tuple[bytes, list[bytes], bytes]:
-                with archive_lock:
-                    return arc.list_encoded(list_cache)
+            inm = (request.headers.get("if-none-match") or "").strip()
 
-            head, items, tail = await run_in_threadpool(build)
+            def build() -> tuple[str, bytes | None, list[bytes] | None, bytes | None]:
+                with archive_lock:
+                    etag = archive_etag(arc)
+                    if inm and inm == etag:
+                        return etag, None, None, None
+                    head, items, tail = arc.list_encoded(list_cache)
+                    return etag, head, items, tail
+
+            etag, head, items, tail = await run_in_threadpool(build)
+            if items is None:
+                return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
 
             async def stream_listing():
                 buf = bytearray(head)
@@ -756,7 +830,11 @@ def router(ctx: Context) -> APIRouter:
                 if buf:
                     yield bytes(buf)
 
-            return StreamingResponse(stream_listing(), media_type="application/json")
+            return StreamingResponse(
+                stream_listing(),
+                media_type="application/json",
+                headers={"ETag": etag, "Cache-Control": "no-cache"},
+            )
         except ArchiveError as exc:
             return json_err(400, str(exc))
 
@@ -820,18 +898,25 @@ def router(ctx: Context) -> APIRouter:
             arc = archive()
             check_root(request, arc)
             if request.method == "DELETE":
-                def delete_one() -> None:
+                def delete_one() -> tuple[str, str]:
                     with archive_lock:
+                        prev = archive_etag(arc)
                         invalidate_cache(arc, rec_id)
                         arc.delete(rec_id)
-                await run_in_threadpool(delete_one)
-                return {"deleted": True}
+                        nxt = archive_etag(arc)
+                        return prev, nxt
+                prev, nxt = await run_in_threadpool(delete_one)
+                return JSONResponse({"deleted": True}, headers={"X-Archive-Prev-ETag": prev, "X-Archive-ETag": nxt})
             tmp = await body_to_file(request, 2 * MAX_AUDIO + MAX_META + 4)
-            def import_one() -> dict[str, Any]:
+            def import_one() -> tuple[dict[str, Any], str, str]:
                 with archive_lock:
+                    prev = archive_etag(arc)
                     invalidate_cache(arc, rec_id)
-                    return arc.import_bundle(rec_id, tmp)
-            return await run_in_threadpool(import_one)
+                    stored = arc.import_bundle(rec_id, tmp)
+                    nxt = archive_etag(arc)
+                    return stored, prev, nxt
+            stored, prev, nxt = await run_in_threadpool(import_one)
+            return JSONResponse(stored, headers={"X-Archive-Prev-ETag": prev, "X-Archive-ETag": nxt})
         except ArchiveError as exc:
             return json_err(400, str(exc))
         finally:
@@ -852,22 +937,33 @@ def router(ctx: Context) -> APIRouter:
                 body = await request.body()
                 if len(body) > MAX_META:
                     raise ArchiveError("錄音資料太大。")
-                def update_meta() -> dict[str, Any]:
+                def update_meta() -> tuple[dict[str, Any], str, str]:
                     with archive_lock:
+                        prev = archive_etag(arc)
                         invalidate_cache(arc, rec_id)
-                        return arc.update(rec_id, json.loads(body.decode("utf-8")))
-                return await run_in_threadpool(update_meta)
+                        stored = arc.update(rec_id, json.loads(body.decode("utf-8")))
+                        nxt = archive_etag(arc)
+                        return stored, prev, nxt
+                stored, prev, nxt = await run_in_threadpool(update_meta)
+                return JSONResponse(stored, headers={"X-Archive-Prev-ETag": prev, "X-Archive-ETag": nxt})
             if request.method == "POST" and asset == "patch":
                 body = await request.body()
                 if len(body) > MAX_META:
                     raise ArchiveError("錄音資料太大。")
 
-                def patch() -> bytes:   # parse, merge and encode in the worker thread, not on the event loop
+                def patch() -> tuple[bytes, str, str]:   # parse, merge and encode in the worker thread, not on the event loop
                     with archive_lock:
+                        prev = archive_etag(arc)
                         invalidate_cache(arc, rec_id)
                         stored = arc.patch(rec_id, json.loads(body.decode("utf-8")))
-                    return json.dumps(stored, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-                return Response(await run_in_threadpool(patch), media_type="application/json")
+                        nxt = archive_etag(arc)
+                    return json.dumps(stored, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), prev, nxt
+                encoded, prev, nxt = await run_in_threadpool(patch)
+                return Response(
+                    encoded,
+                    media_type="application/json",
+                    headers={"X-Archive-Prev-ETag": prev, "X-Archive-ETag": nxt},
+                )
             if request.method == "POST" and asset == "mp3":
                 tmp = await body_to_file(request, MAX_AUDIO)
                 return await run_in_threadpool(locked, arc.save_mp3, rec_id, tmp)

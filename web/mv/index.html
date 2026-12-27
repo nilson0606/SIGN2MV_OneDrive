@@ -20,7 +20,63 @@
       --border: #2a3954;
       --accent-blue: #38bdf8;
       --accent-green: #22c55e;
+      color-scheme: dark;
     }
+    html[data-theme="classic"] {
+      --bg-dark: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-card: #243247;
+      --bg-input: #0f172a;
+      --gold: #fbbf24;
+      --gold-bright: #fde68a;
+      --gold-dim: #b45309;
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --accent-blue: #34d399;
+      --accent-green: #34d399;
+      color-scheme: dark;
+    }
+    html[data-theme="day"] {
+      --bg-dark: #eef2f6;
+      --bg-panel: #ffffff;
+      --bg-card: #f1f5f9;
+      --bg-input: #f8fafc;
+      --gold: #b45309;
+      --gold-bright: #92400e;
+      --gold-dim: #d97706;
+      --text-main: #1e293b;
+      --text-muted: #475569;
+      --border: #cbd5e1;
+      --accent-blue: #0e7490;
+      --accent-green: #15803d;
+      color-scheme: light;
+    }
+    html[data-theme="day"] body { background: #eef2f6; color: var(--text-main); }
+    html[data-theme="day"] .topbar { background: rgba(255, 255, 255, 0.96); border-bottom-color: rgba(180, 132, 20, 0.45); }
+    html[data-theme="day"] .panel,
+    html[data-theme="day"] .project-bar { box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); }
+    html[data-theme="day"] .proj-popover,
+    html[data-theme="day"] .mv-rule-popover,
+    html[data-theme="day"] dialog.mv-dialog,
+    html[data-theme="day"] .modal-box,
+    html[data-theme="day"] #previewPanel.preview-floating { background: #ffffff; color: #1e293b; }
+    html[data-theme="day"] dialog.mv-dialog p { color: #334155; }
+    html[data-theme="day"] .mv-dialog-danger { border-color: #dc2626; color: #b91c1c; background: #fef2f2; }
+    html[data-theme="day"] .btn { background: #f8fafc; color: #1e293b; border-color: #cbd5e1; }
+    html[data-theme="day"] .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; border-color: #b45309; }
+    html[data-theme="day"] .pill { background: #fef3c7; border-color: #d97706; color: #92400e; }
+    html[data-theme="day"] .pill.green { background: #dcfce7; border-color: #16a34a; color: #166534; }
+    html[data-theme="day"] .scene-card,
+    html[data-theme="day"] .tl-table th,
+    html[data-theme="day"] .tl-table td { background: #ffffff; color: #1e293b; border-color: #cbd5e1; }
+    html[data-theme="day"] #liveProgressPanel { background: #f8fafc; border-color: #cbd5e1; }
+    html[data-theme="day"] .save-badge.saved { background: #dcfce7; color: #166534; border-color: #16a34a; }
+    html[data-theme="day"] .save-badge.dirty { background: #fef3c7; color: #92400e; border-color: #d97706; }
+    html[data-theme="day"] .save-badge.saving { background: #e0f2fe; color: #075985; border-color: #0284c7; }
+    html[data-theme="day"] .save-badge.error { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
+    html[data-theme="day"] .proj-tab.active,
+    html[data-theme="day"] .proj-pick-item.active { background: #fef3c7; border-color: #b45309; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -34,7 +90,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 26px;
+      padding: 8px 20px;
       background: rgba(11, 16, 28, 0.94);
       border-bottom: 1px solid rgba(245, 215, 135, 0.35);
       position: sticky;
@@ -42,34 +98,57 @@
       z-index: 100;
       backdrop-filter: blur(10px);
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
     .brand-box {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
     }
     .mv-badge {
       background: var(--crimson);
       color: #fffaeb;
       border: 2px solid var(--gold);
-      padding: 4px 14px;
-      border-radius: 8px;
+      padding: 2px 10px;
+      border-radius: 7px;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 13px;
       letter-spacing: 1px;
       box-shadow: 0 2px 10px rgba(168, 38, 48, 0.5);
     }
     .brand-title {
-      font-size: 20px;
+      font-size: 16px;
       font-weight: 800;
       color: var(--gold-bright);
-      letter-spacing: 1px;
+      letter-spacing: 0.6px;
     }
     .brand-sub {
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--text-muted);
     }
+    .mv-rule-popover {
+      background: #0f172a;
+      color: var(--text-main);
+      border: 1px solid rgba(245, 215, 135, 0.55);
+      border-radius: 12px;
+      padding: 14px 16px;
+      width: min(360px, 92vw);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+    .mv-rule-popover:is(:popover-open, .\:popover-open) {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    @supports (position-area: block-end) {
+      #mvRuleInfoPopover[popover] {
+        inset: auto;
+        margin: 6px 0 0;
+        position-area: block-end span-inline-start;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      }
+    }
+    .mv-rule-popover ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
     .rule-pills {
       display: flex;
       gap: 8px;
@@ -348,6 +427,30 @@
       gap: 8px;
       flex-wrap: wrap;
       margin: 4px 0 0;
+    }
+    .mv-dialog-danger {
+      border-color: rgba(239, 68, 68, 0.75);
+      color: #fca5a5;
+    }
+    details.mv-help-fold {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    details.mv-help-fold > summary {
+      cursor: pointer;
+      user-select: none;
+      padding: 2px 0;
+      list-style: none;
+    }
+    details.mv-help-fold > summary::-webkit-details-marker { display: none; }
+    details.mv-help-fold > summary::before { content: '▸ '; color: var(--gold); font-size: 11px; }
+    details.mv-help-fold[open] > summary::before { content: '▾ '; }
+    details.mv-help-fold > div {
+      margin-top: 4px;
+      padding-left: 12px;
+      border-left: 2px solid var(--border);
+      line-height: 1.6;
     }
     #btnPinPreview[aria-pressed="true"] {
       border-color: var(--gold);
@@ -1258,11 +1361,18 @@
         <div class="brand-sub" id="boardSubtitle"></div>
       </div>
     </div>
-    <div class="rule-pills">
-      <span class="pill green">✔ 畫面不出現「AI」字樣</span>
-      <span class="pill">✔ 支援拖曳放圖＆批次放圖</span>
-      <span class="pill">✔ 支援貼上整首歌詞自動對齊</span>
-      <span class="pill">✔ 1080p 60fps（有 NVIDIA 顯示卡時硬體加速）</span>
+    <button type="button" class="btn btn-sm" id="btnRuleInfo" popovertarget="mvRuleInfoPopover">ℹ️ 使用須知</button>
+    <div id="mvRuleInfoPopover" popover="auto" class="mv-rule-popover">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <strong style="color:var(--gold-bright); font-size:14px;">MV 工作站使用須知</strong>
+        <button type="button" class="btn btn-sm" popovertarget="mvRuleInfoPopover" popovertargetaction="hide" onclick="const r=document.getElementById('mvRuleInfoPopover');if(r&&typeof r.hidePopover!=='function')r.classList.remove(':popover-open');">✕</button>
+      </div>
+      <ul>
+        <li>✔ 畫面不出現「AI」字樣</li>
+        <li>✔ 支援拖曳放圖＆批次放圖</li>
+        <li>✔ 支援貼上整首歌詞自動對齊</li>
+        <li>✔ 1080p 60fps（有 NVIDIA 顯示卡時硬體加速）</li>
+      </ul>
     </div>
   </header>
 
@@ -1804,12 +1914,14 @@
           </div>
         </div>
         <div class="lyrics-input">
-        <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">
-          💡 一行一句歌詞貼在下方（支援純文字、`[Scene 05] 歌詞` 指定照片格式、或 `[00:23.22] 歌詞` 時間碼格式）：
-          <br>🎼 前奏／間奏／尾奏請寫成 <strong style="color:var(--gold);">[Scene 01] ～ 前奏 ～</strong>、<strong style="color:var(--gold);">[Scene 07] ～ 間奏 ～</strong>、<strong style="color:var(--gold);">[Scene 20] ～ 尾奏 ～</strong>（前後一定要加 ～，半形 ~ 也可以；Scene 編號＝用哪張照片）。
-          <br>👉 前奏和尾奏可自動補上。抽圖卡後會各用專屬圖片，未放圖時才沿用相鄰歌詞的照片。
-          <br>🔢 沒寫 [Scene NN] 的行照「第幾行」對照片（前奏／間奏／尾奏行也算一張）：第 1 行＝Scene 01、第 2 行＝Scene 02……
-        </div>
+        <details class="mv-help-fold">
+          <summary>💡 一行一句貼上歌詞（支援純文字、[Scene NN] 或 [MM:SS.xx] · 展開看前奏／間奏寫法）</summary>
+          <div>
+            🎼 前奏／間奏／尾奏請寫成 <strong style="color:var(--gold);">[Scene 01] ～ 前奏 ～</strong>、<strong style="color:var(--gold);">[Scene 07] ～ 間奏 ～</strong>、<strong style="color:var(--gold);">[Scene 20] ～ 尾奏 ～</strong>（前後一定要加 ～，半形 ~ 也可以；Scene 編號＝用哪張照片）。
+            <br>👉 前奏和尾奏可自動補上。抽圖卡後會各用專屬圖片，未放圖時才沿用相鄰歌詞的照片。
+            <br>🔢 沒寫 [Scene NN] 的行照「第幾行」對照片（前奏／間奏／尾奏行也算一張）：第 1 行＝Scene 01、第 2 行＝Scene 02……
+          </div>
+        </details>
         <!-- [Claude 2026-11-15] 使用者要求：帶入歌曲庫時間、LRC 全部定錨放在歌詞框正上方 -->
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:8px;">
             <button class="btn" id="btnLibraryTimes" onclick="importLibraryTimes()" style="border-color:#34d399; color:#a7f3d0;" title="把歌曲庫裡這首歌調好的字幕時間（歌詞畫面／快速 MV 的「手動調整字幕時間」）整份帶過來，歌曲庫錨住的句子在這裡也會是定錨">
@@ -2147,6 +2259,16 @@
     </form>
   </dialog>
 
+  <!-- Reusable Native Confirmation Dialog -->
+  <dialog id="mvConfirmDialog" class="mv-dialog" aria-labelledby="mvConfirmTitle">
+    <h1 id="mvConfirmTitle">確認操作</h1>
+    <p id="mvConfirmBody"></p>
+    <form method="dialog" class="mv-dialog-actions">
+      <button type="submit" value="cancel" class="btn" id="btnMvConfirmCancel" autofocus>取消</button>
+      <button type="submit" value="ok" class="btn" id="btnMvConfirmOk">確定</button>
+    </form>
+  </dialog>
+
   <!-- New Project Modal Dialog -->
   <div id="newProjectModal" class="modal-backdrop">
     <div class="modal-box">
@@ -2402,7 +2524,7 @@
       });
     }
 
-    async function initStudio() {
+    async function initStudio(opts = {}) {
       try {
         const res = await fetch('/api/mv/projects');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2419,6 +2541,61 @@
           opt.textContent = `[${a.folder}] ${a.name} (${a.size_mb} MB)`;
           sel.appendChild(opt);
         });
+
+        if (opts.refreshOnly) {
+          renderProjectTabs();
+          sign2mvFillAudioSelect();
+          if (currentSlug && !allProjects.some(p => p.slug === currentSlug)) {
+            if (allProjects.length > 0) {
+              currentSlug = allProjects[0].slug;
+              await loadProject(currentSlug);
+            } else {
+              currentSlug = '';
+              currentProject = null;
+              updateAudioProbeUI(null, '');
+            }
+          }
+          return;
+        }
+
+        if (opts.preferSongId) {
+          const matches = allProjects
+            .filter(p => p.song_id === opts.preferSongId)
+            .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+          const audio = opts.preferRenderId ? availableAudios.find(a => a.render_id === opts.preferRenderId) : null;
+          if (matches.length > 0) {
+            const targetSlug = matches[0].slug;
+            const alreadyLoaded = !!(opts.reuseIfCurrent && currentProject && currentProject.slug === targetSlug);
+            if (!alreadyLoaded) {
+              currentSlug = targetSlug;
+              renderProjectTabs();
+              await loadProject(currentSlug);
+            } else {
+              renderProjectTabs();
+              sign2mvFillAudioSelect();
+            }
+            if (audio && currentProject && currentProject.audio_file !== audio.path) {
+              document.getElementById('inpAudioFile').value = audio.path;
+              await bindAndProbeAudioPath(audio.path);
+            }
+            return;
+          }
+          sign2mvPending = { songId: opts.preferSongId, audio: audio ? audio.path : '' };
+          if (!currentProject && allProjects.length > 0) {
+            currentSlug = allProjects[0].slug;
+            renderProjectTabs();
+            await loadProject(currentSlug);
+          } else if (!allProjects.length) {
+            renderProjectTabs();
+            updateAudioProbeUI(null, '');
+          } else {
+            renderProjectTabs();
+          }
+          if (opts.openModalIfMissing && typeof openNewProjectModal === 'function') {
+            openNewProjectModal();
+          }
+          return;
+        }
 
         if (allProjects.length > 0) {
           if (!currentSlug || !allProjects.some(p => p.slug === currentSlug)) {
@@ -2785,6 +2962,12 @@
       _syncFloatingPreview();
     }
 
+    function notifyParentMvProjectsChanged() {
+      if (window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ type: 'sign2mv:mv-projects-changed' }, location.origin); } catch (e) {}
+      }
+    }
+
     async function deleteSelectedProjects() {
       if (selectedProjectSlugs.size === 0) {
         showToast('請先在左上角專案按鈕旁打勾要刪除的專案！', true);
@@ -2792,7 +2975,11 @@
       }
       const slugsArr = Array.from(selectedProjectSlugs);
       // [Claude 2026-10-26] 原本沒有確認，按一下就刪
-      if (!confirm(`確定要刪除勾選的 ${slugsArr.length} 個專案嗎？\n\n會一起刪除：專案設定與時間軸、分鏡照片、成品 MV、專案音檔、Whisper 辨識結果、合成暫存。\n刪除後無法復原。\n（歌曲庫的原曲、唱錄與翻唱成品不會被刪）`)) return;
+      if (!(await mvConfirmDialog(
+        '確定刪除勾選的專案？',
+        `即將刪除勾選的 ${slugsArr.length} 個專案：\n\n會一起刪除：專案設定與時間軸、分鏡照片、成品 MV、專案音檔、Whisper 辨識結果、合成暫存。\n刪除後無法復原。\n（歌曲庫的原曲、唱錄與翻唱成品不會被刪）`,
+        { okLabel: '刪除專案', danger: true }
+      ))) return;
       const res = await fetch('/api/mv/projects/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2807,6 +2994,7 @@
         if (busy.length) showToast(`⚠️ 已刪除 ${data.deleted.length} 個專案。有 ${busy.length} 個還在工作（輸出、AI 繪圖或辨識），沒有刪：${busy.join(', ')}`, true);
         else showToast(`🗑️ 已刪除 ${data.deleted.length} 個專案：${data.deleted.join(', ')}`);
         await initStudio();
+        if (data.deleted && data.deleted.length) notifyParentMvProjectsChanged();
       }
     }
 
@@ -3863,9 +4051,24 @@
     let progressPollTimer = null;
     let isPollingProgress = false;
     let activeAbortController = null;
+    let lastMvProgressKind = 'task';
+    let lastSentMvProgressSig = '';
+
+    function notifyParentMvProgress(payload) {
+      if (window.parent === window) return;
+      try {
+        window.parent.postMessage(Object.assign({ type: 'sign2mv:mv-progress' }, payload), location.origin);
+      } catch (e) {}
+    }
 
     function startProgressPolling(initialTitle = '⏳ 正在執行任務...', inlineBoxId = null) {
       isPollingProgress = true;
+      lastMvProgressKind = isRenderingInProgress ? 'render' : 'task';
+      lastSentMvProgressSig = '';
+      notifyParentMvProgress({
+        active: true, kind: lastMvProgressKind, percent: 2, stage: initialTitle,
+        detail: '', title: currentProject?.title || '', slug: currentSlug || ''
+      });
       const panel = document.getElementById('liveProgressPanel');
       panel.style.display = 'flex';
       document.getElementById('progStageTitle').textContent = initialTitle;
@@ -3909,6 +4112,15 @@
             document.getElementById('progBarFill').style.width = `${pct}%`;
             document.getElementById('progDetailText').textContent = det;
             document.getElementById('progElapsed').textContent = `已耗時 ${elp}s`;
+            const sig = `${p.active ? 1 : 0}|${pct}|${stg}`;
+            if (sig !== lastSentMvProgressSig) {
+              lastSentMvProgressSig = sig;
+              notifyParentMvProgress({
+                active: !!p.active, kind: lastMvProgressKind, percent: pct,
+                stage: stg, detail: det, elapsed: elp,
+                title: currentProject?.title || '', slug: currentSlug || ''
+              });
+            }
             if (inlineBoxId && p.active && isPollingProgress) {
               setInlineStatus(inlineBoxId, 'work', `
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
@@ -3946,6 +4158,12 @@
       if (finalDetail) {
         document.getElementById('progDetailText').textContent = finalDetail;
       }
+      lastSentMvProgressSig = '';
+      notifyParentMvProgress({
+        active: false, kind: lastMvProgressKind, percent: completed ? 100 : 0,
+        stage: finalStage, detail: finalDetail, completed: !!completed,
+        title: currentProject?.title || '', slug: currentSlug || ''
+      });
     }
 
     async function forceAbortAndFallbackTimeline() {
@@ -4042,7 +4260,11 @@
 
     async function resetCleanWorkspace() {
       // [Claude 2026-10-26] 原本沒有確認，一鍵刪掉所有專案設定
-      if (!confirm('確定要清空重置嗎？\n\n會刪除「所有」專案的設定與時間軸（含手調過的字幕時間），回到一個全新空白專案。\n各專案的分鏡照片與成品 MV 檔案會留在原資料夾（只有空白專案 new_song 的照片會清掉）。\n刪除後無法復原。')) return;
+      if (!(await mvConfirmDialog(
+        '確定清空重置所有專案？',
+        '會刪除「所有」專案的設定與時間軸（含手調過的字幕時間），回到一個全新空白專案。\n各專案的分鏡照片與成品 MV 檔案會留在原資料夾（只有空白專案 new_song 的照片會清掉）。\n刪除後無法復原。',
+        { okLabel: '清空重置', danger: true }
+      ))) return;
       try {
         const res = await fetch('/api/mv/reset_clean', { method: 'POST' });
         const data = await res.json();
@@ -4063,7 +4285,11 @@
 
     async function applyPastedLyrics(mode, forceWhisper = false, confirmed = false) {
       if (!confirmed && mode !== 'replace_text_only' && syncedDirector() &&
-          !confirm('導演劇本已有歌詞和時間。繼續會重新對齊目前的導演版，可能改變間奏和配圖。要繼續嗎？')) return false;
+          !(await mvConfirmDialog(
+            '確定重新對齊導演版？',
+            '導演劇本已有歌詞和時間。繼續會重新對齊目前的導演版，可能改變間奏和配圖。要繼續嗎？',
+            { okLabel: '仍要重新對齊', danger: true }
+          ))) return false;
       if (!currentProject) {
         await initStudio();
       }
@@ -6699,6 +6925,33 @@
       showToast('⏹️ 渲染已手動終止，所有按鈕已恢復操作！');
     }
 
+    async function mvConfirmDialog(title, body, opts = {}) {
+      const { okLabel = '確定', cancelLabel = '取消', danger = true } = opts;
+      const dlg = document.getElementById('mvConfirmDialog');
+      if (!dlg || typeof dlg.showModal !== 'function') {
+        return window.confirm(title ? `${title}\n\n${body}` : body);
+      }
+      document.getElementById('mvConfirmTitle').textContent = title || '確認操作';
+      document.getElementById('mvConfirmBody').textContent = body || '';
+      const cancelBtn = document.getElementById('btnMvConfirmCancel');
+      const okBtn = document.getElementById('btnMvConfirmOk');
+      cancelBtn.textContent = cancelLabel;
+      okBtn.textContent = okLabel;
+      okBtn.classList.toggle('mv-dialog-danger', !!danger);
+      dlg.returnValue = '';
+      const choice = await new Promise((resolve) => {
+        const onClose = () => {
+          const val = dlg.returnValue;
+          dlg.returnValue = '';
+          resolve(val);
+        };
+        dlg.addEventListener('close', onClose, { once: true });
+        dlg.showModal();
+        (danger ? cancelBtn : okBtn).focus();
+      });
+      return choice === 'ok';
+    }
+
     async function confirmBoardBeforeRender() {
       if (!currentProject) return true;
       const activeBoard = currentProject.director_plan ? 'director' : 'simple';
@@ -6975,6 +7228,11 @@
       _syncFloatingPreview();
       updateUndoRedoUi();
 
+      const rPop = document.getElementById('mvRuleInfoPopover');
+      const rBtn = document.getElementById('btnRuleInfo');
+      if (rPop && rBtn && typeof rPop.showPopover !== 'function') {
+        rBtn.addEventListener('click', () => rPop.classList.toggle(':popover-open'));
+      }
       const adz = document.getElementById('audioDropZone');
       if (adz) {
         adz.addEventListener('dragover', (e) => {
@@ -8098,9 +8356,13 @@
 
     async function clearAllSceneImages() {
       if (!currentSlug) return;
-      const confirmed = confirm(currentProject.director_plan
-        ? '確定清空導演版的分鏡圖片？劇本時間和極簡版都會保留。'
-        : '確定清空極簡版的所有分鏡圖片並重置這一版的對齊時間？導演版會保留。');
+      const confirmed = await mvConfirmDialog(
+        '確定清空分鏡圖片？',
+        currentProject.director_plan
+          ? '確定清空導演版的分鏡圖片？劇本時間和極簡版都會保留。'
+          : '確定清空極簡版的所有分鏡圖片並重置這一版的對齊時間？導演版會保留。',
+        { okLabel: '清空圖片', danger: true }
+      );
       if (!confirmed) return;
 
       try {
@@ -8162,7 +8424,11 @@
     async function deleteScenesShift(sceneIds) {
       const ids = [...new Set(sceneIds)].sort((a, b) => a - b);
       const names = ids.map(n => `Scene ${String(n).padStart(2, '0')}`).join('、');
-      if (!confirm(`刪除 ${names} 的照片？\n\n後面的照片會往前補號，時間軸不會清空：每句歌詞還是配原本的照片，用到被刪照片的那幾句改用前一句的照片。`)) return;
+      if (!(await mvConfirmDialog(
+        '確定刪除勾選的分鏡照片？',
+        `刪除 ${names} 的照片？\n\n後面的照片會往前補號，時間軸不會清空：每句歌詞還是配原本的照片，用到被刪照片的那幾句改用前一句的照片。`,
+        { okLabel: '刪除照片', danger: true }
+      ))) return;
       try {
         const data = await postSceneOp('/api/mv/scenes/delete_shift', { slug: currentSlug, scene_ids: ids, project: currentProject });
         applySceneShiftResult(data, n => { let m = n; for (const d of [...ids].sort((a, b) => b - a)) { if (m > d) m -= 1; else if (m === d) m = Math.max(1, d - 1); } return m; });
@@ -8368,6 +8634,7 @@
           closeNewProjectModal();
           currentSlug = data.project.slug;
           await initStudio();
+          notifyParentMvProjectsChanged();
           setInlineStatus('step2StatusBox', 'ok', sceneCount
             ? `🎉 已建立《${title}》專案（${sceneCount} 個分鏡槽位）！請確認「🎵 母帶音源」的音檔，並於「🖼️ 分鏡照片」放入分鏡圖。`
             : `🎉 已建立《${title}》專案！請確認「🎵 母帶音源」的音檔，再到「📝 歌詞／字幕區」貼歌詞對齊：每一句會自動有一格照片卡片。`);
@@ -8383,7 +8650,13 @@
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => { initStudio().then(resumeRunningRender).then(() => window.sign2mvReady && window.sign2mvReady()); });
+    window.addEventListener('DOMContentLoaded', () => {
+      const qp = new URLSearchParams(location.search);
+      const initOpts = qp.get('songId')
+        ? { preferSongId: qp.get('songId'), preferRenderId: qp.get('renderId') || '', openModalIfMissing: qp.get('explicit') === '1' }
+        : {};
+      initStudio(initOpts).then(resumeRunningRender).then(() => window.sign2mvReady && window.sign2mvReady());
+    });
   </script>
   <!-- [SIGN2MV GPU] Director JSON import / export modal -->
   <div id="directorModal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.78); z-index:9990; align-items:center; justify-content:center; padding:18px;" onclick="if (event.target === this) closeDirectorModal()">

@@ -28,6 +28,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from functools import lru_cache
@@ -432,9 +433,24 @@ def save_project_dict(proj: Dict[str, Any], *, new_storyboard: bool = False) -> 
 
 
 # ==== probe ====
+_PROBE_LOCK = threading.Lock()
+_PROBE_CACHE: "OrderedDict[Tuple[str, int, int], Dict[str, Any]]" = OrderedDict()
+_PROBE_CACHE_MAX = 512
+
+
 def probe_media_file(filepath: str) -> Dict[str, Any]:
-    if not filepath or not os.path.exists(filepath):
+    if not filepath:
         return {"exists": False}
+    try:
+        st = os.stat(filepath)
+    except OSError:
+        return {"exists": False}
+    cache_key = (os.path.normcase(os.path.abspath(filepath)), st.st_mtime_ns, st.st_size)
+    with _PROBE_LOCK:
+        hit = _PROBE_CACHE.get(cache_key)
+        if hit is not None:
+            _PROBE_CACHE.move_to_end(cache_key)
+            return dict(hit)
     cmd = [
         FFPROBE, "-v", "quiet", "-print_format", "json",
         "-show_format", "-show_streams", filepath
@@ -475,6 +491,11 @@ def probe_media_file(filepath: str) -> Dict[str, Any]:
                     info["has_bgm"] = bool(intro_rms >= 120.0)
             except Exception:
                 pass
+        with _PROBE_LOCK:
+            _PROBE_CACHE[cache_key] = dict(info)
+            _PROBE_CACHE.move_to_end(cache_key)
+            while len(_PROBE_CACHE) > _PROBE_CACHE_MAX:
+                _PROBE_CACHE.popitem(last=False)
         return info
     except Exception as e:
         return {"exists": True, "path": filepath, "error": str(e)}

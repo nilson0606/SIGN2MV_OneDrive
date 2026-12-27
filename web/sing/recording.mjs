@@ -325,7 +325,7 @@ export function createSingerRecorder(options) {
     const button=$('recording-delete-all');button.disabled=true;
     try{await stop();options.pausePlayer();clearPreview();post.clearAudio();let deleted=0;for(const row of rows){await store.delete(row.id);status(`正在清除後處理錄音：${++deleted}／${rows.length} 筆…`);}await render();status(`已刪除 ${rows.length} 筆錄音及其後處理資料；待確認錄音與分段素材保留。`);}catch(error){status('未全部刪除：'+error.message);}finally{button.disabled=false;}
   });
-  $('recording-refresh').addEventListener('click',()=>render().catch(error=>status(error.message)));
+  $('recording-refresh').addEventListener('click',()=>{store.clearCache();render().catch(error=>status(error.message));});
   $('recording-mode').addEventListener('change',()=>{ controls(); try { localStorage.setItem('karaoke.recording-mode.v1',$('recording-mode').value); } catch {} status($('recording-mode').value === 'off' ? '不保存錄音；「從頭開始唱且評分」只評分不錄音。' : '按「從頭開始唱且評分」後自動錄製；停止收音、結算或播完時保存。'); });
   for(const id of ['recording-manual','recording-voice-level','recording-backing-level']) $(id).addEventListener('input',()=>{
     setBalanceSettings(balanceSettings());

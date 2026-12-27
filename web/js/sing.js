@@ -27,11 +27,13 @@ function openSong(songId) {
   else pendingSong = songId;
 }
 
+function currentShellTheme() { return document.documentElement.dataset.theme || 'studio'; }
 window.addEventListener('message', (event) => {
   if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
   const m = event.data || {};
   if (m.type === 'sign2mv:sing-ready') {
     ready = true;
+    send({ type: 'sign2mv:theme', theme: currentShellTheme() });
     if (pendingSong) { send({ type: 'sign2mv:select-song', songId: pendingSong }); pendingSong = null; }
   } else if (m.type === 'sign2mv:sing-state') {
     busy = !!m.busy;
@@ -41,6 +43,7 @@ window.addEventListener('message', (event) => {
   }
 });
 frame.addEventListener('load', () => { ready = false; });
+bus.addEventListener('theme-change', (e) => { if (ready) send({ type: 'sign2mv:theme', theme: e.detail }); });
 
 bus.addEventListener('open-workspace', (e) => {
   if (e.detail.page !== 'sing') return;

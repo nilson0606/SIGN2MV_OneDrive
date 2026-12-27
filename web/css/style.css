@@ -180,7 +180,11 @@ audio { width: 100%; height: 34px; }
 .banner.info { background: var(--badge-run); border: 1px solid var(--accent-dim); color: var(--accent); }
 .banner.bad { background: var(--badge-bad); border: 1px solid var(--bad); color: var(--bad); }
 dialog { background: linear-gradient(var(--panel-hi), var(--panel)); color: var(--text); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.45); max-width: 560px; }
-dialog::backdrop { background: rgba(0,0,0,.55); }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: rgba(0,0,0,.55); overflow: hidden; overscroll-behavior: contain; }
+#prompt-dialog form { display: flex; flex-direction: column; gap: 12px; min-width: min(360px, 82vw); }
+#prompt-label { white-space: pre-line; font-weight: 600; }
+#prompt-input { width: 100%; }
 #toast { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
 #toast div { background: var(--toast-bg); color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 9px 14px; border-radius: 8px; max-width: 420px; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
 #toast div.bad { border-left-color: var(--bad); }
@@ -433,3 +437,41 @@ html[data-theme="day"] { --gold-edge: rgba(180, 132, 20, .55); --gold-edge-hi: r
 .cpk-knob { position: absolute; top: -4px; width: 10px; height: 24px; border: 2px solid #fff; border-radius: 4px;
             box-shadow: 0 0 0 1px #000; transform: translateX(-50%); pointer-events: none; }
 .cpk-hex { width: 96px; font-family: monospace; }
+
+/* ---------- cross-page MV progress pill & toast action ---------- */
+.mv-prog-pill {
+  cursor: pointer; border: 1px solid var(--accent-dim); font-variant-numeric: tabular-nums;
+  background: var(--badge-run); color: var(--text); font-family: inherit;
+}
+.mv-prog-pill.succeeded { background: var(--badge-ok); border-color: var(--ok); color: var(--hl-ok); }
+.mv-prog-pill:hover { border-color: var(--accent); }
+#toast > div .toast-action { margin-left: 8px; vertical-align: middle; }
+
+/* ---------- library sort & stage indicators ---------- */
+.lib-sort-row select { padding: 5px 8px; font-size: .88em; }
+.stage-dots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.stage-dot {
+  font-size: 10.5px; line-height: 1.2; padding: 2px 6px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--panel); opacity: .55;
+}
+.stage-dot.done { opacity: 1; border-color: var(--ok); color: var(--hl-ok); background: var(--badge-ok); font-weight: 600; }
+.stage-dot.done.mv { border-color: var(--gold); color: var(--gold); background: var(--badge-warn); }
+
+/* ---------- home recent work panel ---------- */
+.home-recent-panel { margin-bottom: 16px; }
+.home-recent-head { align-items: center; margin-bottom: 10px; }
+.home-recent-list { display: flex; flex-direction: column; gap: 8px; }
+.home-recent-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 9px 12px; border-radius: 10px; background: var(--panel-lo);
+  border: 1px solid var(--line); transition: border-color .15s ease;
+}
+.home-recent-row:hover { border-color: var(--accent-dim); }
+.home-recent-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.home-recent-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.home-recent-title {
+  background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 600;
+  cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.home-recent-title:hover, .home-recent-title:focus-visible { color: var(--accent); text-decoration: underline; }
+.home-recent-actions { display: flex; flex-wrap: wrap; gap: 6px; }
