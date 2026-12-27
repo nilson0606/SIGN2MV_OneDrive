@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.3.0 (2026-12-27)
+
+Update: copy the files over as in *Updating* in the README. No need to re-run `install.bat`.
+
 ### Added
 - **Sing unscored-region mask panel moved to scoring section** (`web/sing/index.html`, `web/sing/mask-editor.mjs`, `web/sing/style.css`, `web/sing/i18n-catalog.mjs`, `tests/test_ui_ux_improvements.py`): moved `#mask-panel` (`不計分區間遮罩（選用）`) out of `#prepare-settings` into `#score-section` as a collapsed-by-default `<details>` card with a live `已設 N 段` count badge and `避免和聲與誤判人聲列入計分` hint (preserving all existing saved masks).
 - **MV jump & library loading speedup** (`tests/test_ui_ux_improvements.py`):
