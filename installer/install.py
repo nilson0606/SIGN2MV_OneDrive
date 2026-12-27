@@ -64,11 +64,23 @@ def load_state() -> dict:
         return {"steps": {}}
 
 
+def replace_file(src: Path, dst: Path) -> None:
+    """os.replace that waits while OneDrive or an antivirus holds the file."""
+    for attempt in range(40):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == 39:
+                raise
+            time.sleep(0.25)
+
+
 def save_state(state: dict) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    os.replace(tmp, STATE_FILE)
+    replace_file(tmp, STATE_FILE)
 
 
 def step_key(*parts) -> str:
@@ -117,6 +129,9 @@ def download(url: str, dest: Path, sha256: str | None = None, size: int | None =
     for attempt in range(1, attempts + 1):
         try:
             have = part.stat().st_size if part.exists() else 0
+            if size is not None and have > size:
+                part.unlink()   # more than the whole file: not this file
+                have = 0
             req = urllib.request.Request(url, headers={"User-Agent": "SIGN2MV-installer"})
             if have:
                 req.add_header("Range", f"bytes={have}-")
@@ -142,23 +157,31 @@ def download(url: str, dest: Path, sha256: str | None = None, size: int | None =
             if total and part.stat().st_size < total:
                 raise InstallError("incomplete download")
             if size is not None and part.stat().st_size != size:
+                if part.stat().st_size > size:
+                    part.unlink(missing_ok=True)
                 raise InstallError(f"size mismatch: got {part.stat().st_size}, expected {size}")
             if sha256 and sha256_of(part) != sha256:
                 part.unlink(missing_ok=True)
                 raise InstallError("checksum mismatch (file corrupted or changed upstream)")
-            os.replace(part, dest)
+            replace_file(part, dest)
             log(f"  downloaded {dest.name} ({dest.stat().st_size / 1048576:.1f} MB)")
             return dest
         except urllib.error.HTTPError as exc:
             if exc.code in (403, 404, 410):   # the file is not there: retrying cannot help
                 part.unlink(missing_ok=True)
                 raise InstallError(f"not found ({exc.code}): {url}") from exc
+            if exc.code == 416:   # nothing after what is here: the part was complete already, or it is another file
+                if sha256 and part.is_file() and sha256_of(part) == sha256 and (size is None or part.stat().st_size == size):
+                    replace_file(part, dest)
+                    log(f"  downloaded {dest.name} ({dest.stat().st_size / 1048576:.1f} MB)")
+                    return dest
+                part.unlink(missing_ok=True)
+                log("  the partial download did not fit; starting over")
+                continue
             log(f"  attempt {attempt}/{attempts} failed: {exc}")
             time.sleep(min(30, 3 * attempt))
         except (urllib.error.URLError, OSError, InstallError) as exc:
             log(f"  attempt {attempt}/{attempts} failed: {exc}")
-            if isinstance(exc, InstallError) and "checksum" in str(exc):
-                pass
             time.sleep(min(30, 3 * attempt))
     raise InstallError(f"could not download {url}")
 
@@ -556,6 +579,9 @@ def main() -> int:
         "torch": sc.get("torch"),
         "applio_torch": sc.get("applio_torch"),
         "c_drive_delta_bytes": delta,
+        # what the MV page asks before offering local pictures and the graphics-card render
+        **{k: sc[k] for k in ("gpu_mv_render", "opengl_renderer", "mediapipe_ok", "cinema_depth_model",
+                              "cinema_face_model", "nvenc_listed") if k in sc},
         "finished_at": time.time(),
         "sucial": bool(state.get("sucial_accepted")),
     }

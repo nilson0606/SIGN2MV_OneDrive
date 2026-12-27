@@ -8,7 +8,6 @@ song.json, so no tool ever has to deal with non-ASCII paths.
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 import shutil
@@ -106,6 +105,9 @@ class Library:
         if not self.songs_dir.is_dir():
             return 0
         for entry in self.songs_dir.iterdir():
+            if entry.name.endswith(".deleting"):   # a song the user deleted; some file was in use then
+                shutil.rmtree(entry, ignore_errors=True)
+                continue
             target = entry / "source"
             try:
                 # source.old, or source.old.<id> when a leftover source.old could not be removed

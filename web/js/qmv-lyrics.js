@@ -164,17 +164,21 @@ export function lyricsEditor(keys = {}) {
   // round: how many Whisper jobs this press has waited for (the first listening, then one listening again)
   async function align(even, round = 0, again = true, fresh = false) {
     if (!songId) return;
+    const mine = here();
     if (!area.value.trim()) { toast(t('qmvl.need_text'), true); return; }
     // keys.beforeAlign: a last question before Whisper is asked (it separates the vocals first); LRC lines
     // carry their own times and "even" only spreads the lines, so neither separates anything
     if (!even && !round && keys.beforeAlign && !/^\s*\[\d{1,3}:\d{2}/m.test(area.value) && !(await keys.beforeAlign())) return;
+    if (!mine()) return;
     busyButtons().forEach((b) => { b.disabled = true; });
     try {
       const res = await api.post(`/api/songs/${songId}/quickmv/lyrics/align`,
         { text: area.value, even, lines: lines.map((x) => ({ ...x })), relisten: again, refresh: fresh && !round });
+      if (!mine()) return;
       if (res.job && round < 3) {
         status.textContent = res.relisten ? t('qmvl.relisten_running', res.relisten) : t('qmvl.whisper_running');
         const fin = await jb.follow(res.job);
+        if (!mine()) return;
         if (fin.status !== 'succeeded') {
           if (!res.relisten) { status.textContent = t('qmvl.whisper_failed'); return; }
           toast(t('qmvl.relisten_failed'), true);
@@ -203,24 +207,33 @@ export function lyricsEditor(keys = {}) {
     finally { busyButtons().forEach((b) => { b.disabled = false; }); }
   }
 
+  // The page can show another song while Whisper listens. What comes back belongs to the song it was asked for:
+  // it is never put into (or saved over) the lyrics of the one on show. Coming back and pressing again is quick,
+  // what was heard is kept.
+  const here = () => { const sid = songId, src = source; return () => sid === songId && src === source; };
+
   const busyButtons = () => [alignBtn, evenBtn, forceBtn, dictateBtn].filter(Boolean);
 
   // before: the box as it was when the button was pressed (asked again if it was typed in while Whisper listened)
   async function dictate(round = 0, before = null) {
     if (!songId) return;
+    const mine = here();
     if (!round) {
       if (area.value.trim() && !confirm(t('qmvl.dictate_replace'))) return;
       // the first listening separates the vocals: the same last question as for the timing
       if (!heardReady && keys.beforeAlign && !(await keys.beforeAlign('dictate'))) return;
+      if (!mine()) return;
       before = area.value;
     }
     busyButtons().forEach((b) => { b.disabled = true; });
     try {
       const res = await api.post(`/api/songs/${songId}/quickmv/lyrics/heard`, {});
+      if (!mine()) return;
       if (res.job) {
         if (round) { status.textContent = t('qmvl.dictate_failed'); return; }
         status.textContent = t('qmvl.whisper_running');
         const fin = await jb.follow(res.job);
+        if (!mine()) return;
         if (fin.status !== 'succeeded') { status.textContent = t('qmvl.dictate_failed'); return; }
         heardReady = true;
         await dictate(1, before);
@@ -239,8 +252,10 @@ export function lyricsEditor(keys = {}) {
 
   async function save(say) {
     if (!songId || !source) return;
+    const mine = here();
     try {
       const res = await api.put(`/api/songs/${songId}/quickmv/lyrics`, { source, text: area.value, lines });
+      if (!mine()) return;
       lines = res.lines;
       render();
       if (say) toast(t('qmvl.saved'));
@@ -252,6 +267,8 @@ export function lyricsEditor(keys = {}) {
     if (sid === songId && src === source) return;
     songId = sid; source = src; lines = []; area.value = ''; status.textContent = ''; heardReady = false;
     player.src = audioUrl || '';
+    busyButtons().forEach((b) => { b.disabled = false; });
+    const mine = here();
     if (!sid || !src) { render(); return; }
     try {
       let data = await api.get(`/api/songs/${sid}/quickmv/lyrics?source=${encodeURIComponent(src)}`);
@@ -260,6 +277,7 @@ export function lyricsEditor(keys = {}) {
         const orig = await api.get(`/api/songs/${sid}/quickmv/lyrics?source=original`);
         if (orig.lines.length || orig.text) { data = orig; status.textContent = t('qmvl.from_original'); }
       }
+      if (!mine()) return;
       area.value = data.text || '';
       lines = data.lines || [];
       heardReady = !!data.whisper_ready;

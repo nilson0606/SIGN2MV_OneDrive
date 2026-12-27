@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..settings import replace_json
+
 
 def detect_subjects(image):
     """Pyramid search: even a profile or a small face can be a focus target."""
@@ -108,7 +110,7 @@ def cached_subjects(image, folder, key):
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as fp:
             tmp = Path(fp.name)
             json.dump(subjects, fp)
-        os.replace(tmp, path)
+        replace_json(tmp, path)
     except OSError:
         # A read-only cache must not prevent focusing.
         if tmp is not None:

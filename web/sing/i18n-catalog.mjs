@@ -2,6 +2,11 @@
 // Templates: [source, English, UI-fragment slots, generated-segment-name slots].
 // Other slots preserve user data. Unknown messages are displayed unchanged.
 export const messages = {
+  "唱錄工作區": "Sing workspace",
+  "🎤 練唱與錄音": "🎤 Sing & Record",
+  "🎚️ 錄音後製與 A/B 精修": "🎚️ Vocal Post & A/B",
+  "🎙️ 收音與延遲校正": "🎙️ Mic & Latency Setup",
+  "新錄音": "New",
   "衝突時以手工設定為主": "Manual settings take priority",
   "選擇套餐後，數值會帶入未鎖定的步驟。手動調整會自動勾選該步，換套餐時保留整步設定。": "Presets apply to unlocked steps. Manual edits protect the entire step when switching presets.",
   "① 音量比例": "① Levels",

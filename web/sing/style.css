@@ -258,6 +258,21 @@ header{gap:18px;flex-wrap:wrap}
 .post-repair-panel .post-eq-grid { align-items: start; }
 
 .song-key-control{margin:18px 0}.song-key-control select{min-width:0}.song-key-group>details{width:100%;min-width:0}.key-versions{margin:8px 0 0;padding-left:12px;border-left:2px solid var(--line)}
+
+/* 3-tab Sing workspace switcher */
+.sing-workspace-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.sing-workspace-tabs [role="tab"]{position:relative;flex:none;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 16px;border:1px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--soft);font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+.sing-workspace-tabs [role="tab"]:hover{color:var(--text);background:var(--notice-bg)}
+.sing-workspace-tabs [role="tab"][aria-selected="true"]{color:var(--accent);background:var(--notice-bg)}
+.sing-workspace-tabs [role="tab"][aria-selected="true"]::after{content:"";position:absolute;inset:auto 0 -1px;border-block-end:3px solid var(--accent)}
+.sing-tab-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--button-text);font-size:11px;font-weight:800;line-height:1.2}
+html[data-sing-tab="sing"] [data-sing-tab]:not([data-sing-tab="sing"]),
+html[data-sing-tab="post"] [data-sing-tab]:not([data-sing-tab="post"]),
+html[data-sing-tab="setup"] [data-sing-tab]:not([data-sing-tab="setup"]){display:none !important}
+html[data-sing-tab] #local-section[data-state="warning"]{display:block !important}
+html[data-sing-tab="sing"] .nav-links a[data-nav-tab]:not([data-nav-tab="sing"]),
+html[data-sing-tab="post"] .nav-links a[data-nav-tab]:not([data-nav-tab="post"]),
+html[data-sing-tab="setup"] .nav-links a[data-nav-tab]:not([data-nav-tab="setup"]){display:none}
 .song-choice.has-pending-review{border-color:#d5aa57;background:rgba(213,170,87,.12)}
 .song-choice.has-pending-review[aria-current=true]{outline:2px solid var(--accent);outline-offset:2px}
 .song-pending-badge{display:inline-block;margin:8px 0 0;padding:4px 9px;border-radius:6px;background:#f0cf88;color:#352710;font-size:12px;font-weight:700;line-height:1.5}

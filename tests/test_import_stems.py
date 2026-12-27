@@ -42,7 +42,9 @@ def _files(tmp_path: Path, spec: list[tuple[str, float, float]]) -> tuple[Path, 
 
 
 def _r(song: Path, name: str):
-    return sf.read(str(song / "source" / name), dtype="float32")[0]
+    """The song's own files have a name per import (instrumental_1a2b3c4d.wav)."""
+    found = list((song / "source").glob(name)) or list((song / "source").glob(name.replace(".wav", "_????????.wav")))
+    return sf.read(str(found[0]), dtype="float32")[0]
 
 
 def test_music_and_several_vocals_are_mixed(tmp_path):
@@ -89,10 +91,10 @@ def test_vocals_only(tmp_path):
     rec = import_media.import_stems(song, items)
     g = rec["stems_provided"]
     assert rec["vocals_only"] and g["instrumental"] == "source/silence.wav" == g["silence"]
-    assert not (song / "source" / "instrumental.wav").exists()
+    assert not list((song / "source").glob("instrumental*"))
     assert np.allclose(_r(song, "audio.wav"), _r(song, "vocals.wav"), atol=1e-6)
     _, t = stems.plan(song, {"source": rec}, {"model": "demucs", "lead": True})
-    assert t["instrumental"] == "source/silence.wav" and t["lead"] == "source/lead.wav"
+    assert t["instrumental"] == "source/silence.wav" and t["lead"] == g["lead"]
     song2, one = _files(tmp_path / "one", [("lead", 2.0, 440)])   # one vocal file alone
     assert import_media.import_stems(song2, one)["vocals_only"]
 
@@ -154,7 +156,7 @@ def test_upload_several_files_through_the_api(client, root, monkeypatch, tmp_pat
     assert src["type"] == "stems" and len(src["stems_files"]) == 3
     r = client.post(f"/api/songs/{sid}/stems", json={"recipe": {"model": "mel_roformer", "second_pass": True,
                                                                 "lead": True, "male_female": "sucial"}}).json()
-    assert r["ready"] and r["job"] is None and r["tracks"]["lead"] == "source/lead.wav"
+    assert r["ready"] and r["job"] is None and r["tracks"]["lead"] == src["stems_provided"]["lead"]
 
 
 def test_ai_cover_of_a_song_given_as_tracks(tmp_path):

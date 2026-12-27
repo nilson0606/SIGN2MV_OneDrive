@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import winaudio
@@ -154,7 +154,7 @@ def create_app(paths: Paths, *, port: int, request_shutdown: Callable[[], None] 
         cfg["effective_language"] = settings_mod.effective_language(cfg)
         return cfg
 
-    picker: dict[str, Any] = {"proc": None}
+    picker: dict[str, Any] = {"proc": None, "open": False}
 
     @app.post("/api/settings/pick-library")
     async def pick_library():
@@ -163,7 +163,7 @@ def create_app(paths: Paths, *, port: int, request_shutdown: Callable[[], None] 
         from starlette.concurrency import run_in_threadpool
         if os.name != "nt":
             return err("folder_picker_windows_only")
-        if picker["proc"] is not None:
+        if picker["open"]:   # set here, not when PowerShell is up: two quick clicks opened two dialogs
             return err("folder_picker_open", 409)
         script = Path(__file__).with_name("select_folder.ps1")
         current = settings_mod.load(paths).get("library_dir") or ""
@@ -185,7 +185,13 @@ def create_app(paths: Paths, *, port: int, request_shutdown: Callable[[], None] 
                 return json.loads(out.decode("utf-8", "replace").lstrip("\ufeff").strip().splitlines()[-1])
             except (ValueError, IndexError):
                 return {"cancelled": True}
-        return await run_in_threadpool(run)
+        picker["open"] = True
+        try:
+            return await run_in_threadpool(run)
+        except OSError:   # PowerShell could not start
+            return err("folder_picker_failed", 500)
+        finally:
+            picker["open"] = False
 
     @app.post("/api/settings/pick-library/cancel")
     def cancel_pick():
@@ -264,6 +270,17 @@ def create_app(paths: Paths, *, port: int, request_shutdown: Callable[[], None] 
 
     # ---------------- feature routers ----------------
     from . import api_songs
+    from .mvstudio.core import PhotoListUnreadable, StoryboardConflict
+
+    @app.exception_handler(StoryboardConflict)
+    async def board_changed(_request: Request, exc: StoryboardConflict) -> JSONResponse:
+        """A save that came from a page showing another storyboard: say so (it was a bare 500)."""
+        return JSONResponse(status_code=409, content={"status": "error", "detail": str(exc)})
+
+    @app.exception_handler(PhotoListUnreadable)
+    async def photos_locked(_request: Request, exc: PhotoListUnreadable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"status": "error", "detail": str(exc)})
+
     app.include_router(api_songs.router(ctx))
     for factory in _load_feature_routers():
         app.include_router(factory(ctx))

@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 import protocol
-from common import NO_WINDOW, ffmpeg, write_json
+from common import NO_WINDOW, ffmpeg, replace_retry, write_json
 
 MAX_SECONDS = 1200   # 20 minutes; library imports are limited to 15
 
@@ -278,7 +278,7 @@ def main() -> None:
             protocol.fail("quickmv_failed", err)
         protocol.progress(98, "save", "")
         final = tmp / "video.mp4"
-        os.replace(tmp / "result.mp4", final)
+        replace_retry(tmp / "result.mp4", final)
         for name in ("source.wav", "font.ttc", "title.txt", "artist.txt", "heading.txt", "footer.txt", "background.png", "lyrics.ass"):
             (tmp / name).unlink(missing_ok=True)
         info = {"schema_version": 1, **(data.get("info") or {}), "title": data["title"], "artist_line": data["artist_line"],
@@ -291,7 +291,7 @@ def main() -> None:
         write_json(tmp / "info.json", info)
         if out_dir.exists():
             shutil.rmtree(out_dir, ignore_errors=True)
-        os.replace(tmp, out_dir)
+        replace_retry(tmp, out_dir)
         protocol.progress(100, "done", "")
         protocol.result({"id": out_dir.name, **info})
     except SystemExit:

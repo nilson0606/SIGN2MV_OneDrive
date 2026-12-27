@@ -98,7 +98,8 @@ def is_network_failure(text: str) -> bool:
                           r"failed to establish|unable to resolve|getaddrinfo failed|name or service not known", low))
 
 
-def ytdlp(args: list[str], family: str, stage: str, lo: float, hi: float) -> None:
+def ytdlp(args: list[str], family: str, stage: str, lo: float, hi: float) -> str:
+    """Run yt-dlp; returns the end of what it said."""
     cmd = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist", "--no-cache-dir",
            "--js-runtimes", "deno", "--socket-timeout", "20", "--retries", "3", "--newline",
            "--progress-template", "download:PCT %(progress._percent_str)s", f"--force-{family}"] + args
@@ -116,6 +117,7 @@ def ytdlp(args: list[str], family: str, stage: str, lo: float, hi: float) -> Non
     if rc:
         text = re.sub(r"https?://\S+", "[url]", "\n".join(tail[-12:]))
         raise RuntimeError(text)
+    return "\n".join(tail)
 
 
 def to_wav(src: Path, dst: Path) -> None:
@@ -167,7 +169,9 @@ def import_youtube(song_dir: Path, url: str) -> dict:
     common = ["--match-filter", f"duration <= {MAX_SECONDS} & !is_live & !is_upcoming", "--write-info-json"]
 
     def attempt(fam: str) -> None:
-        ytdlp(common + ["-f", "bestaudio/best", "-o", str(work / "audio_dl.%(ext)s"), clean], fam, "download_audio", 2, 45)
+        said = ytdlp(common + ["-f", "bestaudio/best", "-o", str(work / "audio_dl.%(ext)s"), clean], fam, "download_audio", 2, 45)
+        if "does not pass filter" in said:   # yt-dlp skips it and ends without an error
+            raise ValueError("youtube_too_long")
         try:
             ytdlp(["--match-filter", f"duration <= {MAX_SECONDS} & !is_live", "-f", VIDEO_FORMAT,
                    "-o", str(work / "video_dl.%(ext)s"), clean], fam, "download_video", 45, 85)
@@ -340,11 +344,11 @@ def import_stems(song_dir: Path, items: list[dict], fit_to_music: bool = False) 
     """A song given as its tracks: any number of files, each 伴奏 (instrumental), 主唱 (lead) or 和聲
     (backing vocals). They must all be the same length; each role's files are summed and everything is
     mixed into audio.wav. Separation is never run on such a song (app/stems.plan uses these files):
-      source/instrumental.wav  all 伴奏
-      source/vocals.wav        all 主唱 + 和聲
-      source/lead.wav          all 主唱 (only when 和聲 was given too; else vocals.wav is the lead)
-      source/backing.wav       all 和聲 (only when given)
-      source/silence.wav       silence of the same length (what a missing part, e.g. no 和聲, stands for)
+      source/instrumental_<id>.wav  all 伴奏
+      source/vocals_<id>.wav        all 主唱 + 和聲
+      source/lead_<id>.wav          all 主唱 (only when 和聲 was given too; else the vocals are the lead)
+      source/backing_<id>.wav       all 和聲 (only when given)
+      source/silence.wav            silence of the same length (what a missing part, e.g. no 和聲, stands for)
     items: [{"path", "name", "role", "offset"?}]. fit_to_music: lengths may differ; the song is as long as
     the music and the vocals are padded or cut at the end (the page asks first)."""
     import numpy as np
@@ -376,7 +380,9 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
     arrays: list = []
     for i, it in enumerate(items):
         protocol.progress(5 + 55 * i / len(items), "convert", it.get("name", ""))
-        h.update(f"{it['role']}:{sha256_file(Path(it['path']))};".encode())
+        # the offset is part of what the song sounds like: another one is another source
+        moved = f"@{round(float(it.get('offset') or 0), 3)}" if it.get("offset") else ""
+        h.update(f"{it['role']}:{sha256_file(Path(it['path']))}{moved};".encode())
         wav = tmp / f"{i:02d}.wav"
         to_wav(Path(it["path"]), wav)
         x, sr = sf.read(str(wav), dtype="float32", always_2d=True)
@@ -412,21 +418,28 @@ def _import_stems(song_dir: Path, items: list[dict], fit_to_music: bool, np, sf)
             x = x[:n]
         sums[it["role"]] = x if it["role"] not in sums else sums[it["role"]] + x
     arrays.clear()
-    given = {"instrumental": "source/instrumental.wav", "vocals": "source/vocals.wav",
+    # Every import has file names of its own. What is made from a track (key copies, converted vocals) is kept
+    # under a name worked out from the track's path: with fixed names a re-import with another vocal file
+    # went on using what had been made from the old one.
+    if fit:
+        h.update(b"fit;")
+    mark = h.hexdigest()[:8]
+    part = {k: f"{k}_{mark}.wav" for k in ("instrumental", "vocals", "lead", "backing")}
+    given = {"instrumental": f"source/{part['instrumental']}", "vocals": f"source/{part['vocals']}",
              "silence": "source/silence.wav"}
     if has_music:
-        sf.write(str(work / "instrumental.wav"), sums["instrumental"], 44100, subtype="FLOAT")
+        sf.write(str(work / part["instrumental"]), sums["instrumental"], 44100, subtype="FLOAT")
     else:   # vocals only: the music is the silence file (an AI cover of it is vocals only)
         given["instrumental"] = "source/silence.wav"
     lead, backing = sums.get("lead"), sums.get("backing")
     vocals = lead + backing if lead is not None and backing is not None else (lead if lead is not None else backing)
-    sf.write(str(work / "vocals.wav"), vocals, 44100, subtype="FLOAT")
+    sf.write(str(work / part["vocals"]), vocals, 44100, subtype="FLOAT")
     if lead is not None and backing is not None:
-        sf.write(str(work / "lead.wav"), lead, 44100, subtype="FLOAT")
-        given["lead"] = "source/lead.wav"
+        sf.write(str(work / part["lead"]), lead, 44100, subtype="FLOAT")
+        given["lead"] = f"source/{part['lead']}"
     if backing is not None:
-        sf.write(str(work / "backing.wav"), backing, 44100, subtype="FLOAT")
-        given["backing"] = "source/backing.wav"
+        sf.write(str(work / part["backing"]), backing, 44100, subtype="FLOAT")
+        given["backing"] = f"source/{part['backing']}"
     sf.write(str(work / "silence.wav"), np.zeros((n, 2), dtype="int16"), 44100, subtype="PCM_16")
     sf.write(str(work / "audio.wav"), sums["instrumental"] + vocals if has_music else vocals, 44100, subtype="FLOAT")
     sums.clear()

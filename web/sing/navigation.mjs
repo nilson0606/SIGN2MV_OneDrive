@@ -2,7 +2,57 @@
 const $ = id => document.getElementById(id);
 const nav = document.querySelector('.section-nav');
 const links = [...nav.querySelectorAll('.nav-links a[href^="#"]')];
+const workspaceTabs = [...nav.querySelectorAll('.sing-workspace-tabs [role="tab"]')];
+const VALID_TABS = ['sing', 'post', 'setup'];
 let preferredHash = '', scrollFrame = 0;
+function currentSingTab() {
+  const t = document.documentElement.dataset.singTab;
+  return VALID_TABS.includes(t) ? t : 'sing';
+}
+function setSingTab(tabName, { focus = false, scrollTop = false } = {}) {
+  const next = VALID_TABS.includes(tabName) ? tabName : 'sing';
+  document.documentElement.dataset.singTab = next;
+  try { sessionStorage.setItem('sign2mv.sing.tab', next); } catch {}
+  for (const btn of workspaceTabs) {
+    const selected = btn.dataset.singTabBtn === next;
+    btn.setAttribute('aria-selected', String(selected));
+    btn.tabIndex = selected ? 0 : -1;
+    if (selected) {
+      btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      if (focus) btn.focus();
+    }
+  }
+  const badge = $('sing-tab-post-badge');
+  if (badge && next === 'post') badge.hidden = true;
+  if (scrollTop) window.scrollTo({ top: 0, behavior: 'instant' });
+  scheduleHighlight();
+}
+function initSingTabs() {
+  const list = nav.querySelector('.sing-workspace-tabs');
+  if (!list || !workspaceTabs.length) return;
+  let initial = currentSingTab();
+  try {
+    const savedTab = sessionStorage.getItem('sign2mv.sing.tab');
+    if (VALID_TABS.includes(savedTab)) initial = savedTab;
+  } catch {}
+  setSingTab(initial);
+  for (const btn of workspaceTabs) {
+    btn.addEventListener('click', () => setSingTab(btn.dataset.singTabBtn, { scrollTop: true }));
+  }
+  list.addEventListener('keydown', (event) => {
+    const idx = workspaceTabs.indexOf(document.activeElement);
+    if (idx < 0) return;
+    let nextIdx = -1;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % workspaceTabs.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + workspaceTabs.length) % workspaceTabs.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = workspaceTabs.length - 1;
+    if (nextIdx >= 0) {
+      event.preventDefault();
+      setSingTab(workspaceTabs[nextIdx].dataset.singTabBtn, { focus: true });
+    }
+  });
+}
 function visible(node) { return !!node?.getClientRects().length; }
 function highlight() {
   scrollFrame = 0;
@@ -31,6 +81,8 @@ document.addEventListener('toggle',scheduleHighlight,true);
 function visit(hash, behavior) {
   if (!hash.startsWith('#')) return;
   const target=$(hash.slice(1)); if (!target) return;
+  const owner=target.closest('[data-sing-tab]');
+  if (owner&&owner.dataset.singTab) setSingTab(owner.dataset.singTab);
   for (let node=target;node;node=node.parentElement) if (node instanceof HTMLDetailsElement) node.open=true;
   if (!visible(target)) return;
   preferredHash=hash;
@@ -44,18 +96,15 @@ nav.addEventListener('click',event=>{
   event.preventDefault();history.replaceState(null,'',link.hash);visit(link.hash);
 });
 window.addEventListener('hashchange',()=>visit(location.hash));
+initSingTabs();
 const reloaded=performance.getEntriesByType('navigation')[0]?.type==='reload';
 if (reloaded) {
-  // A fresh recording session starts at microphone setup, not the last bookmark.
-  history.scrollRestoration='manual';
-  history.replaceState(history.state,'',location.pathname+location.search+'#voice-settings');
-  const startAtMic=()=>requestAnimationFrame(()=>{
-    document.documentElement.style.setProperty('--nav-offset',`${nav.offsetHeight+16}px`);
-    visit('#voice-settings','instant');
-  });
-  if (document.readyState==='complete') startAtMic();
-  else window.addEventListener('pageshow',startAtMic,{once:true});
+  // Restore the active workspace tab cleanly instead of jumping away to Setup on every reload.
+  let savedTab='sing';
+  try { const st=sessionStorage.getItem('sign2mv.sing.tab'); if (VALID_TABS.includes(st)) savedTab=st; } catch {}
+  setSingTab(savedTab);
 } else if (location.hash) requestAnimationFrame(()=>visit(location.hash));
+window.addEventListener('sing-switch-tab',event=>{if(event.detail?.tab)setSingTab(event.detail.tab,event.detail);});
 scheduleHighlight();
 
 let micChecked=false, nativeConfigured=false, settingsConfirmed=false, scope='', saved=false, listened='', segmentMode=false;
@@ -127,7 +176,7 @@ for (const id of ['capture-mode','input-device']) $(id).addEventListener('change
 for (const id of ['sing-guide-mode','segment-guide-mode','recording-manual','recording-voice-level','recording-backing-level','segment-manual','segment-voice-level','segment-backing-level','song-key','key-formant']) $(id).addEventListener('change',()=>{settingsConfirmed=false;saved=false;scheduleGuide();});
 for (const id of ['recording-review-take','segment-take','recording-review-mode','segment-take-mode-selected']) $(id).addEventListener('change',()=>{saved=false;listened='';scheduleGuide();});
 for (const id of ['recording-review-audio','segment-take-audio','segment-audio']) $(id).addEventListener('playing',()=>{listened=reviewKey(state());settingsConfirmed=true;scheduleGuide();});
-window.addEventListener('karaoke-recording-saved',event=>{if(event.detail.cacheId===state().reference){saved=true;scheduleGuide();}});
+window.addEventListener('karaoke-recording-saved',event=>{const badge=$('sing-tab-post-badge');if(badge&&currentSingTab()!=='post')badge.hidden=false;if(event.detail.cacheId===state().reference){saved=true;scheduleGuide();}});
 for (const id of ['sing-start','segment-record']) $(id).addEventListener('click',()=>{saved=false;listened='';scheduleGuide();});
 // Observe only state and review controls, never the high-frequency pitch graph/clock.
 const observer=new MutationObserver(scheduleGuide);

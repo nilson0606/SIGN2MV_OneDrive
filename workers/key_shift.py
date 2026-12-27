@@ -16,7 +16,7 @@ from pathlib import Path
 import soundfile as sf
 
 import protocol
-from common import ffmpeg, run, write_json
+from common import ffmpeg, replace_retry, run, write_json
 
 
 def shift_files(files: list[dict], semis: int, out_dir: Path, info: dict, report=lambda pct: None) -> None:
@@ -49,7 +49,7 @@ def shift_files(files: list[dict], semis: int, out_dir: Path, info: dict, report
         else:
             if out_dir.exists():
                 shutil.rmtree(out_dir, ignore_errors=True)
-            os.replace(tmp, out_dir)
+            replace_retry(tmp, out_dir)
         report(100)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)

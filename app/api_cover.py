@@ -515,6 +515,11 @@ def router(ctx: Context) -> APIRouter:
                 shutil.rmtree(d, ignore_errors=True)
         for d in voices().glob("_*"):
             try:
+                back = d.with_name(d.name[1:-4]) if d.name.endswith(".old") else None
+                if back is not None and d.is_dir() and back.name and not back.exists():
+                    # a retraining was cut off between the old model's rename and the new one's: give it back
+                    atomic_replace(d, back, allow_copy_fallback=False)
+                    continue
                 if d.stat().st_mtime < time_now() - 600:   # not an import / upload in progress
                     shutil.rmtree(d, ignore_errors=True)
             except OSError:
@@ -542,8 +547,17 @@ def router(ctx: Context) -> APIRouter:
                     tmp.mkdir()
                     for f in sd.glob("*.ogg"):
                         shutil.copy2(f, tmp / f.name)
-                    shutil.rmtree(dst / name, ignore_errors=True)
-                    atomic_replace(tmp, dst / name, allow_copy_fallback=False)
+                    old = dst / f"_{name}.old"
+                    shutil.rmtree(old, ignore_errors=True)
+                    if (dst / name).exists():
+                        atomic_replace(dst / name, old, allow_copy_fallback=False)
+                    try:
+                        atomic_replace(tmp, dst / name, allow_copy_fallback=False)
+                    except OSError:   # keep the sounds that were there
+                        if old.exists() and not (dst / name).exists():
+                            atomic_replace(old, dst / name, allow_copy_fallback=False)
+                        raise
+                    shutil.rmtree(old, ignore_errors=True)
                     done.append(name)
             if not (dst / "GeneralUser-GS.sf2").is_file():
                 sf2 = next(iter(sorted(src.glob("GeneralUser*.sf2"))), None)

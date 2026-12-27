@@ -23,6 +23,7 @@ from .childenv import child_env
 from .context import Context
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+HEADER_TIMEOUT_S = 25   # how long the capture may take to say what it opened
 
 
 def _json(code: int, data: dict[str, Any]) -> JSONResponse:
@@ -314,11 +315,29 @@ class NativeMicrophone:
     @staticmethod
     def _read_header(proc: subprocess.Popen):
         buf = b""
-        deadline = time.monotonic() + 25
+        late = threading.Event()
+
+        def give_up() -> None:   # the read below waits for as long as the capture says nothing; ending it ends the read
+            late.set()
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+        timer = threading.Timer(HEADER_TIMEOUT_S, give_up)
+        timer.daemon = True
+        timer.start()
+        try:
+            return NativeMicrophone._parse_header(proc, buf, late)
+        finally:
+            timer.cancel()
+
+    @staticmethod
+    def _parse_header(proc: subprocess.Popen, buf: bytes, late: threading.Event):
         while b"\n" not in buf:
-            if time.monotonic() > deadline:
-                return "本機麥克風啟動逾時，請確認 Windows 麥克風權限。"
             chunk = proc.stdout.read1(4096) if hasattr(proc.stdout, "read1") else proc.stdout.read(1)
+            if late.is_set():
+                return "本機麥克風啟動逾時，請確認 Windows 麥克風權限。"
             if not chunk:
                 return "本機收音已中斷，請重新開啟。"
             buf += chunk

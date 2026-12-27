@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .context import Context
+from .settings import atomic_replace, replace_json
 from .sing_archive import ID as RECORDING_ID
 from .sing_archive import ArchiveError, RecordingArchive
 from .sing_archive import ext as recording_ext
@@ -66,7 +67,7 @@ def save_render_file(ctx: Context, song_id: str, source: Path, *, title: str, ki
         info = {"schema_version": 1, "id": rid, "kind": kind, "title": (title or "")[:200], "audio": f"audio.{fmt}",
                 "bytes": target.stat().st_size, "created_at": time.time(), **(extra or {})}
         (tmp / "render.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, base / rid)
+        atomic_replace(tmp, base / rid, retries=20, allow_copy_fallback=False)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -107,9 +108,9 @@ def rename_render(ctx: Context, song_id: str, rid: str, title: str) -> dict[str,
     f = renders_dir(ctx, song_id) / rid / "render.json"
     info = json.loads(f.read_text(encoding="utf-8"))
     info["title"] = str(title or "").strip()[:200] or info["title"]
-    tmp = f.with_suffix(".tmp")
+    tmp = f.with_name(f"render.{uuid.uuid4().hex[:8]}.tmp")
     tmp.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, f)
+    replace_json(tmp, f)
     return info
 
 
@@ -191,9 +192,9 @@ def saved_takes(ctx: Context) -> list[dict[str, Any]]:
             row = None if d.is_symlink() else _take(arc, d.name)   # _take checks the folder and its files
             _TAKES[key] = (stamp, row)
         if row:
-            out.append(row)
+            out.append(dict(row))   # a copy: the caller may add to it
     prefix = str(root) + os.sep
-    for key in [k for k in _TAKES if k.startswith(prefix) and k not in seen]:
+    for key in [k for k in list(_TAKES) if k.startswith(prefix) and k not in seen]:
         _TAKES.pop(key, None)
     out.sort(key=lambda r: r["created"], reverse=True)
     return out

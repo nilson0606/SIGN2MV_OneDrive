@@ -34,7 +34,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from .settings import atomic_replace
+from .settings import replace_json
 
 from . import stems as stems_mod
 from .context import Context
@@ -148,7 +148,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
     try:
         with open(tmp, "wb") as fh:
             fh.write(data)
-        atomic_replace(tmp, path)
+        replace_json(tmp, path)
     except BaseException:
         with suppress(OSError):
             tmp.unlink(missing_ok=True)

@@ -374,7 +374,7 @@ export function createRecordingPost({store,stop,pause,download,onDelete,referenc
       window.dispatchEvent(new Event('recording-post-scope-changed'));
     }
     if(!rows.some(row=>row.id===id))return;
-    $('post-recording').value=id;choose();if(scroll)$('recording-post').scrollIntoView({block:'start'});
+    $('post-recording').value=id;choose();if(scroll){window.dispatchEvent(new CustomEvent('sing-switch-tab',{detail:{tab:'post'}}));$('recording-post').scrollIntoView({block:'start'});}
   }
   function referenceChanged(){if(!busy)applyFilter({keepSelection:true});else controls();}
   async function run(action,target='post-status'){if(busy||!selected)return;statusTarget=target;busy=true;controls();try{const row=selected;await stop();pause();if(row)await action(row);}catch(error){status(error.message);}finally{busy=false;controls();statusTarget='post-status';}}

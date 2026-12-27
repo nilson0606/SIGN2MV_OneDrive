@@ -39,16 +39,16 @@ personal use.
 | BS-RoFormer male/female (aufr33) | duet split | licence not verified; [python-audio-separator model-configs](https://github.com/nomadkaraoke/python-audio-separator/releases/tag/model-configs) |
 | Sucial male/female (chorus BS-RoFormer ep267) | duet split, optional | CC BY-NC-SA 4.0 (non-commercial); installed only after accepting it; [python-audio-separator model-configs](https://github.com/nomadkaraoke/python-audio-separator/releases/tag/model-configs) |
 | Mel-RoFormer karaoke (becruily) | lead / backing split, optional | licence not verified; downloaded by hand from [python-audio-separator model-configs](https://github.com/nomadkaraoke/python-audio-separator/releases/tag/model-configs) |
-
-"Licence not verified" means the model's own page has not been checked for terms yet. These community
-separation models are widely used with audio-separator and UVR, but before any use beyond personal use,
-check the model page. File sizes and SHA-256 hashes are in `installer/manifest.json`.
 | RMVPE (`rmvpe.pt`) | pitch | from huggingface.co/lj1995/VoiceConversionWebUI (MIT) |
 | ContentVec, HiFi-GAN pretrained G/D | Applio conversion and training | downloaded by Applio (see Applio) |
 | chinese-hubert-base (TencentGameMate, via Applio's model repository) | optional feature model for training | MIT |
 | FLUX.2 klein 4B (Black Forest Labs, [black-forest-labs/FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B), revision e7b7dc2; with its Qwen3 4B text encoder) | AI picture cards (downloaded on first use, not shipped) | Apache-2.0 (the model card: open weights for commercial use under Apache 2.0; it also lists out-of-scope uses and a usage policy, which bind whoever runs the model). Not shipped: each user downloads it from Hugging Face |
 | faster-whisper medium / small (Systran) | lyric alignment | MIT (OpenAI Whisper weights) |
 | GeneralUser GS 2.0.3 (S. Christian Collins) | steel guitar / yangqin sounds | GeneralUser GS License v2.0: free use and redistribution |
+
+"Licence not verified" means the model's own page has not been checked for terms yet. These community
+separation models are widely used with audio-separator and UVR, but before any use beyond personal use,
+check the model page. File sizes and SHA-256 hashes are in `installer/manifest.json`.
 
 Guzheng and dizi samples are not downloaded; users can import their own .ogg
 samples (a folder with guzheng / dizi subfolders) on the AI cover page.

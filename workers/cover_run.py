@@ -49,7 +49,7 @@ def cut(src: Path, dst: Path, start: float, dur: float) -> None:
     tmp = dst.with_name(dst.stem + ".part.wav")
     run([ffmpeg(), "-nostdin", "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", src, "-vn",
          "-ar", "44100", "-ac", "2", "-c:a", "pcm_f32le", tmp], timeout=600)
-    os.replace(tmp, dst)
+    replace_retry(tmp, dst)
 
 
 def key_shift_file(src: Path, dst: Path, semis: int) -> None:
@@ -65,7 +65,7 @@ def key_shift_file(src: Path, dst: Path, semis: int) -> None:
         if "rubberband" in str(exc).lower() and "filter" in str(exc).lower():
             raise RuntimeError("rubberband_missing") from exc
         raise
-    os.replace(tmp, dst)
+    replace_retry(tmp, dst)
 
 
 def sum_tracks(paths: list[Path], out: Path) -> None:
@@ -118,8 +118,8 @@ def separate_segment(job: dict, song_dir: Path, device: str, report: Step) -> No
             mixed = work / "bgm_plus_backing.wav"
             sum_tracks([bgm] + backings, mixed)
             bgm = mixed
-        os.replace(vocal, v_out)
-        os.replace(bgm, b_out)
+        replace_retry(vocal, v_out)
+        replace_retry(bgm, b_out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -191,7 +191,7 @@ def combine(male: Path, female: Path, mv: float, fv: float, out: Path) -> None:
     run([ffmpeg(), "-nostdin", "-y", "-v", "error", "-i", male, "-i", female, "-filter_complex",
          f"[0:a]volume={mv:.2f}[m];[1:a]volume={fv:.2f}[f];[m][f]amix=inputs=2:duration=longest:normalize=0",
          "-ar", "44100", "-ac", "2", "-c:a", "pcm_f32le", tmp], timeout=600)
-    os.replace(tmp, out)
+    replace_retry(tmp, out)
 
 
 def write_render(song_dir: Path, render: dict, mp3: Path, extra: dict) -> dict:
@@ -214,13 +214,13 @@ def write_render(song_dir: Path, render: dict, mp3: Path, extra: dict) -> dict:
     tmp = base / (rid + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir()
-    os.replace(mp3, tmp / "audio.mp3")
+    replace_retry(mp3, tmp / "audio.mp3")
     info = {"schema_version": 1, "id": rid, "kind": "cover", "title": (render.get("title") or "")[:200],
             "audio": "audio.mp3", "bytes": (tmp / "audio.mp3").stat().st_size, "created_at": now, **extra}
     write_json(tmp / "render.json", info)
     if target.exists():
         shutil.rmtree(target, ignore_errors=True)
-    os.replace(tmp, target)
+    replace_retry(tmp, target)
     return info
 
 

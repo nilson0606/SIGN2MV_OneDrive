@@ -366,24 +366,66 @@ def router(ctx: Context) -> APIRouter:
         info_cache[url] = out
         return out
 
+    upload_jobs: dict[str, str] = {}   # uploaded file -> the import that reads it
+
+    def sweep_uploads() -> None:
+        """Delete uploads nothing will read again. The worker deletes what it imported; a cancelled import, or
+        the program closed in the middle, leaves up to 2 GB per file."""
+        for path, jid in list(upload_jobs.items()):
+            job = ctx.jobs.get(jid)
+            if job and job["status"] in ("queued", "running"):
+                continue
+            try:
+                Path(path).unlink(missing_ok=True)
+                upload_jobs.pop(path, None)
+            except OSError:   # still held; the next sweep tries again
+                pass
+        for old in ctx.paths.tmp.glob("upload_*"):
+            try:
+                if str(old) not in upload_jobs and old.is_file() and old.stat().st_mtime < time.time() - 86400:
+                    old.unlink()
+            except OSError:
+                pass
+
+    def drop_uploads(paths: list[str]) -> None:
+        for path in paths:
+            try:
+                Path(path).unlink(missing_ok=True)
+            except OSError:
+                pass
+
     async def save_upload(file: UploadFile) -> tuple[str, Path | None]:
         """(original name, file in tmp/) or (name, None) when it is over 2 GB."""
+        sweep_uploads()
         name = os.path.basename(file.filename or "upload")
         ctx.paths.tmp.mkdir(parents=True, exist_ok=True)
         dest = ctx.paths.tmp / f"upload_{uuid.uuid4().hex}{Path(name).suffix[:6].lower()}"
         size = 0
-        with open(dest, "wb") as out:
-            while True:
-                chunk = await file.read(1 << 20)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > 2 * 1024 ** 3:
-                    out.close()
-                    dest.unlink(missing_ok=True)
-                    return name, None
-                out.write(chunk)
+        try:
+            with open(dest, "wb") as out:
+                while chunk := await file.read(1 << 20):
+                    size += len(chunk)
+                    if size > 2 * 1024 ** 3:
+                        break
+                    out.write(chunk)
+        except BaseException:   # the disk is full, or the page was closed
+            drop_uploads([str(dest)])
+            raise
+        if size > 2 * 1024 ** 3:
+            drop_uploads([str(dest)])
+            return name, None
         return name, dest
+
+    def submit_import(song_id: str, title: str, uploads: list[str], input: dict[str, Any]):
+        """Start the import that reads these uploads. The song may have become busy while they arrived: then
+        they are not used (the waiting job has its own files) and must not stay behind."""
+        if ctx.song_busy(song_id):
+            drop_uploads(uploads)
+            return err("song_busy", 409)
+        job = ctx.submit(kind="import", lane="cpu", script="import_media.py", input=input,
+                         title=f"import: {title}", song_id=song_id, timeout_s=3600, dedupe="import")
+        upload_jobs.update({path: job["id"] for path in uploads})
+        return job
 
     @r.post("/api/songs/{song_id}/import/file")
     async def import_file(song_id: str, file: UploadFile = File(...)):
@@ -395,10 +437,9 @@ def router(ctx: Context) -> APIRouter:
         name, dest = await save_upload(file)
         if dest is None:
             return err("file_too_large", 413)
-        return ctx.submit(kind="import", lane="cpu", script="import_media.py",
-                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "file", "path": str(dest),
-                                 "original_name": name},
-                          title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
+        return submit_import(song_id, song["title"], [str(dest)],
+                             {"song_dir": str(lib.song_dir(song_id)), "mode": "file", "path": str(dest),
+                              "original_name": name})
 
     @r.post("/api/songs/{song_id}/import/stems")
     async def import_stems(song_id: str, files: list[UploadFile] = File(...), roles: str = Form(...),
@@ -432,16 +473,18 @@ def router(ctx: Context) -> APIRouter:
             return err("stems_need_vocal")
         items: list[dict] = []
         for f, role, off in zip(files, role_list, off_list):
-            name, dest = await save_upload(f)
+            try:
+                name, dest = await save_upload(f)
+            except BaseException:
+                drop_uploads([it["path"] for it in items])
+                raise
             if dest is None:
-                for it in items:
-                    Path(it["path"]).unlink(missing_ok=True)
+                drop_uploads([it["path"] for it in items])
                 return err("file_too_large", 413)
             items.append({"path": str(dest), "name": name, "role": role, "offset": off})
-        return ctx.submit(kind="import", lane="cpu", script="import_media.py",
-                          input={"song_dir": str(lib.song_dir(song_id)), "mode": "stems", "files": items,
-                                 "fit": fit in ("1", "true")},
-                          title=f"import: {song['title']}", song_id=song_id, timeout_s=3600, dedupe="import")
+        return submit_import(song_id, song["title"], [it["path"] for it in items],
+                             {"song_dir": str(lib.song_dir(song_id)), "mode": "stems", "files": items,
+                              "fit": fit in ("1", "true")})
 
     # ---------------- separation ----------------
     @r.post("/api/songs/{song_id}/stems")

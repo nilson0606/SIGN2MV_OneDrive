@@ -9,7 +9,9 @@ Sing & record, AI cover and lyric music videos in one local Windows program.
 - **AI cover** — RVC voice conversion (Applio), versions, quick remix, vocal sections, duet, training.
 - **MV** — 1080p 60 fps lyric videos with Whisper alignment and karaoke colouring.
 
-Everything runs locally; nothing is uploaded.
+Songs, recordings and models are worked on locally and are not uploaded. The one exception is **cloud AI pictures** in the MV
+studio, which you turn on with your own API key: the picture descriptions and the reference photos you add there are
+sent to the service you chose. (YouTube import, downloads and the update check use the network, but send nothing of yours.)
 
 ## Quick start (Windows 10/11)
 
@@ -53,7 +55,8 @@ touched.
 **Check for updates** tells you at any time whether a newer release exists and links to its download (it only
 asks; nothing is downloaded or replaced).
 
-`library`, `models`, `runtime` and `config` are not in the ZIP and are never overwritten. Run `install.bat` again
+`library`, `models`, `runtime` and `config` are not in the ZIP and are never overwritten. (In a OneDrive folder,
+`runtime` and the downloaded models are kept outside it, by default in `SIGN2MV_runtime` on the same drive.) Run `install.bat` again
 only when the [CHANGELOG](CHANGELOG.md) says so; running it when unsure does no harm, finished parts are skipped.
 Every change is listed in the [CHANGELOG](CHANGELOG.md).
 

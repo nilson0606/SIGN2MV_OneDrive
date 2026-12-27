@@ -7,7 +7,7 @@
   <title>唱錄系統 · 桌機本機實驗室</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="sign2mv-embed.css">
-  <script>document.documentElement.dataset.sign2mv='1';try{const l=new URLSearchParams(location.search).get('lang');if(l)localStorage.setItem('karaoke.language.v1',l==='en'?'en':'zh-Hant');}catch{}</script>
+  <script>document.documentElement.dataset.sign2mv='1';try{const l=new URLSearchParams(location.search).get('lang');if(l)localStorage.setItem('karaoke.language.v1',l==='en'?'en':'zh-Hant');}catch{}try{const st=sessionStorage.getItem('sign2mv.sing.tab');document.documentElement.dataset.singTab=(st==='post'||st==='setup')?st:'sing';}catch{document.documentElement.dataset.singTab='sing';}</script>
   <script type="module" src="theme.mjs"></script>
   <script type="module" src="i18n.mjs"></script>
 </head>
@@ -15,9 +15,14 @@
 <main>
   <header><a href="./" class="brand"><span class="brand-icon">♪</span> 唱錄系統 <small>LOCAL LAB</small></a><div class="header-controls"><label class="theme-picker language-picker" data-i18n-skip for="language-select">語言 / Language<select id="language-select" data-language-picker><option value="zh-Hant">繁體中文</option><option value="en">English</option></select></label><span class="pill">本機分析 · 錄音留在本機</span><label class="theme-picker" for="theme-select">配色<select id="theme-select"><option value="console">控台</option><option value="current">科技藍</option><option value="warm">暖色調</option></select></label><button id="motion-toggle" class="secondary" type="button" aria-pressed="true" title="開啟或關閉介面裝飾動畫">律動：開啟</button></div></header>
   <nav class="section-nav" aria-label="頁面區段導覽">
+    <div class="sing-workspace-tabs" role="tablist" aria-label="唱錄工作區">
+      <button type="button" role="tab" id="sing-tab-sing" data-sing-tab-btn="sing" aria-selected="true" tabindex="0">🎤 練唱與錄音</button>
+      <button type="button" role="tab" id="sing-tab-post" data-sing-tab-btn="post" aria-selected="false" tabindex="-1">🎚️ 錄音後製與 A/B 精修<span id="sing-tab-post-badge" class="sing-tab-badge" hidden>新錄音</span></button>
+      <button type="button" role="tab" id="sing-tab-setup" data-sing-tab-btn="setup" aria-selected="false" tabindex="-1">🎙️ 收音與延遲校正</button>
+    </div>
     <div class="nav-links">
-      <a href="#voice-settings">收音設定</a><a href="#local-section">本機工具</a><a href="#library-panel">歌曲庫</a><a href="#player-section">播放／錄音</a><a href="#prepare-section">歌曲準備／Key</a><a href="#score-section">評分／結算</a><a href="#recording-post">錄音後處理</a>
-      <a href="#voice-section">收音測試</a><a href="#latency-check">延遲校正</a><a href="#recording-section">評分與錄音設定</a><a data-language-manual href="manual.html" target="_blank" rel="noopener">說明 ↗</a>
+      <a href="#voice-settings" data-nav-tab="setup">收音設定</a><a href="#local-section" data-nav-tab="setup">本機工具</a><a href="#library-panel" data-nav-tab="sing">歌曲庫</a><a href="#player-section" data-nav-tab="sing">播放／錄音</a><a href="#prepare-section" data-nav-tab="sing">歌曲準備／Key</a><a href="#score-section" data-nav-tab="sing">評分／結算</a><a href="#recording-post" data-nav-tab="post">錄音後處理</a>
+      <a href="#voice-section" data-nav-tab="sing">收音測試</a><a href="#latency-check" data-nav-tab="setup">延遲校正</a><a href="#recording-section" data-nav-tab="setup">評分與錄音設定</a><a data-language-manual href="manual.html" target="_blank" rel="noopener">說明 ↗</a>
     </div>
     <div class="nav-workflow" aria-label="錄唱下一步">
       <p id="workflow-message" role="status"><strong>1／8 確認收音</strong><span>先選收音方式與麥克風，再開麥試聲。</span></p>
@@ -30,7 +35,7 @@
     <div class="studio-art" aria-hidden="true"><svg viewBox="0 0 384 200" fill="none"><path class="signal-grid" d="M0 50H384M0 100H384M0 150H384M72 0V200M192 0V200M312 0V200"/><ellipse class="signal-orbit" cx="192" cy="100" rx="170" ry="82"/><g class="signal-bars"><rect x="36" y="94.0" width="4" height="12" rx="2"/><rect x="48" y="90.0" width="4" height="20" rx="2"/><rect x="60" y="84.0" width="4" height="32" rx="2"/><rect x="72" y="91.0" width="4" height="18" rx="2"/><rect x="84" y="76.0" width="4" height="48" rx="2"/><rect x="96" y="64.0" width="4" height="72" rx="2"/><rect x="108" y="78.0" width="4" height="44" rx="2"/><rect x="120" y="53.0" width="4" height="94" rx="2"/><rect x="132" y="40.0" width="4" height="120" rx="2"/><rect x="144" y="60.0" width="4" height="80" rx="2"/><rect x="156" y="26.0" width="4" height="148" rx="2"/><rect x="168" y="46.0" width="4" height="108" rx="2"/><rect x="180" y="18.0" width="4" height="164" rx="2"/><rect x="192" y="34.0" width="4" height="132" rx="2"/><rect x="204" y="54.0" width="4" height="92" rx="2"/><rect x="216" y="27.0" width="4" height="146" rx="2"/><rect x="228" y="45.0" width="4" height="110" rx="2"/><rect x="240" y="62.0" width="4" height="76" rx="2"/><rect x="252" y="41.0" width="4" height="118" rx="2"/><rect x="264" y="57.0" width="4" height="86" rx="2"/><rect x="276" y="73.0" width="4" height="54" rx="2"/><rect x="288" y="66.0" width="4" height="68" rx="2"/><rect x="300" y="82.0" width="4" height="36" rx="2"/><rect x="312" y="76.0" width="4" height="48" rx="2"/><rect x="324" y="88.0" width="4" height="24" rx="2"/><rect x="336" y="93.0" width="4" height="14" rx="2"/></g><path class="signal-line" d="M0 100H24L32 96L40 104L48 100H336L344 96L352 104L360 100H384"/></svg></div>
   </section>
   <div id="environment" class="notice" role="status"></div>
-  <details id="voice-settings" tabindex="-1" class="card section-fold voice-settings">
+  <details id="voice-settings" data-sing-tab="setup" tabindex="-1" class="card section-fold voice-settings">
     <summary>收音設定 <span class="fold-caption">收音方式 · 麥克風選擇</span></summary>
     <div class="fold-body">
       <label for="capture-mode">收音方式</label><select id="capture-mode"><option value="browser">瀏覽器收音（原有方式）</option><option value="native">本機相容收音（開麥後伴奏變小聲時使用）</option></select><p class="help">本機相容模式由這台電腦的 Python 收音，需要啟動本機工具並允許 Python 麥克風權限。聲音只送回本機瀏覽器；仍依下方錄音選項決定是否保存。切換收音方式後請重新測試延遲。</p>
@@ -45,7 +50,7 @@
       </details>
     </div>
   </details>
-  <details id="local-section" tabindex="-1" class="card local-tools" aria-labelledby="local-heading" open>
+  <details id="local-section" data-sing-tab="setup" tabindex="-1" class="card local-tools" aria-labelledby="local-heading" open>
     <summary><h2 id="local-heading">先確認本機工具</h2></summary>
     <div class="local-summary"><div><p class="eyebrow">只在你的電腦處理音訊</p><p id="local-status" class="help" role="status">尚未檢查。第一次使用請安裝；已安裝則啟動本機工具。</p></div><button id="local-check" type="button">檢查本機工具</button></div>
     <p id="local-detail" class="help">GitHub Pages 只提供網頁。下載、分離與後續評分在你的電腦執行。</p>
@@ -67,7 +72,7 @@
     <p class="footnote">聲曲分離優先使用 NVIDIA GPU，無法使用時改用 CPU。第一次需下載模型，之後重用；音訊不會上傳到雲端。</p>
   </details>
   <div class="layout">
-    <section id="player-section" tabindex="-1" class="card source-card">
+    <section id="player-section" data-sing-tab="sing" tabindex="-1" class="card source-card">
       <div class="section-top"><h2><span class="step">01</span> 歌曲影音</h2><span id="source-description" class="subtle">YouTube 原生播放</span></div>
       <label for="source-kind">影音來源</label><select id="source-kind"><option value="youtube">YouTube 網址</option><option value="local" selected>本機 MV</option><option value="audio">本機音檔（MP3／WAV）</option></select>
       <form id="song-form"><label for="url">歌曲影片網址</label><div class="input-row"><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required autocomplete="off"><button type="submit">載入影片</button></div></form>
@@ -149,7 +154,7 @@
         <p id="segment-status" class="status" role="status">載入歌曲後，可開啟錄音模式。</p>
       </section>
     </section>
-    <aside id="segment-side" class="card segment-section" aria-labelledby="segment-side-heading" hidden>
+    <aside id="segment-side" data-sing-tab="sing" class="card segment-section" aria-labelledby="segment-side-heading" hidden>
           <div class="section-top"><h2 id="segment-side-heading">挑選版本與試合</h2><span class="badge">分段成品</span></div>
           <p id="segment-selected-summary" class="preview-source" aria-live="polite"></p>
           <details id="segment-balance-panel"><summary>人聲／伴樂音量平衡 · 與從頭開始唱且評分共用</summary>
@@ -187,7 +192,7 @@
           <div class="segment-clear"><button id="segment-delete-song-takes" type="button" class="secondary" disabled>清除此歌曲的所有分段錄音</button><p id="segment-clear-result" class="status recording-action-result" role="status" hidden></p><p class="help">只刪除目前歌曲的各段錄音版本。段落分界、其他歌曲、整首錄音與錄音後處理中的已存成品都保留。</p></div>
           </details>
     </aside>
-    <section id="voice-section" tabindex="-1" class="card voice-card">
+    <section id="voice-section" data-sing-tab="sing" tabindex="-1" class="card voice-card">
       <div class="section-top"><h2><span class="step">03</span> 即時音高與收音</h2><span id="mic-badge" class="badge">麥克風未開啟</span></div>
       <div class="pitch-value"><span id="note">—</span><div><strong id="frequency">等待收音</strong><small id="cents">單音音高 · 65–1000 Hz</small></div></div>
       <div class="level-label"><span>收音音量</span><span id="level-text">— dBFS</span></div><meter id="level" min="0" max="1" value="0" aria-label="麥克風音量"></meter>
@@ -205,7 +210,7 @@
       <p id="mic-status" class="status" role="status">請先戴耳機，降低伴奏被麥克風收到的機會。只戴一邊、露出一耳會比較好唱：拿下的那邊別對著麥克風，可搭配「耳機單聲道」。</p>
       <details><summary>收音裝置與狀態</summary><pre id="device">授權後才會顯示裝置資訊。</pre></details>
     </section>
-    <section id="prepare-section" tabindex="-1" class="card prepare-card">
+    <section id="prepare-section" data-sing-tab="sing" tabindex="-1" class="card prepare-card">
       <div class="section-top"><h2>聲曲分離與音高旋律擷取</h2><span class="subtle">本機分析與歌曲庫</span></div>
       <details id="prepare-settings" class="settings-fold" tabindex="-1"><summary>分離與音高設定 · 遮罩與試聽</summary>
         <div class="preset-heading"><h3>新歌預設設定</h3><span class="pill">可展開進階設定調整</span></div>
@@ -262,7 +267,7 @@
       <p class="footnote">通過存取測試仍不代表已完成音訊解碼、人聲分離或旋律擷取。</p>
       </details>
     </section>
-    <section id="library-section" class="card library-card" aria-label="本機歌曲庫">
+    <section id="library-section" data-sing-tab="sing" class="card library-card" aria-label="本機歌曲庫">
       <details id="library-panel" tabindex="-1"><summary>本機歌單 · 點一首就載入</summary>
         <button id="library-refresh" class="secondary">重新整理歌曲庫</button><p id="library-status" class="status">啟動本機工具後可查看已保存歌曲。</p>
         <label for="library-search">搜尋本機歌單</label>
@@ -275,7 +280,7 @@
         <p class="footnote">刪除會移除這首歌的本機基準與試聽音軌，不影響演唱成績。完整歌曲與不同長度的片段分開保存。</p>
       </details>
     </section>
-  <section id="recording-post" class="card" tabindex="-1" aria-labelledby="post-heading">
+  <section id="recording-post" data-sing-tab="post" class="card" tabindex="-1" aria-labelledby="post-heading">
     <div class="section-top"><h2 id="post-heading"><span class="step">02</span> 錄音後處理</h2><span class="subtle">快速套餐與六步手動後製</span></div>
     <div class="post-recording-bar"><label for="post-recording">選擇已保存的錄音</label><label class="check-option post-scope-toggle"><input id="post-filter-current" type="checkbox" checked><span id="post-filter-label">只顯示目前歌曲音軌</span></label></div><select id="post-recording"><option value="">尚無錄音</option></select>
     <div id="selected-recording-actions" class="button-row" aria-label="選取錄音的操作">
@@ -603,7 +608,7 @@
       </div>
     </details>
     <!-- [SIGN2MV 2026-11-19] 延遲校正：唱內建的《小星星》，只看進拍，調延遲重新評分，滿意就套用成收音延遲（latency-check.mjs） -->
-    <details id="latency-check" tabindex="-1" class="card section-fold latency-check">
+    <details id="latency-check" data-sing-tab="setup" tabindex="-1" class="card section-fold latency-check">
       <summary><span class="step">04</span> 延遲校正 <span class="fold-caption">可略過 · 目前收音延遲 <output id="lc-current">400 ms</output></span></summary>
       <div class="fold-body">
         <p class="help">唱歌時，你的聲音進到電腦會比歌晚一點（耳機或喇叭放出來、你聽到再唱、麥克風收進來）。這裡唱一段大家都會的《小星星》，找出這個延遲，以後評分和錄音都用它。請戴耳機；麥克風還沒開的話，按「開始校正」會自動打開（用「03 即時音高與收音」選的麥克風）。</p>
@@ -620,7 +625,7 @@
         </div>
       </div>
     </details>
-  <section id="recording-section" tabindex="-1" class="card score-card">
+  <section id="recording-section" data-sing-tab="setup" tabindex="-1" class="card score-card">
     <div class="section-top"><h2><span class="step">05</span> 評分與錄音設定</h2><span class="subtle">練習評分</span></div>
     <details id="score-settings" class="settings-fold" tabindex="-1"><summary>評分設定 <span class="fold-caption">音域比對 · 錄音重評</span></summary>
     <label for="pitch-mode">音域比對</label><select id="pitch-mode"><option value="octave">允許高／低八度（適合不同音域）</option><option value="strict">嚴格原調（與原唱相同音高）</option></select><p class="help">放寬八度差不會改變 YouTube 伴奏。其他音高偏差仍會扣分；演唱開始後固定本次模式。</p>

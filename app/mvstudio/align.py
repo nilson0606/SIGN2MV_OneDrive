@@ -5,6 +5,7 @@ separation / Whisper in subprocesses were moved to workers/mv_whisper.py; everyt
 Since 2026-11-14 the lines are placed by app/lyric_align.py (align_bracket_dp); the timeline building
 around it (anchors, interludes, intro/outro, early lead) is the ported logic.
 """
+import difflib
 import json
 import os
 import re
@@ -280,6 +281,73 @@ def unsung_sections(line_pairs: List[Tuple[int, str]], w_segs: List[Dict[str, An
     return align_lines(texts, words)["unsung"]
 
 
+def _anchor_kind(seg: Dict[str, Any]) -> str:
+    """lyric / interlude / intro / outro; a line written ～ 間奏 ～ counts as an interlude, a solo too."""
+    kind = str(seg.get("type") or "lyric")
+    text = str(seg.get("text", "")).strip()
+    if kind == "solo" or (kind == "lyric" and text.startswith(("～", "~")) and "間奏" in text):
+        return "interlude"
+    return kind
+
+
+def _anchor_words(text: Any) -> str:
+    """The words to compare: letters and digits of any language, simplified and traditional alike."""
+    return "".join(TRAD_TO_SIMP.get(ch, ch) for ch in re.sub(r"[\W_]+", "", str(text or "")).casefold())
+
+
+def match_anchors(segs: List[Dict[str, Any]], anchors: List[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:
+    """Which anchor belongs to which segment: {index in segs: anchor}. Both are in song order and stay in it.
+
+    The words decide. The photo number only helps between equal lines, and for a line whose words were edited:
+    it is counted by position, so one line put in or taken out moves the number of every line after it, and an
+    anchor found by its number alone froze its time onto the neighbour's line."""
+    anchors = sorted(anchors, key=lambda a: float(a.get("start", 0.0) or 0.0))
+    n, m = len(segs), len(anchors)
+    if not n or not m:
+        return {}
+    s_txt = [_anchor_words(s.get("text")) for s in segs]
+    a_txt = [_anchor_words(a.get("text")) for a in anchors]
+    s_kind, a_kind = [_anchor_kind(s) for s in segs], [_anchor_kind(a) for a in anchors]
+
+    def score(i: int, j: int) -> float:
+        s, a = segs[i], anchors[j]
+        same_scene = int(s.get("scene") or -2) == int(a.get("scene") or -1)
+        if s_kind[i] != a_kind[j]:
+            return 0.0
+        if s_kind[i] != "lyric":                     # 前奏／間奏／尾奏: the words say nothing
+            return 5.0 if same_scene else 1.0
+        if s_txt[i] and s_txt[i] == a_txt[j]:
+            return 10.0 + (1.0 if same_scene else 0.0)
+        if not s_txt[i] or not a_txt[j]:
+            return 1.0 if same_scene else 0.0
+        like = difflib.SequenceMatcher(None, s_txt[i], a_txt[j], autojunk=False).ratio()
+        if same_scene:
+            return 1.0 + 4.0 * like
+        return 4.0 * like if like >= 0.6 else 0.0
+
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    pick = [[0] * (m + 1) for _ in range(n + 1)]     # 1 = segment i-1 has anchor j-1, 2 = skip segment, 3 = skip anchor
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            sc = score(i - 1, j - 1)
+            options = [(best[i][j - 1], 3), (best[i - 1][j], 2)]
+            if sc > 0:
+                options.append((best[i - 1][j - 1] + sc, 1))
+            best[i][j], pick[i][j] = max(options, key=lambda o: (o[0], -o[1]))
+    out: Dict[int, Dict[str, Any]] = {}
+    i, j = n, m
+    while i and j:
+        step = pick[i][j]
+        if step == 1:
+            i, j = i - 1, j - 1
+            out[i] = anchors[j]
+        elif step == 2:
+            i -= 1
+        else:
+            j -= 1
+    return out
+
+
 def enforce_anchor_invariants(
     candidate_tl: List[Dict[str, Any]],
     existing_tl: List[Dict[str, Any]],
@@ -306,41 +374,14 @@ def enforce_anchor_invariants(
         return candidate_tl
 
     # 1. Match and force-freeze each locked anchor
-    matched_cand_indices = set()
-    for a in locked_anchors:
-        a_sc = int(a.get("scene", -1))
-        a_type = a.get("type", "lyric")
-        a_st = round(float(a.get("start", 0.0)), 2)
-        a_et = round(float(a.get("end", 0.0)), 2)
-        best_idx = None
-
-        # Priority 1: Match by exact scene and exact type
-        for i, s in enumerate(candidate_tl):
-            if i in matched_cand_indices:
-                continue
-            if s.get("type") == a_type and int(s.get("scene", -2)) == a_sc:
-                best_idx = i
-                break
-
-        # Priority 2: Match by exact normalized CJK text
-        if best_idx is None:
-            norm_a = normalize_cjk(a.get("text", ""))
-            if norm_a:
-                for i, s in enumerate(candidate_tl):
-                    if i in matched_cand_indices:
-                        continue
-                    if normalize_cjk(s.get("text", "")) == norm_a:
-                        best_idx = i
-                        break
-
-        if best_idx is not None:
-            matched_cand_indices.add(best_idx)
-            candidate_tl[best_idx]["start"] = a_st
-            candidate_tl[best_idx]["end"] = a_et
-            candidate_tl[best_idx]["scene"] = a_sc
-            candidate_tl[best_idx]["type"] = a_type
-            candidate_tl[best_idx]["locked"] = True
-            candidate_tl[best_idx]["note"] = a.get("note") or "🔒 定錨鎖定"
+    frozen = match_anchors(candidate_tl, locked_anchors)
+    for i, a in frozen.items():
+        candidate_tl[i]["start"] = round(float(a.get("start", 0.0)), 2)
+        candidate_tl[i]["end"] = round(float(a.get("end", 0.0)), 2)
+        candidate_tl[i]["scene"] = int(a.get("scene", -1))
+        candidate_tl[i]["type"] = a.get("type", "lyric")
+        candidate_tl[i]["locked"] = True
+        candidate_tl[i]["note"] = a.get("note") or "🔒 定錨鎖定"
 
     # 2. Enforce strictly bounded, seamless intervals between locked anchors
     min_dur = 0.40
@@ -413,14 +454,9 @@ def enforce_anchor_invariants(
                 candidate_tl[seg_idx]["locked"] = False
 
     # 3. Final Ironclad Verification of Anchors
-    for a in locked_anchors:
-        a_sc = int(a.get("scene", -1))
-        a_type = a.get("type", "lyric")
-        for s in candidate_tl:
-            if s.get("locked") and s.get("type") == a_type and int(s.get("scene", -2)) == a_sc:
-                s["start"] = round(float(a["start"]), 2)
-                s["end"] = round(float(a["end"]), 2)
-                break
+    for i, a in frozen.items():
+        candidate_tl[i]["start"] = round(float(a["start"]), 2)
+        candidate_tl[i]["end"] = round(float(a["end"]), 2)
 
     # 4. Final Contiguity Pass
     for i in range(len(candidate_tl) - 1):
@@ -533,28 +569,14 @@ def align_timeline_with_anchors_and_whisper(
 
     _push_interludes(0)
     # Lyric segments
+    line_anchor = match_anchors(
+        [{"scene": sc, "text": txt, "type": _line_type(txt)} for sc, txt in line_pairs],
+        [dict(a, type=_anchor_type(a), _anchor=a) for a in locked_anchors
+         if not a.get("user") and _anchor_type(a) in ("lyric", "interlude")])
+    line_anchor = {i: a["_anchor"] for i, a in line_anchor.items()}
     for idx, (sc_num, lyr_txt) in enumerate(line_pairs):
-        matched_anchor = None
         ltype = _line_type(lyr_txt)
-        # Priority 1: If sc_num > 0, match strictly by exact scene and type
-        if sc_num > 0:
-            for a in locked_anchors:
-                if id(a) in matched_anchor_ids or a.get("user"):
-                    continue
-                if _anchor_type(a) == ltype and int(a.get("scene", -1)) == sc_num:
-                    matched_anchor = a
-                    break
-        else:
-            # Priority 2: If no scene tag, match by exact normalized CJK text
-            for a in locked_anchors:
-                if id(a) in matched_anchor_ids or a.get("user"):
-                    continue
-                if _anchor_type(a) == ltype:
-                    norm_a = normalize_cjk(a.get("text", ""))
-                    norm_l = normalize_cjk(lyr_txt)
-                    if norm_a and norm_l and norm_a == norm_l:
-                        matched_anchor = a
-                        break
+        matched_anchor = line_anchor.get(idx)
 
         if matched_anchor:
             matched_anchor_ids.add(id(matched_anchor))
@@ -706,18 +728,6 @@ def align_timeline_with_anchors_and_whisper(
             bracket_segs[-1]["end"] = round(w_end, 2)
         else:
             lyric_sub_segs[-1]["end"] = round(w_end, 2)
-
-    # Final Strict Integrity Verification
-    for a in locked_anchors:
-        a_sc = int(a.get("scene", -1))
-        a_type = a.get("type", "lyric")
-        matched = False
-        for s in template_segments:
-            if s.get("locked") and s.get("type") == a_type and int(s.get("scene", -2)) == a_sc:
-                matched = True
-                s["start"] = round(float(a["start"]), 2)
-                s["end"] = round(float(a["end"]), 2)
-                break
 
     # Verify contiguous handoff
     for idx in range(len(template_segments) - 1):

@@ -31,6 +31,7 @@ async function selectSong(songId){
   $('local-media-saved').value=row.id;
   selectMediaSource(row.id,document,row.kind);
   $('local-media-load').click();
+  window.dispatchEvent(new CustomEvent('sing-switch-tab',{detail:{tab:'sing'}}));
   $('player-section').scrollIntoView({block:'start'});
 }
 // ---- [SIGN2MV] Key versions in the song menu: 「童話 · 降 4 Key」 for every Key that already has a

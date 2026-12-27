@@ -213,12 +213,17 @@ def main() -> None:
             f"Recordings: {count} ({slices} slices)\nRVC v2 / HiFi-GAN {sr // 1000}k, RMVPE, "
             f"{'ContentVec' if embedder == 'contentvec' else embedder}\n"
             f"Epochs: {final_epoch}, batch {real_batch}\n", encoding="utf-8")
+        old = voices / f"_{name}.old"
         if target.exists():
-            old = voices / f"_{name}.old"
             shutil.rmtree(old, ignore_errors=True)
             replace_retry(target, old, attempts=60)
-            shutil.rmtree(old, ignore_errors=True)
-        replace_retry(tmp, target, attempts=60)
+        try:
+            replace_retry(tmp, target, attempts=60)
+        except Exception:   # the new model could not get its name: the old one stays usable
+            if old.exists() and not target.exists():
+                replace_retry(old, target, attempts=60)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
         # clean the scratch (SIGN2MV_KEEP_TRAIN_SCRATCH=1 keeps it for diagnosis)
         if not os.environ.get("SIGN2MV_KEEP_TRAIN_SCRATCH"):
             shutil.rmtree(exp_dir, ignore_errors=True)

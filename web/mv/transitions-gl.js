@@ -47,7 +47,8 @@ void main() {
   function load() {
     if (asked) return;
     asked = true;
-    fetch('/api/mv/transitions', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.more && d.glsl) info = d; }).catch(() => {});
+    fetch('/api/mv/transitions', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.more && d.glsl) info = d; })
+      .catch(() => { setTimeout(() => { asked = false; }, 3000); });   // the server was restarting: ask again
   }
 
   // paintA / paintB(ctx) draw the photo before / after at W x H

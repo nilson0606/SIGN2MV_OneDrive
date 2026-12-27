@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import stems as stems_mod
-from .settings import atomic_replace
+from .settings import replace_json
 
 F0_METHODS = ("rmvpe", "fcpe", "crepe")
 SEPARATORS = ("demucs", "bs_roformer", "mel_roformer")
@@ -550,7 +550,7 @@ def write_json(path: Path, data: Any) -> None:
     tmp = path.with_name(path.name + f".{uuid.uuid4().hex[:6]}.tmp")
     try:
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        atomic_replace(tmp, path)
+        replace_json(tmp, path)
     except BaseException:
         with suppress(OSError):
             tmp.unlink(missing_ok=True)

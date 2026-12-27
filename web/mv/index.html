@@ -144,6 +144,216 @@
       color: var(--gold-bright);
       box-shadow: 0 0 14px rgba(245, 215, 135, 0.25);
     }
+    .proj-tab .proj-chip-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: rgba(9, 13, 22, 0.55);
+    }
+    .proj-tab .proj-chip-badge.director {
+      border-color: rgba(129, 140, 248, 0.55);
+      color: #c7d2fe;
+      background: rgba(49, 46, 129, 0.4);
+    }
+    .proj-tab .proj-chip-badge.rendered {
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+      background: rgba(20, 83, 45, 0.4);
+    }
+    .proj-more-btn {
+      background: transparent;
+      color: var(--gold);
+      border: 1px dashed rgba(245, 215, 135, 0.5);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .proj-more-btn:hover { background: rgba(245, 215, 135, 0.1); border-color: var(--gold); }
+    .proj-manage-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      width: 100%;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .proj-manage-bar.open { display: flex; }
+    .proj-popover {
+      background: #0f172a;
+      color: var(--text-main);
+      border: 1px solid rgba(245, 215, 135, 0.55);
+      border-radius: 14px;
+      padding: 14px;
+      width: min(560px, 94vw);
+      max-height: min(560px, 76vh);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+      overflow: hidden;
+    }
+    .proj-popover:is(:popover-open, .\:popover-open) {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    @supports (position-area: block-end) {
+      #projectPickerPopover[popover] {
+        inset: auto;
+        margin: 6px 0 0;
+        position-area: block-end span-inline-end;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      }
+    }
+    .proj-pop-filters {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .proj-pop-chip {
+      background: var(--bg-card);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .proj-pop-chip.active {
+      background: rgba(245, 215, 135, 0.16);
+      border-color: var(--gold);
+      color: var(--gold-bright);
+    }
+    .proj-pick-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      max-height: 360px;
+      padding-right: 4px;
+    }
+    .proj-pick-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .proj-pick-item:hover { border-color: var(--gold); background: #1e2a42; }
+    .proj-pick-item.active { border-color: var(--gold); background: linear-gradient(135deg, #2b1d12, #1f293d); }
+    .proj-pick-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-muted); }
+    .proj-pick-title { font-weight: 700; font-size: 13.5px; color: var(--text-main); }
+    .proj-pick-item.active .proj-pick-title { color: var(--gold-bright); }
+    .save-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .save-badge.saved { border-color: rgba(34, 197, 94, 0.55); color: #86efac; background: rgba(20, 83, 45, 0.3); }
+    .save-badge.dirty { border-color: rgba(251, 191, 36, 0.65); color: #fde68a; background: rgba(120, 53, 15, 0.32); }
+    .save-badge.saving { border-color: rgba(56, 189, 248, 0.6); color: #7dd3fc; background: rgba(12, 74, 110, 0.35); }
+    .save-badge.error { border-color: rgba(239, 68, 68, 0.75); color: #fca5a5; background: rgba(127, 29, 29, 0.45); }
+    .shortcut-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 9px;
+      cursor: help;
+      white-space: nowrap;
+    }
+    .preview-col { min-width: 0; }
+    .preview-float-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: var(--gold-bright);
+      font-weight: 700;
+    }
+    #previewPanel.preview-floating {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      width: min(460px, 38vw);
+      z-index: 420;
+      padding: 10px 12px;
+      border: 1.5px solid var(--gold);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78);
+      background: rgba(15, 23, 42, 0.96);
+    }
+    #previewPanel.preview-floating .preview-float-bar { display: flex; }
+    #previewPanel.preview-floating .panel-header,
+    #previewPanel.preview-floating .preview-foot-row { display: none !important; }
+    #previewPanel.preview-floating #liveControls { margin-top: 6px; padding: 6px 8px; gap: 5px; }
+    #previewPanel.preview-floating #liveInfo { display: none; }
+    @media (max-width: 900px) {
+      #previewPanel.preview-floating { width: min(340px, 90vw); right: 12px; bottom: 12px; }
+    }
+    dialog.mv-dialog {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1.5px solid rgba(245, 215, 135, 0.55);
+      border-radius: 14px;
+      width: min(520px, 94vw);
+      padding: 20px 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+    }
+    dialog.mv-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
+    dialog.mv-dialog:modal { overscroll-behavior: contain; }
+    dialog.mv-dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(3, 7, 18, 0.76);
+      backdrop-filter: blur(4px);
+    }
+    dialog.mv-dialog h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--gold-bright);
+    }
+    dialog.mv-dialog p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      white-space: pre-line;
+    }
+    .mv-dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 4px 0 0;
+    }
+    #btnPinPreview[aria-pressed="true"] {
+      border-color: var(--gold);
+      background: rgba(245, 215, 135, 0.16);
+      color: var(--gold-bright);
+    }
 
     .top-grid {
       display: grid;
@@ -1058,25 +1268,51 @@
 
   <div class="container">
 
-    <!-- Project Switcher Bar with Checkbox, Select All & Delete Selected -->
+    <!-- Project Switcher Bar with Searchable Picker, Recent Chips & Manage Mode -->
     <section class="project-bar">
-      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-        <div class="proj-tabs" id="projectTabs"></div>
-        <div style="display:flex; align-items:center; gap:8px; padding-left:10px; border-left:1px solid var(--border);">
-          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:13px; color:var(--gold-bright);">
-            <input type="checkbox" id="chkSelectAllProjects" style="width:16px; height:16px; accent-color:var(--gold); cursor:pointer;" onchange="toggleSelectAllProjects(this.checked)" />
-            全選
-          </label>
-          <button class="btn btn-sm" id="btnDeleteSelectedProjects" style="border-color:#ef4444; color:#fca5a5;" onclick="deleteSelectedProjects()">
-            🗑️ 刪除勾選 (<span id="selProjCount">0</span>)
-          </button>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1 1 420px; min-width:0;">
+        <button type="button" class="btn btn-gold" id="btnProjectPicker" popovertarget="projectPickerPopover" title="搜尋與切換全部 MV 專案">📂 全部專案 (<span id="totalProjCount">0</span>) ▾</button>
+        <div id="projectPickerPopover" popover="auto" class="proj-popover">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <strong style="color:var(--gold-bright); font-size:14px;">選擇或搜尋 MV 專案</strong>
+            <button type="button" class="btn btn-sm" popovertarget="projectPickerPopover" popovertargetaction="hide" onclick="closeProjectPickerFallback()">✕</button>
+          </div>
+          <input type="search" id="inpProjectSearch" placeholder="搜尋歌名或專案…" autocomplete="off" oninput="renderProjectPickerList()" />
+          <div class="proj-pop-filters">
+            <button type="button" class="proj-pop-chip active" data-filter="all" onclick="setProjectFilter('all')">全部</button>
+            <button type="button" class="proj-pop-chip" data-filter="director" onclick="setProjectFilter('director')">導演版</button>
+            <button type="button" class="proj-pop-chip" data-filter="simple" onclick="setProjectFilter('simple')">極簡版</button>
+            <button type="button" class="proj-pop-chip" data-filter="rendered" onclick="setProjectFilter('rendered')">已出片</button>
+            <select id="selProjectSort" onchange="renderProjectPickerList()" style="width:auto; margin-left:auto; padding:4px 8px; font-size:12px;">
+              <option value="mtime">最近修改</option>
+              <option value="title">歌名排序</option>
+            </select>
+          </div>
+          <div class="proj-pick-list" id="projectPickerList"></div>
         </div>
+        <div class="proj-tabs" id="projectTabs"></div>
       </div>
-      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button type="button" id="saveStatusBadge" class="save-badge saved" onclick="onSaveBadgeClick()" title="專案儲存狀態">✔ 已儲存</button>
+        <button type="button" class="btn btn-sm" id="btnUndoMv" onclick="undoMvEdit()" disabled title="復原上一步修改 (Ctrl+Z)">↩ 復原</button>
+        <button type="button" class="btn btn-sm" id="btnRedoMv" onclick="redoMvEdit()" disabled title="重做剛復原的修改 (Ctrl+Y)">↪ 重做</button>
+        <span class="shortcut-hint" title="快捷鍵：Space 播放/暫停 · ←/→ 快退/快轉 3 秒（Shift ±1 秒）· Ctrl+Z/Y 復原/重做 · Ctrl+S 儲存 · Esc 關閉視窗">⌨️ 快捷鍵</span>
+        <button type="button" class="btn btn-sm" id="btnManageProjects" onclick="toggleProjectManageMode()">🗂️ 管理專案</button>
         <button class="btn btn-gold" onclick="openNewProjectModal()">＋ 新建歌曲 MV 專案</button>
         <button class="btn" onclick="saveCurrentProject()" title="儲存當前專案設定至伺服器">💾 儲存專案</button>
         <button class="btn" onclick="exportProjectJson()" title="匯出目前專案設定檔 (JSON)">📥 匯出專案 (JSON)</button>
         <button class="btn" onclick="triggerImportProjectJson()" title="匯入現有專案 JSON 設定檔">📤 匯入專案</button>
+      </div>
+      <div class="proj-manage-bar" id="projManageBar">
+        <input type="search" id="inpProjManageFilter" placeholder="篩選要管理的專案…" autocomplete="off" oninput="renderProjectTabs()" style="width:220px;" />
+        <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:13px; color:var(--gold-bright);">
+          <input type="checkbox" id="chkSelectAllProjects" style="width:16px; height:16px; accent-color:var(--gold); cursor:pointer;" onchange="toggleSelectAllProjects(this.checked)" />
+          全選
+        </label>
+        <button class="btn btn-sm" id="btnDeleteSelectedProjects" style="border-color:#ef4444; color:#fca5a5;" onclick="deleteSelectedProjects()">
+          🗑️ 刪除勾選 (<span id="selProjCount">0</span>)
+        </button>
+        <button type="button" class="btn btn-sm" onclick="toggleProjectManageMode(false)">完成管理</button>
       </div>
     </section>
 
@@ -1191,7 +1427,18 @@
       </div>
 
       <!-- Right: Live 1080p Frame Compositor / MV Video Player -->
+      <div class="preview-col">
+      <div id="previewSentinel" aria-hidden="true" style="height:1px;"></div>
+      <div id="previewPanelSpacer" style="display:none;"></div>
       <div class="panel" id="previewPanel" style="scroll-margin-top:12px;">
+        <div class="preview-float-bar" id="previewFloatBar">
+          <span>📌 預覽</span>
+          <div style="display:flex; gap:5px; align-items:center;">
+            <button type="button" class="btn btn-sm" onclick="playPreview('live')">🎵 對字幕</button>
+            <button type="button" class="btn btn-sm" onclick="document.getElementById('previewSentinel').scrollIntoView({behavior:'smooth',block:'start'})">⬆ 回到頂部</button>
+            <button type="button" class="btn btn-sm" onclick="togglePinPreview(false)" title="取消釘選預覽">✖</button>
+          </div>
+        </div>
         <div class="panel-header" style="flex-direction:column; align-items:stretch; gap:10px;">
           <div class="panel-title">🖼️ 即時 1080p 畫面合成預覽 ＆ 成品 MV 播放器</div>
           <!-- [SIGN2MV 2026-11-17] 使用者要求：輸出 MV 和匯出 MV 的按鈕搬到播放器這裡；匯出只留這裡的一顆（上面工具列那顆拿掉） -->
@@ -1199,6 +1446,7 @@
           <div class="player-actions">
             <button class="btn btn-sm" id="btnLiveSync" onclick="playPreview('live')" title="按下就開始播：播放音檔時即時顯示當下的分鏡圖與字幕（時間點照成品規則：換段前 0.4 秒淡入），不用出影片就能對字幕">🎵 即時對字幕</button>
             <button class="btn btn-sm btn-gold" id="btnPlayMv" disabled title="尚未渲染成品 MV" onclick="playPreview('video')">🎬 播放成品 MV (.mp4)</button>
+            <button type="button" class="btn btn-sm" id="btnPinPreview" aria-pressed="false" onclick="togglePinPreview()" title="開啟後，往下編輯畫廊或時間軸時預覽畫面會浮動釘選在右下角">📌 釘選預覽</button>
             <button type="button" class="btn btn-sm" id="btnFxStudio" aria-controls="fxStudio">
               <span aria-hidden="true">✦</span> <span>GPU 情境特效</span>
             </button>
@@ -1246,10 +1494,11 @@
           <span class="live-info" id="liveInfo">按「▶ 播放」或播放上方的母帶音檔，畫面會跟著時間換圖換字幕</span>
         </div>
 
-        <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--text-muted); flex-wrap:wrap; gap:6px;">
+        <div class="preview-foot-row" style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--text-muted); flex-wrap:wrap; gap:6px;">
           <span id="previewCaption">即時檢視左上角歌名、漸層暗角與底部金框字幕</span>
           <span id="mvFileStatus"></span>
         </div>
+      </div>
       </div>
     </div>
 
@@ -1537,11 +1786,11 @@
           <div class="panel-title lyrics-input">歌詞與字幕</div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <div class="lyrics-input" style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm" onclick="document.getElementById('inpPasteLyrics').value=''; setInlineStatus('step3StatusBox', 'ok', '🧹 已清空歌詞輸入框，請貼入新歌詞或直接點下方 Whisper 按鈕。');" title="清空下方文字框以便重新貼上歌詞">🧹 清空</button>
+            <button class="btn btn-sm" onclick="document.getElementById('inpPasteLyrics').value=''; dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '🧹 已清空歌詞輸入框，請貼入新歌詞或直接點下方 Whisper 按鈕。');" title="清空下方文字框以便重新貼上歌詞">🧹 清空</button>
             <button class="btn btn-sm" onclick="pasteLyricsFromClipboard()" title="把剪貼簿裡的歌詞貼進下方文字框（取代原本的內容）">📋 貼上剪貼簿</button>
-            <button class="btn btn-sm" onclick="exportLyricsToBox('plain'); setInlineStatus('step3StatusBox', 'ok', '📋 已載入目前時間軸的純歌詞。');" title="將目前時間軸的純歌詞載入下方文字框">📋 純歌詞</button>
-            <button class="btn btn-sm" onclick="exportLyricsToBox('scene_tag'); setInlineStatus('step3StatusBox', 'ok', '🖼️ 已載入含 [Scene XX] 照片編號的歌詞。');" title="匯出 [Scene 01] 歌詞 對照格式">🖼️ 含照片編號</button>
-            <button class="btn btn-sm" onclick="exportLyricsToBox('lrc'); setInlineStatus('step3StatusBox', 'ok', '⏱️ 已載入含 [MM:SS.xx] 時間碼的 LRC 歌詞。');" title="將目前時間軸匯出為 [MM:SS.xx] LRC 格式">⏱️ 含時間碼</button>
+            <button class="btn btn-sm" onclick="exportLyricsToBox('plain'); dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '📋 已載入目前時間軸的純歌詞。');" title="將目前時間軸的純歌詞載入下方文字框">📋 純歌詞</button>
+            <button class="btn btn-sm" onclick="exportLyricsToBox('scene_tag'); dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '🖼️ 已載入含 [Scene XX] 照片編號的歌詞。');" title="匯出 [Scene 01] 歌詞 對照格式">🖼️ 含照片編號</button>
+            <button class="btn btn-sm" onclick="exportLyricsToBox('lrc'); dropLyricsDraft(); setInlineStatus('step3StatusBox', 'ok', '⏱️ 已載入含 [MM:SS.xx] 時間碼的 LRC 歌詞。');" title="將目前時間軸匯出為 [MM:SS.xx] LRC 格式">⏱️ 含時間碼</button>
             </div>
             <span style="display:inline-flex; gap:4px; align-items:center;" title="把目前時間軸（每段的起迄時間、字幕、照片）存成檔案，之後生影片可以用">
               <select id="selLyricExport" style="padding:3px 6px; font-size:12px;">
@@ -1861,6 +2110,8 @@
           <button class="btn btn-sm" onclick="liveSeekBy(3)">3 秒 ⏩</button>
           <input type="range" id="tlSeek" min="0" max="0" step="0.01" value="0" title="拖曳跳到歌曲任一位置（跟最上面的母帶播放器是同一個聲音）" />
           <span class="tl-time" id="tlSeekTime">00:00.00 / 00:00.00</span>
+          <button type="button" class="btn btn-sm" id="btnUndoMvTl" onclick="undoMvEdit()" disabled title="復原上一步修改 (Ctrl+Z)">↩</button>
+          <button type="button" class="btn btn-sm" id="btnRedoMvTl" onclick="redoMvEdit()" disabled title="重做 (Ctrl+Y)">↪</button>
         </div>
 
         <div class="tl-table-wrap">
@@ -1884,6 +2135,17 @@
     </section>
 
   </div>
+
+  <!-- Native Render Guard Dialog (double-board mismatch / empty-board protection) -->
+  <dialog id="renderGuardDialog" class="mv-dialog" aria-labelledby="renderGuardTitle">
+    <h1 id="renderGuardTitle">渲染前確認</h1>
+    <p id="renderGuardBody"></p>
+    <form method="dialog" class="mv-dialog-actions">
+      <button type="submit" value="switch" class="btn btn-gold" id="btnRenderGuardSwitch" autofocus>🔄 切回另一套分鏡</button>
+      <button type="submit" value="cancel" class="btn" id="btnRenderGuardCancel">取消</button>
+      <button type="submit" value="proceed" class="btn" id="btnRenderGuardProceed" style="border-color:#ef4444; color:#fca5a5;">仍要以目前分鏡渲染</button>
+    </form>
+  </dialog>
 
   <!-- New Project Modal Dialog -->
   <div id="newProjectModal" class="modal-backdrop">
@@ -2176,39 +2438,191 @@
     }
 
     let selectedProjectSlugs = new Set();
+    let projManageMode = false;
+    let projFilter = 'all';
+    let currentBoardGuard = null;
+    let pinPreviewEnabled = false;
+    try { pinPreviewEnabled = localStorage.getItem('sign2mv.mv.pinPreview') === '1'; } catch (e) {}
+    let undoStack = [], redoStack = [], undoApplying = false;
+    const UNDO_LIMIT = 40;
+    const UNDO_META_KEYS = ['title', 'title_spaced', 'lyricist', 'composer', 'arranger', 'original_singer', 'cover_singer', 'studio', 'intro_desc', 'outro_desc'];
+
+    function _fmtShortDate(ts) {
+      if (!ts) return '';
+      const d = new Date(ts * 1000);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${mi}`;
+    }
+
+    function _closeProjectPicker() {
+      const pop = document.getElementById('projectPickerPopover');
+      if (!pop) return;
+      if (typeof pop.hidePopover === 'function') {
+        try { if (pop.matches(':popover-open')) pop.hidePopover(); } catch (e) {}
+      } else {
+        pop.classList.remove(':popover-open');
+      }
+    }
+    function closeProjectPickerFallback() {
+      const pop = document.getElementById('projectPickerPopover');
+      if (pop && typeof pop.hidePopover !== 'function') pop.classList.remove(':popover-open');
+    }
+    function openProjectPicker() {
+      const pop = document.getElementById('projectPickerPopover');
+      if (!pop) return;
+      if (typeof pop.showPopover === 'function') {
+        try { if (!pop.matches(':popover-open')) pop.showPopover(); } catch (e) {}
+      } else {
+        pop.classList.add(':popover-open');
+        renderProjectPickerList();
+        const inp = document.getElementById('inpProjectSearch');
+        if (inp) setTimeout(() => inp.focus(), 0);
+      }
+    }
+    function setProjectFilter(f) {
+      projFilter = f || 'all';
+      document.querySelectorAll('.proj-pop-chip').forEach(b => b.classList.toggle('active', b.dataset.filter === projFilter));
+      renderProjectPickerList();
+    }
+    function renderProjectPickerList() {
+      const list = document.getElementById('projectPickerList');
+      if (!list) return;
+      const q = ((document.getElementById('inpProjectSearch') || {}).value || '').trim().toLowerCase();
+      const sortBy = ((document.getElementById('selProjectSort') || {}).value || 'mtime');
+      let items = allProjects.filter(p => {
+        if (projFilter === 'director' && p.board !== 'director') return false;
+        if (projFilter === 'simple' && p.board === 'director') return false;
+        if (projFilter === 'rendered' && !p.mv_exists) return false;
+        if (q) {
+          const hay = `${p.title || ''} ${p.song_title || ''} ${p.slug || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      if (sortBy === 'title') {
+        items = items.slice().sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hant'));
+      } else {
+        items = items.slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+      }
+      list.innerHTML = '';
+      if (!items.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'color:var(--text-muted); font-size:13px; padding:12px; text-align:center;';
+        empty.textContent = '找不到符合條件的專案';
+        list.appendChild(empty);
+        return;
+      }
+      items.forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'proj-pick-item' + (p.slug === currentSlug ? ' active' : '');
+        const isDir = p.board === 'director';
+        btn.innerHTML = `
+          <div style="min-width:0; display:flex; flex-direction:column; gap:3px;">
+            <span class="proj-pick-title">🎞️ 《${liveEsc(p.title)}》</span>
+            <span class="proj-pick-meta">
+              <span class="proj-chip-badge ${isDir ? 'director' : ''}">${isDir ? '導演版' : '極簡版'}</span>
+              ${p.mv_exists ? '<span class="proj-chip-badge rendered">已出片</span>' : ''}
+              <span>${p.timeline_count}段</span>
+            </span>
+          </div>
+          <span style="font-size:11.5px; color:var(--text-muted); white-space:nowrap;">${_fmtShortDate(p.mtime)}</span>
+        `;
+        btn.addEventListener('click', () => {
+          _closeProjectPicker();
+          if (!isRenderingInProgress && p.slug !== currentSlug) loadProject(p.slug);
+        });
+        list.appendChild(btn);
+      });
+    }
+    function toggleProjectManageMode(force) {
+      projManageMode = typeof force === 'boolean' ? force : !projManageMode;
+      const bar = document.getElementById('projManageBar');
+      const btn = document.getElementById('btnManageProjects');
+      if (bar) bar.classList.toggle('open', projManageMode);
+      if (btn) btn.classList.toggle('btn-gold', projManageMode);
+      if (!projManageMode) {
+        selectedProjectSlugs.clear();
+        const mf = document.getElementById('inpProjManageFilter');
+        if (mf) mf.value = '';
+      }
+      renderProjectTabs();
+    }
 
     function renderProjectTabs() {
       const wrap = document.getElementById('projectTabs');
+      const totalEl = document.getElementById('totalProjCount');
+      if (totalEl) totalEl.textContent = allProjects.length;
       wrap.innerHTML = '';
       if (!allProjects.length) {   // [SIGN2MV] empty state instead of a dialog popping up on its own
         const hint = document.createElement('div');
         hint.style.cssText = 'color:var(--text-muted); font-size:13px; padding:6px 4px;';
         hint.textContent = '還沒有 MV 專案：按「＋ 新建歌曲 MV 專案」開始。';
         wrap.appendChild(hint);
+        updateProjSelectionUI();
+        renderProjectPickerList();
+        return;
       }
-      allProjects.forEach(p => {
-        const tab = document.createElement('div');
-        tab.className = 'proj-tab' + (p.slug === currentSlug ? ' active' : '');
-        const isChecked = selectedProjectSlugs.has(p.slug) ? 'checked' : '';
-        tab.innerHTML = `
-          <input type="checkbox" class="proj-chk" data-slug="${p.slug}" ${isChecked} title="勾選此專案以進行刪除" />
-          <span class="proj-tab-label">🎞️ 《${liveEsc(p.title)}》 (${p.timeline_count}段)</span>
-        `;
-        const chk = tab.querySelector('.proj-chk');
-        chk.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (chk.checked) {
-            selectedProjectSlugs.add(p.slug);
-          } else {
-            selectedProjectSlugs.delete(p.slug);
-          }
-          updateProjSelectionUI();
+      if (projManageMode) {
+        const mq = ((document.getElementById('inpProjManageFilter') || {}).value || '').trim().toLowerCase();
+        const shown = allProjects.filter(p => !mq || `${p.title || ''} ${p.song_title || ''} ${p.slug || ''}`.toLowerCase().includes(mq));
+        shown.forEach(p => {
+          const tab = document.createElement('div');
+          tab.className = 'proj-tab' + (p.slug === currentSlug ? ' active' : '');
+          const isChecked = selectedProjectSlugs.has(p.slug) ? 'checked' : '';
+          const isDir = p.board === 'director';
+          tab.innerHTML = `
+            <input type="checkbox" class="proj-chk" data-slug="${p.slug}" ${isChecked} title="勾選此專案以進行刪除" />
+            <span class="proj-tab-label">🎞️ 《${liveEsc(p.title)}》</span>
+            <span class="proj-chip-badge ${isDir ? 'director' : ''}">${isDir ? '導演' : '極簡'}</span>
+            ${p.mv_exists ? '<span class="proj-chip-badge rendered" title="已出片">✔</span>' : ''}
+          `;
+          const chk = tab.querySelector('.proj-chk');
+          chk.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (chk.checked) selectedProjectSlugs.add(p.slug);
+            else selectedProjectSlugs.delete(p.slug);
+            updateProjSelectionUI();
+          });
+          tab.addEventListener('click', () => { if (!isRenderingInProgress) loadProject(p.slug); });
+          wrap.appendChild(tab);
         });
-        // [SIGN2MV] the tabs are divs, which the render lock does not disable: no switching during a render
-        tab.addEventListener('click', () => { if (!isRenderingInProgress) loadProject(p.slug); });
-        wrap.appendChild(tab);
-      });
+      } else {
+        const sorted = allProjects.slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+        const quick = [];
+        const cur = sorted.find(p => p.slug === currentSlug);
+        if (cur) quick.push(cur);
+        for (const p of sorted) {
+          if (quick.length >= 5) break;
+          if (!cur || p.slug !== cur.slug) quick.push(p);
+        }
+        quick.forEach(p => {
+          const tab = document.createElement('button');
+          tab.type = 'button';
+          tab.className = 'proj-tab' + (p.slug === currentSlug ? ' active' : '');
+          const isDir = p.board === 'director';
+          tab.innerHTML = `
+            <span class="proj-tab-label">🎞️ 《${liveEsc(p.title)}》</span>
+            <span class="proj-chip-badge ${isDir ? 'director' : ''}">${isDir ? '導演' : '極簡'}</span>
+            ${p.mv_exists ? '<span class="proj-chip-badge rendered" title="已出片">✔</span>' : ''}
+          `;
+          tab.addEventListener('click', () => { if (!isRenderingInProgress) loadProject(p.slug); });
+          wrap.appendChild(tab);
+        });
+        if (allProjects.length > quick.length) {
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'proj-more-btn';
+          more.textContent = `+${allProjects.length - quick.length} 更多`;
+          more.addEventListener('click', openProjectPicker);
+          wrap.appendChild(more);
+        }
+      }
       updateProjSelectionUI();
+      renderProjectPickerList();
     }
 
     function updateProjSelectionUI() {
@@ -2228,6 +2642,149 @@
       renderProjectTabs();
     }
 
+    function setSaveStatus(state, detail = '') {
+      const el = document.getElementById('saveStatusBadge');
+      if (!el) return;
+      el.classList.remove('saved', 'dirty', 'saving', 'error');
+      el.classList.add(state);
+      el.dataset.state = state;
+      if (state === 'saved') {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mi = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        el.textContent = `✔ 已儲存 ${hh}:${mi}:${ss}`;
+        el.title = '所有改動已儲存至伺服器';
+      } else if (state === 'dirty') {
+        el.textContent = '● 待儲存…';
+        el.title = '尚有改動等待自動儲存';
+      } else if (state === 'saving') {
+        el.textContent = '⏳ 儲存中…';
+        el.title = '正在儲存專案…';
+      } else {
+        el.textContent = '⚠️ 存檔失敗（點此重試）';
+        el.title = detail || '存檔失敗，點擊立即重試';
+      }
+    }
+    function onSaveBadgeClick() {
+      if (!currentProject || isRenderingInProgress) return;
+      const el = document.getElementById('saveStatusBadge');
+      if (el && (el.dataset.state === 'error' || el.dataset.state === 'dirty')) saveCurrentProject();
+    }
+
+    function captureUndoState() {
+      if (!currentProject) return null;
+      const meta = {};
+      UNDO_META_KEYS.forEach(k => { meta[k] = currentProject[k] ?? ''; });
+      return {
+        timeline: JSON.parse(JSON.stringify(currentProject.timeline || [])),
+        shot_transitions: currentProject.shot_transitions ? JSON.parse(JSON.stringify(currentProject.shot_transitions)) : undefined,
+        meta
+      };
+    }
+    function updateUndoRedoUi() {
+      const uTip = undoStack.length ? `復原：${undoStack[undoStack.length - 1].label} (Ctrl+Z)` : '沒有可復原的修改';
+      const rTip = redoStack.length ? `重做：${redoStack[redoStack.length - 1].label} (Ctrl+Y)` : '沒有可重做的修改';
+      ['btnUndoMv', 'btnUndoMvTl'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) { b.disabled = !undoStack.length; b.title = uTip; }
+      });
+      ['btnRedoMv', 'btnRedoMvTl'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) { b.disabled = !redoStack.length; b.title = rTip; }
+      });
+    }
+    function clearUndoHistory() {
+      undoStack = [];
+      redoStack = [];
+      updateUndoRedoUi();
+    }
+    function pushUndoSnapshot(label, coalesceKey = '') {
+      if (!currentProject || undoApplying) return;
+      const now = Date.now();
+      const prev = undoStack[undoStack.length - 1];
+      if (coalesceKey && prev && prev.key === coalesceKey && now - prev.ts < 1200) {
+        prev.ts = now;
+        return;
+      }
+      const snap = captureUndoState();
+      if (!snap) return;
+      undoStack.push({ label, state: snap, key: coalesceKey, ts: now });
+      if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+      redoStack = [];
+      updateUndoRedoUi();
+    }
+    function _applyUndoState(snap) {
+      if (!currentProject || !snap) return;
+      undoApplying = true;
+      try {
+        currentProject.timeline = JSON.parse(JSON.stringify(snap.timeline || []));
+        if (snap.shot_transitions !== undefined) currentProject.shot_transitions = JSON.parse(JSON.stringify(snap.shot_transitions));
+        const inputMap = {
+          title: 'inpTitle', title_spaced: 'inpTitleSpaced', lyricist: 'inpLyricist', composer: 'inpComposer',
+          arranger: 'inpArranger', original_singer: 'inpOrigSinger', cover_singer: 'inpCoverSinger',
+          studio: 'inpStudio', intro_desc: 'inpIntroDesc', outro_desc: 'inpOutroDesc'
+        };
+        if (snap.meta) {
+          UNDO_META_KEYS.forEach(k => {
+            currentProject[k] = snap.meta[k];
+            const inp = document.getElementById(inputMap[k]);
+            if (inp) inp.value = snap.meta[k] ?? '';
+          });
+        }
+        renderSceneGallery();
+        renderTimelineTable();
+        exportLyricsToBox('scene_tag');
+        updateShotTransButtonBadge();
+        liveLayerKeys = ['', '', ''];
+        if (liveMode) liveRenderAt(audioEl.currentTime || 0);
+        scheduleAutoSave();
+      } finally {
+        undoApplying = false;
+        updateUndoRedoUi();
+      }
+    }
+    function undoMvEdit() {
+      if (!currentProject || !undoStack.length || isRenderingInProgress) return;
+      const item = undoStack.pop();
+      redoStack.push({ label: item.label, state: captureUndoState(), key: '', ts: Date.now() });
+      _applyUndoState(item.state);
+      showToast(`↩ 已復原：${item.label}`);
+    }
+    function redoMvEdit() {
+      if (!currentProject || !redoStack.length || isRenderingInProgress) return;
+      const item = redoStack.pop();
+      undoStack.push({ label: item.label, state: captureUndoState(), key: '', ts: Date.now() });
+      _applyUndoState(item.state);
+      showToast(`↪ 已重做：${item.label}`);
+    }
+
+    let previewSentinelVisible = true;
+    function _syncFloatingPreview() {
+      const panel = document.getElementById('previewPanel');
+      const spacer = document.getElementById('previewPanelSpacer');
+      const btn = document.getElementById('btnPinPreview');
+      if (btn) btn.setAttribute('aria-pressed', String(pinPreviewEnabled));
+      if (!panel || !spacer) return;
+      const shouldFloat = pinPreviewEnabled && !previewSentinelVisible && !isRenderingInProgress;
+      if (shouldFloat) {
+        if (!panel.classList.contains('preview-floating')) {
+          spacer.style.height = panel.offsetHeight + 'px';
+          spacer.style.display = 'block';
+          panel.classList.add('preview-floating');
+        }
+      } else if (panel.classList.contains('preview-floating')) {
+        panel.classList.remove('preview-floating');
+        spacer.style.display = 'none';
+        spacer.style.height = '';
+      }
+    }
+    function togglePinPreview(force) {
+      pinPreviewEnabled = typeof force === 'boolean' ? force : !pinPreviewEnabled;
+      try { localStorage.setItem('sign2mv.mv.pinPreview', pinPreviewEnabled ? '1' : '0'); } catch (e) {}
+      _syncFloatingPreview();
+    }
+
     async function deleteSelectedProjects() {
       if (selectedProjectSlugs.size === 0) {
         showToast('請先在左上角專案按鈕旁打勾要刪除的專案！', true);
@@ -2244,13 +2801,18 @@
       const data = await res.json();
       if (data.status === 'ok') {
         selectedProjectSlugs.clear();
-        showToast(`🗑️ 已刪除 ${data.deleted.length} 個專案：${data.deleted.join(', ')}`);
+        if (data.deleted.includes(currentSlug)) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+        data.deleted.forEach(s => { try { localStorage.removeItem('sign2mv.mv.lyricsDraft.' + s); } catch (e) {} });
+        const busy = data.busy || [];
+        if (busy.length) showToast(`⚠️ 已刪除 ${data.deleted.length} 個專案。有 ${busy.length} 個還在工作（輸出、AI 繪圖或辨識），沒有刪：${busy.join(', ')}`, true);
+        else showToast(`🗑️ 已刪除 ${data.deleted.length} 個專案：${data.deleted.join(', ')}`);
         await initStudio();
       }
     }
 
     async function loadProject(slug, preserveLyricsBox = false) {
       try {
+        if (currentProject && currentProject.slug !== slug) { await flushAutoSave(); autoSaveRetries = 0; }
         const savedLyricsText = preserveLyricsBox ? document.getElementById('inpPasteLyrics').value : null;
         currentSlug = slug;
         renderProjectTabs();
@@ -2264,8 +2826,14 @@
           throw new Error(`找不到專案 "${slug}" (HTTP ${res.status})`);
         }
         const data = await res.json();
+        const previousSlug = currentProject?.slug;
         const previousBoard = currentProject?.storyboard_rev;
         currentProject = data.project;
+        currentBoardGuard = data.board_guard || null;
+        if (previousSlug !== currentProject.slug || previousBoard !== currentProject.storyboard_rev) {
+          clearUndoHistory();
+        }
+        setSaveStatus('saved');
         if (previousBoard !== currentProject.storyboard_rev) {
           liveLayerKeys = ['', ''];
           document.getElementById('step3StatusBox').style.display = 'none';
@@ -2333,6 +2901,7 @@
           document.getElementById('inpPasteLyrics').value = savedLyricsText;
         } else {
           exportLyricsToBox('scene_tag');
+          restoreLyricsDraft();
         }
         renderTimelineTable();
         previewSegmentFrame(0);
@@ -2401,7 +2970,7 @@
           <option value="role:outro" ${role === 'outro' ? 'selected' : ''}>🎬 尾奏</option>`;
         tl.forEach((seg, idx) => {
           const isSel = (idx === primaryIdx && !role) ? 'selected' : '';
-          const shortTxt = (seg.text || '').slice(0, 18);
+          const shortTxt = liveEsc((seg.text || '').slice(0, 18));
           selectOptionsHtml += `<option value="${idx}" ${isSel}>[Scene ${String(seg.scene).padStart(2, '0')} ${secToMmss(seg.start)}] ${shortTxt}</option>`;   // [SIGN2MV] the card's Scene number, not the line number
         });
 
@@ -2410,7 +2979,7 @@
           ? `/api/mv/media?path=${encodeURIComponent(sc.path)}&t=${sc.mtime || Date.now()}&thumb=480`
           : '';
 
-        const lyricVal = boundSeg ? (boundSeg.text || '').replace(/"/g, '&quot;') : '';
+        const lyricVal = boundSeg ? liveEsc(boundSeg.text) : '';
         const durSec = boundSeg ? (boundSeg.end - boundSeg.start).toFixed(2) : '';
 
         card.innerHTML = `
@@ -2738,7 +3307,7 @@
           const notes = [];
           if (c.existing) notes.push('<span class="iv-note ok">這裡已經有間奏卡（預設不勾）</span>');
           if (c.locked_overlap.length) notes.push(`<span class="iv-note">⚠️ 疊到已鎖定的 ${c.locked_overlap.map(scn).join('、')}：套用時會先問你要不要解鎖</span>`);
-          if (c.lyric_overlap.length) notes.push(`<span class="iv-note">⚠️ 會把 ${c.lyric_overlap.map(i => `「${(tl[i].text || '').slice(0, 10)}」`).join('、')} 壓短</span>`);
+          if (c.lyric_overlap.length) notes.push(`<span class="iv-note">⚠️ 會把 ${c.lyric_overlap.map(i => `「${liveEsc((tl[i].text || '').slice(0, 10))}」`).join('、')} 壓短</span>`);
           html += `<label class="iv-row"><input type="checkbox" class="iv-chk" data-k="${k}" ${c.existing ? '' : 'checked'} style="margin-top:3px;" />
             <span><b>${secToMmss(c.start)} ~ ${secToMmss(c.end)}</b>　<span style="color:var(--text-muted);">（人聲停 ${c.gap} 秒：${secToMmss(c.voice_end)} → ${secToMmss(c.voice_start)}）</span>
             ${notes.length ? '<br>' + notes.join('<br>') : ''}</span></label>`;
@@ -2859,34 +3428,70 @@
       showToast(`✔ 已下載 ${name}（${currentProject.timeline.length} 段）`);
     }
 
-    let autoSaveTimer = null;
-    function scheduleAutoSave() {
-      if (autoSaveTimer) clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(async () => {
-        if (!currentProject) return;
-        syncProjectFields();
-        try {
-          const sent = currentProject;
-          const res = await fetch('/api/mv/project/save', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(currentProject)
-          });
-          // [Claude 2026-10-26] 伺服器會幫間奏補 id（專屬照片用）：帶回畫面上的時間軸
-          const data = await res.json().catch(() => null);
-          if (res.status === 409 && sent === currentProject) showToast(data?.detail || '請重新載入分鏡', true);
-          const stl = data && data.project && data.project.timeline;
-          if (stl && sent === currentProject && stl.length === currentProject.timeline.length) {
-            let changed = false;
-            currentProject.timeline.forEach((sg, i) => {
-              if ((sg.type === 'interlude' || sg.type === 'solo') && stl[i].type === sg.type && stl[i].id && sg.id !== stl[i].id) { sg.id = stl[i].id; changed = true; }
-            });
-            if (changed) renderInstrumentalPanel();
-          }
-          liveRefreshKaraoke(100);
-        } catch (e) {}
-      }, 450);
+    let autoSaveTimer = null, autoSaveRetries = 0, saveChain = Promise.resolve();
+    // 存檔一個接一個送，晚送的不會被早送的蓋掉
+    function postProject(proj) {
+      const body = JSON.stringify(proj);
+      const run = saveChain.then(async () => {
+        const res = await fetch('/api/mv/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || data.status !== 'ok') {
+          const err = new Error((data && data.detail) || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      });
+      saveChain = run.catch(() => {});
+      return run;
     }
+    function scheduleAutoSave(delay = 450) {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      setSaveStatus('dirty');
+      autoSaveTimer = setTimeout(autoSaveNow, delay);
+    }
+    async function autoSaveNow() {
+      autoSaveTimer = null;
+      if (!currentProject) return;
+      syncProjectFields();
+      const sent = currentProject;
+      setSaveStatus('saving');
+      try {
+        // [Claude 2026-10-26] 伺服器會幫間奏補 id（專屬照片用）：帶回畫面上的時間軸
+        const data = await postProject(sent);
+        if (autoSaveRetries) { autoSaveRetries = 0; showToast('✔ 剛才沒存成的改動，現在已經存好了'); }
+        const stl = data.project && data.project.timeline;
+        if (stl && sent === currentProject && stl.length === currentProject.timeline.length) {
+          let changed = false;
+          currentProject.timeline.forEach((sg, i) => {
+            if ((sg.type === 'interlude' || sg.type === 'solo') && stl[i].type === sg.type && stl[i].id && sg.id !== stl[i].id) { sg.id = stl[i].id; changed = true; }
+          });
+          if (changed) renderInstrumentalPanel();
+        }
+        if (sent === currentProject && !autoSaveTimer) setSaveStatus('saved');
+        liveRefreshKaraoke(100);
+      } catch (e) {
+        if (sent !== currentProject) { if (e.status !== 404) showToast(`❌ 專案《${sent.title || ''}》最後的改動沒有存成：${e.message}`, true); return; }
+        if (e.status === 409 || e.status === 404) { setSaveStatus('error', e.message); showToast(`❌ 沒有存檔：${e.message}`, true); return; }
+        autoSaveRetries += 1;
+        setSaveStatus('error', e.message);
+        showToast(`❌ 自動儲存失敗：${e.message}。改動還在畫面上，請先不要重新整理；稍後會再試，也可以按「💾 儲存專案」。`, true);
+        if (autoSaveRetries <= 5 && !autoSaveTimer) scheduleAutoSave(4000 * autoSaveRetries);
+      }
+    }
+    // 換專案之前，把還在等的自動儲存先送出去（原本改完馬上換專案，最後的改動會不見）
+    async function flushAutoSave() {
+      if (!autoSaveTimer) return;
+      clearTimeout(autoSaveTimer);
+      await autoSaveNow();
+    }
+    window.addEventListener('beforeunload', (ev) => {
+      if (!autoSaveTimer) return;
+      clearTimeout(autoSaveTimer);
+      autoSaveNow();
+      ev.preventDefault();
+      ev.returnValue = '';
+    });
 
     /**
      * Unconstrained User Time Editor with Hard Anchor Lock Protection:
@@ -2922,6 +3527,7 @@
           }
           pv.locked = false;
         }
+        pushUndoSnapshot(`調整第 ${idx + 1} 段時間`, `time:${idx}:${field}`);
         tl[idx].start = sec;
         if (idx > 0 && !tl[idx - 1].locked) {
           tl[idx - 1].end = sec;
@@ -2959,6 +3565,7 @@
           }
           nx.locked = false;
         }
+        pushUndoSnapshot(`調整第 ${idx + 1} 段時間`, `time:${idx}:${field}`);
         tl[idx].end = sec;
         if (tl[idx].start > sec - minDur) {
           tl[idx].start = Math.max(0.0, +(sec - minDur).toFixed(2));
@@ -2990,6 +3597,7 @@
 
     function toggleSegmentLock(segIdx) {
       if (!currentProject || !currentProject.timeline || !currentProject.timeline[segIdx]) return;
+      pushUndoSnapshot('鎖定切換');
       const seg = currentProject.timeline[segIdx];
       const newLocked = !seg.locked;
       seg.locked = newLocked;
@@ -3019,6 +3627,7 @@
         showToast('ℹ️ 目前沒有任何被定錨鎖定的段落');
         return;
       }
+      pushUndoSnapshot('全部解除定錨');
       currentProject.timeline.forEach(s => { s.locked = false; });
       renderSceneGallery();
       renderTimelineTable();
@@ -3079,7 +3688,7 @@
       lines.splice(pos, 0, line);
       box.value = lines.join('\n');
       showToast(`✔ 已在歌詞框第 ${pos + 1} 行加入「${line}」；按「⚡ 貼上並依 Whisper 自動對齊」後，間奏會放到人聲停的地方`);
-      setInlineStatus('step3StatusBox', 'ok', `🎻 已加入「${line}」（第 ${pos + 1} 行），對齊後生效。`);
+      setInlineStatus('step3StatusBox', 'ok', `🎻 已加入「${liveEsc(line)}」（第 ${pos + 1} 行），對齊後生效。`);
     }
     function bindSceneToLyricSegment(sceneId, segIdx) {
       if (!currentProject || !currentProject.timeline) return;
@@ -3091,7 +3700,7 @@
         previewSegmentFrame(segIdx);
         scheduleAutoSave();
         const msg = `✔ 已將 Scene ${String(sceneId).padStart(2, '0')} 照片指定給第 ${segIdx + 1} 段歌詞：「${currentProject.timeline[segIdx].text}」！`;
-        setInlineStatus('step2StatusBox', 'ok', msg);
+        setInlineStatus('step2StatusBox', 'ok', liveEsc(msg));
         showToast(msg);
       }
     }
@@ -3183,7 +3792,7 @@
           showToast(`✔ 已新增 Scene ${String(data.new_scene_id).padStart(2, '0')} 照片槽位！`);
         }
       } catch (e) {
-        setInlineStatus('step2StatusBox', 'err', `❌ 新增照片槽位失敗：${e.message}`);
+        setInlineStatus('step2StatusBox', 'err', `❌ 新增照片槽位失敗：${liveEsc(e.message)}`);
         showToast(`❌ 新增照片槽位失敗：${e.message}`, true);
       }
     }
@@ -3231,6 +3840,25 @@
       });
       document.getElementById('inpPasteLyrics').value = lines.join('\n');
     }
+
+    // 貼上、還沒對齊的歌詞先記在瀏覽器裡，重新整理或換專案回來都還在；對齊完成或按「清空」就丟掉
+    const lyricsDraftKey = () => 'sign2mv.mv.lyricsDraft.' + currentSlug;
+    function keepLyricsDraft() {
+      try { localStorage.setItem(lyricsDraftKey(), document.getElementById('inpPasteLyrics').value); } catch (e) {}
+    }
+    function dropLyricsDraft() {
+      try { localStorage.removeItem(lyricsDraftKey()); } catch (e) {}
+    }
+    function restoreLyricsDraft() {
+      if (currentProject.director_plan) return;
+      const box = document.getElementById('inpPasteLyrics');
+      let draft = '';
+      try { draft = localStorage.getItem(lyricsDraftKey()) || ''; } catch (e) {}
+      if (!draft.trim() || draft.trim() === box.value.trim()) { dropLyricsDraft(); return; }
+      box.value = draft;
+      setInlineStatus('step3StatusBox', 'warn', '📝 框裡是上次貼上、還沒對齊的歌詞。不要的話按「📋 純歌詞」換回目前時間軸的歌詞。');
+    }
+    document.getElementById('inpPasteLyrics').addEventListener('input', keepLyricsDraft);
 
     let progressPollTimer = null;
     let isPollingProgress = false;
@@ -3474,7 +4102,7 @@
       }
       if (btnForce) btnForce.disabled = true;
 
-      const startTimeMs = Date.now();
+      const startTimeMs = Date.now(), alignSlug = currentSlug;
       startProgressPolling(
         forceWhisper ? '🎙️ 正在強制重跑 Whisper 語音辨識與對齊...' : '🎙️ 正在執行 Whisper 聲學對齊與字幕時間軸計算...',
         'step3StatusBox'
@@ -3519,8 +4147,15 @@
           throw new Error(`後端回傳非 JSON 回應 (${res.status})`);
         }
         const elapsed = ((Date.now() - startTimeMs) / 1000).toFixed(1);
+        if (alignSlug !== currentSlug) {       // 對齊時換到別的專案：結果已存在原本的專案，不動現在這個
+          const done = res.ok && data && data.status === 'ok';
+          stopProgressPolling(done ? '✔ 另一個專案的對齊完成' : '⚠️ 另一個專案的對齊沒有完成', done ? '切回那個專案就會看到' : ((data && data.detail) || ''), !!done);
+          if (done) try { localStorage.removeItem('sign2mv.mv.lyricsDraft.' + alignSlug); } catch (e) {}
+          return false;
+        }
         if (res.ok && data && data.status === 'ok') {
           currentProject = data.project;
+          dropLyricsDraft();
           await loadProject(currentSlug, false);
           previewSegmentFrame(1);
           const tl = currentProject.timeline || [];
@@ -3556,6 +4191,7 @@
         }
       } catch (e) {
         clearTimeout(timeoutId);
+        if (alignSlug !== currentSlug) { stopProgressPolling('⚠️ 另一個專案的對齊沒有完成', e.message, false); return false; }
         await applyClientSideFallbackTimeline(text, earlyLead, e.name === 'AbortError' ? '等待逾時或已手動強制跳出' : e.message);
       } finally {
         activeAbortController = null;
@@ -3575,12 +4211,23 @@
       try { on = localStorage.getItem('sign2mv.mv.lrcLockAll') !== '0'; } catch (e) {}
       if (box) box.checked = on;
     })();
+    // 先解開所有定錨，傳回「放回去」的函式：取消或對齊沒完成時，原本的定錨不能不見
+    function releaseLocks() {
+      const held = ((currentProject && currentProject.timeline) || []).filter(s => s.locked);
+      held.forEach(s => { s.locked = false; });
+      return () => {
+        held.forEach(s => { s.locked = true; });
+        renderSceneGallery(); renderTimelineTable();
+      };
+    }
     async function applyLrcPaste() {
       const text = document.getElementById('inpPasteLyrics').value || '';
       const timed = /^\s*\[\d+:\d+(?:\.\d+)?\]/m.test(text);
       const lockAll = timed && !!(document.getElementById('chkLrcLockAll') || {}).checked;
-      if (lockAll && currentProject && currentProject.timeline) currentProject.timeline.forEach(s => { s.locked = false; });   // 舊的定錨不擋新的時間
-      if (!(await applyPastedLyrics('lrc_or_even', false)) || !lockAll) return;
+      pushUndoSnapshot('套用 LRC 時間軸');
+      const relock = lockAll ? releaseLocks() : () => {};   // 舊的定錨不擋新的時間
+      if (!(await applyPastedLyrics('lrc_or_even', false))) { relock(); return; }
+      if (!lockAll) return;
       const segs = ((currentProject && currentProject.timeline) || []).filter(s => s.type === 'lyric' || s.type === 'interlude');
       segs.forEach(s => { s.locked = true; });
       renderSceneGallery(); renderTimelineTable(); scheduleAutoSave();
@@ -3607,7 +4254,7 @@
         if (mRender) lines = await get(mRender[1]);
         if (!lines.length) lines = await get('original');   // 翻唱／唱錄沿用原曲的時間（跟歌曲庫一樣）
       } catch (e) {
-        setInlineStatus('step3StatusBox', 'err', `❌ 讀不到歌曲庫的字幕時間：${e.message}`);
+        setInlineStatus('step3StatusBox', 'err', `❌ 讀不到歌曲庫的字幕時間：${liveEsc(e.message)}`);
         return;
       }
       if (!lines.length) {
@@ -3629,8 +4276,8 @@
       const stamp = (sec) => { const m = Math.floor(sec / 60); return `[${String(m).padStart(2, '0')}:${(sec - m * 60).toFixed(2).padStart(5, '0')}]`; };
       document.getElementById('inpPasteLyrics').value = lines
         .map((x, i) => `${stamp(x.start)} ${scenes ? `[Scene ${String(scenes[i]).padStart(2, '0')}] ` : ''}${x.text}`).join('\n');
-      tl.forEach(s => { s.locked = false; });
-      if (!(await applyPastedLyrics('lrc_or_even', false, true))) return;
+      const relock = releaseLocks();
+      if (!(await applyPastedLyrics('lrc_or_even', false, true))) { relock(); return; }
       const now = (currentProject && currentProject.timeline) || [];
       const segs = now.filter(s => s.type === 'lyric' || s.type === 'interlude');
       let anchored = 0;
@@ -4156,8 +4803,10 @@
       document.querySelectorAll('.board-choice').forEach(btn => {
         const mode = btn.dataset.mode, selected = active === mode;
         const saved = mode === 'director' ? other?.director_plan : other?.timeline?.length;
+        const otherPhotoHint = (!selected && currentBoardGuard && currentBoardGuard.other_board === mode && currentBoardGuard.other_photos > 0)
+          ? ` (含 ${currentBoardGuard.other_photos} 張圖)` : '';
         const text = selected ? '✓ 使用中 · ' + tl.length + ' 段'
-          : saved ? '切回 · ' + (other?.timeline?.length || 0) + ' 段'
+          : saved ? '切回 · ' + (other?.timeline?.length || 0) + ' 段' + otherPhotoHint
           : mode === 'simple' ? '沿用 ' + tl.length + ' 段時間' : '匯入劇本';
         btn.setAttribute('aria-pressed', String(selected));
         btn.disabled = boardBusy;
@@ -4211,6 +4860,7 @@
           if (draft.trim()) document.getElementById('inpPasteLyrics').value = draft;
           pendingSimpleLyrics.delete(slug);
         }
+        clearUndoHistory();
         await refreshCardsUi();
         return true;
       } catch (e) {
@@ -5032,6 +5682,7 @@
     }
     function applyCurrentShotTrans() {
       if (!currentProject || !currentProject.timeline || !currentProject.timeline[shotTransCurrentIdx]) return;
+      pushUndoSnapshot('逐鏡轉場');
       const draft = _readShotTransDraft();
       const seg = currentProject.timeline[shotTransCurrentIdx];
       if (!Object.keys(draft).length) delete seg.transition;
@@ -5046,6 +5697,7 @@
     }
     function resetCurrentShotTrans() {
       if (!currentProject || !currentProject.timeline || !currentProject.timeline[shotTransCurrentIdx]) return;
+      pushUndoSnapshot('逐鏡轉場');
       delete currentProject.timeline[shotTransCurrentIdx].transition;
       _shotTransBoundaryOptions();
       loadShotTransEditor(shotTransCurrentIdx);
@@ -5057,6 +5709,7 @@
     }
     function clearAllManualShotTrans() {
       if (!currentProject || !currentProject.timeline) return;
+      pushUndoSnapshot('逐鏡轉場');
       currentProject.timeline.forEach(s => delete s.transition);
       _shotTransBoundaryOptions();
       loadShotTransEditor(shotTransCurrentIdx);
@@ -5126,11 +5779,11 @@
             </div>
           </td>
           <td>
-            <input type="text" class="inp-lyric" value="${(seg.text || '').replace(/"/g, '&quot;')}"
+            <input type="text" class="inp-lyric" value="${liveEsc(seg.text)}"
               oninput="updateSeg(${idx}, 'text', this.value)" />
           </td>
           <td>
-            <input type="text" class="inp-note" value="${(seg.note || '').replace(/"/g, '&quot;')}"
+            <input type="text" class="inp-note" value="${liveEsc(seg.note)}"
               placeholder="分鏡/秒數備註..." oninput="updateSeg(${idx}, 'note', this.value)" />
           </td>
           <td>
@@ -5207,6 +5860,7 @@
 
     function updateSeg(idx, field, val) {
       if (!currentProject || !currentProject.timeline[idx]) return;
+      pushUndoSnapshot(`修改第 ${idx + 1} 段`, `seg:${idx}:${field}`);
       if (field === 'text') {
         val = sign2mvNoAI(val);
       }
@@ -5220,8 +5874,8 @@
       if (field === 'scene') seg.manual_scene = true;
       if (field === 'scene' || field === 'type') {
         renderTimelineTable();
-        scheduleAutoSave();
       }
+      scheduleAutoSave();      // 歌詞文字、備註也要存（原本只存在畫面上，重新整理就不見）
     }
 
     // [Claude 2026-12-05] 一格時間，跟歌曲庫一樣：02:29.50、2:29.5、149.5、149.5s 都可以；打錯就說，不會變成 0 秒
@@ -5340,8 +5994,14 @@
       bar.addEventListener('change', done); bar.addEventListener('pointerup', done); bar.addEventListener('pointercancel', done);
     })();
 
+    function rowLockedToast(idx) {
+      showToast(`🔒 第 ${idx + 1} 段 (Scene ${String(currentProject.timeline[idx].scene).padStart(2, '0')}) 已上鎖！未解鎖前誰都不能改！`, true);
+    }
+
     function insertRowAfter(idx) {
       const cur = currentProject.timeline[idx];
+      if (cur.locked) { rowLockedToast(idx); return; }
+      pushUndoSnapshot('插入段落');
       const mid = +((cur.start + cur.end) / 2).toFixed(2);
       const oldEnd = cur.end;
       cur.end = mid;
@@ -5354,10 +6014,13 @@
         note: "",
         locked: false
       });
+      renderSceneGallery();
       renderTimelineTable();
+      scheduleAutoSave();
     }
 
     function addTimelineRow() {
+      pushUndoSnapshot('新增段落');
       const tl = currentProject.timeline;
       const last = tl[tl.length - 1] || { scene: 1, start: 0, end: 10 };
       tl.push({
@@ -5369,30 +6032,46 @@
         note: "",
         locked: false
       });
+      renderSceneGallery();
       renderTimelineTable();
+      scheduleAutoSave();
     }
 
+    // 刪掉一列時，它的時間交給前一列（前一列上鎖就交給後一列），時間軸不會留下空隙。
+    // 兩邊都上鎖時時間不動，空出來的那段由前一列的畫面停留到下一列開始（跟成品一樣，見 heldTimeline）。
     function deleteRow(idx) {
-      if (currentProject.timeline.length <= 1) return;
-      currentProject.timeline.splice(idx, 1);
+      const tl = currentProject.timeline;
+      if (tl.length <= 1) return;
+      if (tl[idx].locked) { rowLockedToast(idx); return; }
+      pushUndoSnapshot('刪除段落');
+      const prev = tl[idx - 1], next = tl[idx + 1];
+      if (prev && !prev.locked) prev.end = next ? next.start : tl[idx].end;
+      else if (next && !next.locked) next.start = tl[idx].start;
+      else if (prev && next) showToast('前後兩段都上鎖，時間沒有動；空出來的時間會停在前一段的畫面。');
+      tl.splice(idx, 1);
+      renderSceneGallery();
       renderTimelineTable();
+      scheduleAutoSave();
     }
 
     function extendPreInterludeAndOutro(extSec) {
       if (!currentProject || !currentProject.timeline) return;
+      pushUndoSnapshot('延展尾韻');
       let count = 0;
       const tl = currentProject.timeline;
       for (let i = 0; i < tl.length; i++) {
         if ((tl[i].type === 'interlude' || tl[i].type === 'outro') && i > 0) {
           const prev = tl[i - 1];
-          if (tl[i].end - tl[i].start > extSec + 3.0) {
+          if (!prev.locked && !tl[i].locked && tl[i].end - tl[i].start > extSec + 3.0) {
             prev.end = +(prev.end + extSec).toFixed(2);
             tl[i].start = prev.end;
             count++;
           }
         }
       }
+      renderSceneGallery();
       renderTimelineTable();
+      if (count) scheduleAutoSave();
       showToast(`✔ 已將間奏前與片尾前共 ${count} 處歌詞尾韻往後延展 +${extSec}s！`);
     }
 
@@ -5430,11 +6109,21 @@
 
     // ===== [Claude 2026-10-26] 即時對字幕（使用者選 B）=====
     // 時間推算完全照 execute_mv_render_pipeline：每段時長 dur=max(0.1,end-start)；非最後一段先停 max(0.05,dur-0.4) 秒，
-    // 再用 0.4 秒（一格一步：60fps 24 步、30fps 12 步，餘弦）淡入下一段；位置從 0 累加（跟成品一樣，時間軸有空隙或重疊時成品也會跟著偏）。
+    // 再用 0.4 秒（一格一步：60fps 24 步、30fps 12 步，餘弦）淡入下一段；位置從 0 累加（跟成品一樣，見 heldTimeline）。
     let liveMode = false, liveRaf = 0, liveLayerKeys = ['', '', ''], liveLastEditIdx = -1;
     const liveImgCache = {};
+    // 跟成品同一套規則（core.held_timeline）：兩段之間有空隙時，前一段停留到下一段開始；重疊時前一段提早結束。
+    function heldTimeline(tl) {
+      const num = (v) => parseFloat(v) || 0;
+      return tl.map((seg, i) => {
+        const start = i === 0 ? 0 : num(seg.start), next = tl[i + 1];
+        let end = num(seg.end);
+        if (next && Math.abs(num(next.start) - end) > 0.02 && num(next.start) - start >= 0.1) end = num(next.start);
+        return (start === num(seg.start) && end === num(seg.end)) ? seg : Object.assign({}, seg, { start, end });
+      });
+    }
     function liveSchedule() {
-      const tl = (currentProject && currentProject.timeline) || [];
+      const tl = heldTimeline((currentProject && currentProject.timeline) || []);
       const TR = Math.max(0.1, parseFloat(currentProject && currentProject.trans_duration) || 0.40), STEPS = transitionSteps(TR);
       const plan = transitionPlan(currentProject, Math.max(0, tl.length - 1));
       let pos = 0; const out = [];
@@ -5741,15 +6430,17 @@
     async function saveCurrentProject() {
       if (!currentProject) return;
       syncProjectFields();
-      const res = await fetch('/api/mv/project/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(currentProject)
-      });
-      const data = await res.json();
-      if (data.status === 'ok') {
-        currentProject = data.project;
-        showToast(`✔ 專案《${currentProject.title || currentSlug}》已成功儲存！`);
+      if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+      const sent = currentProject;
+      setSaveStatus('saving');
+      try {
+        const data = await postProject(sent);
+        autoSaveRetries = 0;
+        if (sent === currentProject) { currentProject = data.project; setSaveStatus('saved'); }
+        showToast(`✔ 專案《${sent.title || currentSlug}》已成功儲存！`);
+      } catch (e) {
+        if (sent === currentProject) setSaveStatus('error', e.message);
+        showToast(`❌ 專案沒有存成：${e.message}。改動還在畫面上，請先不要重新整理，稍後再按一次「💾 儲存專案」。`, true);
       }
     }
 
@@ -5799,6 +6490,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ song_id: currentProject ? currentProject.song_id : '', project: importedProj, ...extra })
         });
+        await flushAutoSave();
         let res = await send({});
         let data = await res.json();
         if (res.status === 409 && data.status === 'exists') {
@@ -5815,7 +6507,7 @@
           const extras = [c.photos ? `${c.photos} 張照片` : '', c.whisper ? '歌詞辨識結果' : '', c.mv ? '已輸出的 MV' : '', c.audio ? '音檔' : ''].filter(Boolean);
           showToast(`📤 專案《${data.project.title || currentSlug}》匯入成功！${extras.length ? '（一併複製：' + extras.join('、') + '）' : ''}`);
         } else {
-          showToast('❌ 匯入儲存失敗：' + JSON.stringify(data), true);
+          showToast('❌ 匯入儲存失敗：' + (data.detail || JSON.stringify(data)), true);
         }
       } catch (err) {
         showToast(`❌ 匯入專案失敗：${err.message}`, true);
@@ -5830,6 +6522,7 @@
         const text = await navigator.clipboard.readText();
         if (!text.trim()) { showToast('剪貼簿是空的', true); return; }
         box.value = text.replace(/\r\n?/g, '\n');
+        keepLyricsDraft();
         setInlineStatus('step3StatusBox', 'ok', '📋 已貼上剪貼簿的歌詞。');
       } catch (err) {
         box.focus();
@@ -5991,6 +6684,7 @@
         // [SIGN2MV] what arrived from other pages during the render (see sign2mv-mv.js)
         if (typeof sign2mvAfterRender === 'function') sign2mvAfterRender();
       }
+      if (typeof _syncFloatingPreview === 'function') _syncFloatingPreview();
     }
 
     async function abortActiveRender() {
@@ -6005,9 +6699,68 @@
       showToast('⏹️ 渲染已手動終止，所有按鈕已恢復操作！');
     }
 
+    async function confirmBoardBeforeRender() {
+      if (!currentProject) return true;
+      const activeBoard = currentProject.director_plan ? 'director' : 'simple';
+      const activePhotos = (currentScenesList || []).filter(s => s && s.exists).length + Object.keys(instrumentPhotos || {}).length;
+      const guard = currentBoardGuard || {};
+      const otherBoard = guard.other_board || (currentProject.storyboard_other ? (currentProject.storyboard_other.director_plan ? 'director' : 'simple') : '');
+      const otherPhotos = Number(guard.other_photos || 0);
+      const renderedBoard = guard.rendered_board || '';
+      const label = (b) => b === 'director' ? '導演版' : '極簡版';
+
+      let title = '', body = '', switchTarget = '', switchLabel = '';
+      if (activePhotos === 0 && otherBoard && otherPhotos > 0) {
+        title = '⚠️ 目前分鏡沒有照片，確定要渲染純歌詞版嗎？';
+        body = `目前的「${label(activeBoard)}」還沒有任何分鏡照片，但另一套「${label(otherBoard)}」裡有 ${otherPhotos} 張照片。\n\n現在直接渲染會產出純歌詞版，並覆蓋既有成品 MP4。`;
+        switchTarget = otherBoard;
+        switchLabel = `🔄 先切回${label(otherBoard)}`;
+      } else if (currentMvProbe && currentMvProbe.exists && renderedBoard && renderedBoard !== activeBoard) {
+        title = '⚠️ 目前分鏡與既有成品不同，確定要覆蓋嗎？';
+        body = `既有成品 MP4 是用「${label(renderedBoard)}」產出的，但你現在停在「${label(activeBoard)}」（目前有 ${activePhotos} 張照片）。\n\n確定要用目前的「${label(activeBoard)}」重新渲染並覆蓋既有成品嗎？`;
+        if (currentProject.storyboard_other) {
+          switchTarget = renderedBoard;
+          switchLabel = `🔄 切回${label(renderedBoard)}`;
+        }
+      } else {
+        return true;
+      }
+
+      const dlg = document.getElementById('renderGuardDialog');
+      if (!dlg || typeof dlg.showModal !== 'function') return confirm(`${title}\n\n${body}`);
+      document.getElementById('renderGuardTitle').textContent = title;
+      document.getElementById('renderGuardBody').textContent = body;
+      const swBtn = document.getElementById('btnRenderGuardSwitch');
+      const cancelBtn = document.getElementById('btnRenderGuardCancel');
+      if (switchTarget) {
+        swBtn.hidden = false;
+        swBtn.textContent = switchLabel;
+        swBtn.focus?.();
+      } else {
+        swBtn.hidden = true;
+      }
+      dlg.returnValue = '';
+      const choice = await new Promise((resolve) => {
+        const onClose = () => {
+          const val = dlg.returnValue;
+          dlg.returnValue = '';
+          resolve(val);
+        };
+        dlg.addEventListener('close', onClose, { once: true });
+        dlg.showModal();
+        if (!switchTarget) cancelBtn.focus();
+      });
+      if (choice === 'switch' && switchTarget) {
+        await chooseBoard(switchTarget);
+        return false;
+      }
+      return choice === 'proceed';
+    }
+
     async function triggerFullRender() {
       if (!currentProject) return;
       syncProjectFields();
+      if (!(await confirmBoardBeforeRender())) return;
       const btn = document.getElementById('btnRenderMV');
       btn.textContent = `⏳ NVENC ${renderSpecLabel()} 渲染中...`;
 
@@ -6047,6 +6800,7 @@
               renderSceneGallery();
             }
           }
+          if (data.gpu_failed) showToast(`⚠️ GPU 渲染失敗，這支是 CPU 版（沒有電影光影與鏡頭特效）：${data.gpu_failed}`, true);
           updateMvDownloadButtons(true);
           showFocusChecks(data.gpu_stats?.focus_checks);
           shotFX.report(data.gpu_stats?.effect_checks);
@@ -6151,7 +6905,7 @@
             <span style="color:#86efac; font-family:Consolas,monospace; min-width:165px;">
               建議進字(-0.7s): ${leadRec}s
             </span>
-            <span style="font-weight:700;">${s.text}</span>
+            <span style="font-weight:700;">${liveEsc(s.text)}</span>
           `;
           div.onclick = () => {
             audioEl.currentTime = Math.max(0, s.start - 0.5);
@@ -6175,18 +6929,52 @@
       fd.append('slug', currentSlug);
       fd.append('file', file);
       showToast(`📥 正在置入音檔 ${file.name} 並執行 ffprobe 聲學規格檢測...`);
-      const res = await fetch('/api/mv/upload_audio', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (data.status === 'ok') {
+      try {
+        await flushAutoSave();
+        const res = await fetch('/api/mv/upload_audio', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.status !== 'ok') throw new Error(data.detail || `HTTP ${res.status}`);
         await initStudio();
         await loadProject(currentSlug);
         const p = data.probe || {};
         showToast(`✔ 音檔置入成功：${data.filename} (${p.sample_rate || 48000}Hz / 總長 ${p.duration || 0}s / ${p.size_mb || 0} MB)`);
-      }
+      } catch (e) { showToast(`❌ 音檔沒有置入：${e.message}`, true); }
     }
 
     // Bind Drag & Drop on Audio Deck
     window.addEventListener('DOMContentLoaded', () => {
+      const pop = document.getElementById('projectPickerPopover');
+      const popBtn = document.getElementById('btnProjectPicker');
+      if (pop) {
+        if (typeof pop.showPopover === 'function') {
+          pop.addEventListener('toggle', (ev) => {
+            if (ev.newState === 'open') {
+              renderProjectPickerList();
+              const inp = document.getElementById('inpProjectSearch');
+              if (inp) setTimeout(() => inp.focus(), 0);
+            }
+          });
+        } else if (popBtn) {
+          popBtn.addEventListener('click', () => {
+            pop.classList.toggle(':popover-open');
+            if (pop.classList.contains(':popover-open')) {
+              renderProjectPickerList();
+              const inp = document.getElementById('inpProjectSearch');
+              if (inp) setTimeout(() => inp.focus(), 0);
+            }
+          });
+        }
+      }
+      const sentinel = document.getElementById('previewSentinel');
+      if (sentinel && 'IntersectionObserver' in window) {
+        new IntersectionObserver((entries) => {
+          previewSentinelVisible = !!(entries[0] && entries[0].isIntersecting);
+          _syncFloatingPreview();
+        }, { threshold: 0 }).observe(sentinel);
+      }
+      _syncFloatingPreview();
+      updateUndoRedoUi();
+
       const adz = document.getElementById('audioDropZone');
       if (adz) {
         adz.addEventListener('dragover', (e) => {
@@ -6250,6 +7038,68 @@
       else if (e.key === 'ArrowRight') { e.preventDefault(); photoViewerStep(1); }
       else if (e.key === 'Escape') { e.preventDefault(); closePhotoViewer(); }
     }, true);
+    document.addEventListener('keydown', (e) => {
+      if (isRenderingInProgress) return;
+      if (document.getElementById('photoViewer').style.display !== 'none') return;
+      if (document.querySelector('dialog[open]')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = String(e.key || '').toLowerCase();
+      if (e.key === 'Escape') {
+        const stm = document.getElementById('shotTransModal');
+        const npm = document.getElementById('newProjectModal');
+        const dm = document.getElementById('directorModal');
+        if (stm && stm.style.display !== 'none') { e.preventDefault(); closeShotTransModal(); return; }
+        if (dm && dm.style.display !== 'none') { e.preventDefault(); closeDirectorModal(); return; }
+        if (npm && getComputedStyle(npm).display !== 'none') { e.preventDefault(); closeNewProjectModal(); return; }
+        return;
+      }
+      if (mod && k === 's') {
+        e.preventDefault();
+        saveCurrentProject();
+        return;
+      }
+      const target = e.target;
+      const isEditable = target && target.matches && target.matches('input, textarea, select, [contenteditable="true"]');
+      const pop = document.getElementById('projectPickerPopover');
+      const popOpen = !!(pop && ((pop.matches && (() => { try { return pop.matches(':popover-open'); } catch (_) { return false; } })()) || pop.classList.contains(':popover-open')));
+      const npmEl = document.getElementById('newProjectModal');
+      const customModalOpen = popOpen ||
+        (document.getElementById('shotTransModal')?.style.display !== 'none') ||
+        (document.getElementById('directorModal')?.style.display !== 'none') ||
+        !!(npmEl && getComputedStyle(npmEl).display !== 'none');
+      if (isEditable || customModalOpen) return;
+      if (mod && !e.shiftKey && k === 'z') {
+        e.preventDefault();
+        undoMvEdit();
+        return;
+      }
+      if (mod && (k === 'y' || (e.shiftKey && k === 'z'))) {
+        e.preventDefault();
+        redoMvEdit();
+        return;
+      }
+      const isInteractive = target && target.matches && target.matches('button, a, summary');
+      const mvVideo = document.getElementById('mvVideoPlayer');
+      const videoActive = !!(mvVideo && mvVideo.style.display !== 'none' && mvVideo.getAttribute('src'));
+      if (e.code === 'Space' && !isInteractive) {
+        e.preventDefault();
+        if (videoActive) {
+          if (mvVideo.paused) mvVideo.play().catch(() => {}); else mvVideo.pause();
+        } else {
+          liveTogglePlay();
+        }
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isInteractive) {
+        e.preventDefault();
+        const step = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 3);
+        if (videoActive) {
+          mvVideo.currentTime = Math.max(0, (mvVideo.currentTime || 0) + step);
+        } else {
+          liveSeekBy(step);
+        }
+      }
+    });
     function triggerUploadScene(sceneId) {
       pendingUploadSceneId = sceneId;
       document.getElementById('hiddenSceneUpload').click();
@@ -6264,7 +7114,7 @@
       fd.append('slug', currentSlug);
       fd.append('scene_id', sceneId);
       fd.append('file', file);
-      setInlineStatus('step2StatusBox', 'work', `⏳ 正在上傳並將 <strong>${file.name}</strong> 自動縮放為 1920x1080 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>...`);
+      setInlineStatus('step2StatusBox', 'work', `⏳ 正在上傳並將 <strong>${liveEsc(file.name)}</strong> 自動縮放為 1920x1080 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>...`);
       showToast(`正在上傳 Scene ${String(sceneId).padStart(2, '0')} 分鏡圖...`);
       try {
         const res = await fetch('/api/mv/upload_scene', { method: 'POST', body: fd });
@@ -6279,14 +7129,14 @@
           } else {
             await loadProject(currentSlug, true);
           }
-          const msg = `✅ 已成功將 <strong>${file.name}</strong> 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>！`;
+          const msg = `✅ 已成功將 <strong>${liveEsc(file.name)}</strong> 放入 <strong>Scene ${String(sceneId).padStart(2, '0')}</strong>！`;
           setInlineStatus('step2StatusBox', 'ok', msg);
           showToast(`✔ 已成功放入 Scene ${String(sceneId).padStart(2, '0')} 分鏡圖！`);
         } else {
           throw new Error(data.detail || '上傳失敗');
         }
       } catch (e) {
-        setInlineStatus('step2StatusBox', 'err', `❌ 上傳照片失敗：${e.message}`);
+        setInlineStatus('step2StatusBox', 'err', `❌ 上傳照片失敗：${liveEsc(e.message)}`);
         showToast(`❌ 上傳照片失敗：${e.message}`, true);
       }
     }
@@ -6335,7 +7185,7 @@
           throw new Error(data.detail || '批次上傳失敗');
         }
       } catch (e) {
-        setInlineStatus('step2StatusBox', 'err', `❌ 批次上傳失敗：${e.message}`);
+        setInlineStatus('step2StatusBox', 'err', `❌ 批次上傳失敗：${liveEsc(e.message)}`);
         showToast(`❌ 批次上傳失敗：${e.message}`, true);
       }
     }
@@ -7185,13 +8035,13 @@
       const slug = currentSlug, sel = document.getElementById('selCardTone');
       const tone = sel ? sel.value : 'fresh';
       let state;
-      try { state = await cardsCall('plan'); } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${e.message}`); return; }
+      try { state = await cardsCall('plan'); } catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${liveEsc(e.message)}`); return; }
       if ((state.cards || []).length) {
         if (switched) { cardsShow(state); showToast('已切回上次的極簡版，再按抽抽樂可以重抽。'); return; }
         // a draw of the lottery: the cards that are there are cleared first and a new set is drawn
         if (!confirm(`這首歌已經有 ${state.cards.length} 張圖卡。\n要清除它們、重新抽一組嗎？（你放的照片和時間軸都不會動）\n\n按「取消」就不做任何事。`)) return;
         try { const gone = await cardsCall('remove'); cardsTakePhotos(gone); state = await cardsCall('plan'); }
-        catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${e.message}`); return; }
+        catch (e) { setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫：${liveEsc(e.message)}`); return; }
       }
       if (!state.timeline) {
         setInlineStatus('step2StatusBox', 'err', '⚠️ 還沒有時間軸：請先到「📝 歌詞／字幕區」貼上歌詞並對齊，再按圖卡抽抽樂（圖卡是依每一句歌詞挑的）。');
@@ -7240,9 +8090,9 @@
         cardsTakePhotos(now); cardsShow(now);
       } catch (e) { await loadProject(currentSlug, true); }
       const name = CARD_TONES[tone];
-      if (failed) setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫完：${failed}（已畫好 ${done} 張）`);
+      if (failed) setInlineStatus('step2StatusBox', 'err', `❌ 簡易圖卡沒有畫完：${liveEsc(failed)}（已畫好 ${done} 張）`);
       else if (cardsStop) setInlineStatus('step2StatusBox', 'ok', `⏹️ 已停止，畫好 ${done} 張簡易圖卡（共 ${todo.length} 張）。`);
-      else setInlineStatus('step2StatusBox', 'ok', `✅ 已補上 ${done} 張「${name}」簡易圖卡。每一張都跟一般照片一樣，可以點它換成自己的照片。`);
+      else setInlineStatus('step2StatusBox', 'ok', `✅ 已補上 ${done} 張「${liveEsc(name)}」簡易圖卡。每一張都跟一般照片一樣，可以點它換成自己的照片。`);
       if (!failed) showToast(`✔ 簡易圖卡完成（${done} 張）`);
     }
 
@@ -7385,7 +8235,7 @@
         if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         setInlineStatus('step2StatusBox', 'ok', `➕ 已在第 ${sid} 格前面插入 ${n} 張照片（Scene ${String(sid).padStart(2, '0')} ~ ${String(sid + n - 1).padStart(2, '0')}），後面的卡片連同歌詞往後讓位；再用卡片下拉選單指定每張配哪一句。`);
         showToast(`✔ 已插入 ${n} 張照片`);
-      } catch (e) { showToast(`❌ 插入失敗：${e.message}`, true); setInlineStatus('step2StatusBox', 'err', `❌ 插入失敗：${e.message}`); }
+      } catch (e) { showToast(`❌ 插入失敗：${e.message}`, true); setInlineStatus('step2StatusBox', 'err', `❌ 插入失敗：${liveEsc(e.message)}`); }
     }
 
     // [SIGN2MV] drag a card's photo onto another card (old MV studio only had ◀ ▶)
