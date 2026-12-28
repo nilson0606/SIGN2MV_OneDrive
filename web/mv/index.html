@@ -77,6 +77,8 @@
     html[data-theme="day"] .save-badge.error { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
     html[data-theme="day"] .proj-tab.active,
     html[data-theme="day"] .proj-pick-item.active { background: #fef3c7; border-color: #b45309; }
+    html[data-theme="day"] .mv-no-audio-tip { border-color: #d97706; border-left-color: #b45309; background: #fef3c7; color: #78350f; }
+    html[data-theme="day"] #directorModal .mv-no-audio-tip { border-color: rgba(251, 191, 36, 0.72); border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.18); color: #fef3c7; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -589,6 +591,18 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+    .mv-no-audio-tip {
+      margin-top: 10px;
+      padding: 9px 13px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.72);
+      border-left: 4px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fef3c7;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.55;
     }
     .audio-row {
       display: flex;
@@ -1534,6 +1548,7 @@
             <div class="time-readout" id="audioTimeReadout">00:00.00 (0.00s)</div>
           </div>
         </div>
+        <div id="mvAudioNoImportHint" class="mv-no-audio-tip">💡 歌曲庫只要先建歌名（不需先匯入音檔），就能直接建專案並匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。</div>
       </div>
 
       <!-- Right: Live 1080p Frame Compositor / MV Video Player -->
@@ -1889,6 +1904,7 @@
                 <button type="button" class="btn btn-sm" id="btnResyncExtPhotos" onclick="resyncExternalPhotos()" style="border-color:rgba(52,211,153,0.65); color:#d1fae5;" title="在外部資料夾微調或重畫了幾張分鏡圖後，按一下直接增量同步新圖進分鏡牆，不必重貼 JSON">🔄 熱同步外部照片</button>
                 <span id="extLinkedDir" onclick="pickAndBindExternalFolder()" style="font-size:11.5px; color:#94a3b8; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px;" title="點擊更換外部圖庫資料夾">尚未綁定外部圖庫資料夾</span>
               </div>
+              <div id="mvDirectorNoAudioHint" class="mv-no-audio-tip" style="margin-top:4px; font-size:12.5px;">💡 歌曲庫只要先建歌名（不需先匯入音檔），就能直接建專案並匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。</div>
             </div>
           </div>
         <div id="directorLens" class="director-only"></div>
@@ -2037,6 +2053,7 @@
             <div id="lyricPaintRows"></div>
             <div id="subtitleLeadNotice" class="lyric-hint" hidden></div>
             <div id="lyricTimingNotice" hidden>這個專案沒有逐字時間，會依每句長度平均變色。</div>
+            <div id="directorCharTimesNotice" class="lyric-hint" hidden></div>
             <div id="lyricStyleNotice" hidden>可用「即時對字幕」查看新字色，成品 MV 需重新渲染。</div>
           </section>
           <div class="lyrics-input" style="display:flex; align-items:center; gap:6px;">
@@ -2312,6 +2329,7 @@
         <div class="form-group" style="grid-column: span 2; margin-top: 4px;">
           <div style="font-size:12.5px; color:#86efac; background:rgba(34,197,94,0.08); border:1px dashed rgba(34,197,94,0.3); border-radius:8px; padding:10px 14px; line-height:1.6;">
             💡 <strong>音檔</strong>：建立後先用這首歌的原曲音訊（或從唱錄／翻唱帶過來的成品）。要換成唱錄或翻唱成品，到「<strong>🎵 母帶音源</strong>」的下拉選單選；也可以把電腦裡的音檔拖進播放器。
+            <div class="mv-no-audio-tip" style="margin-top:8px;">📄 歌曲庫只建歌名（未匯入音檔）也能建專案並直接匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。</div>
           </div>
         </div>
       </div>
@@ -5451,13 +5469,19 @@
       activeLyricFrame = null;
       document.getElementById('lyricStyleNotice').hidden = true;
       document.getElementById('lyricTimingNotice').hidden = true;
+      const dct = document.getElementById('directorCharTimesNotice');
+      if (dct) dct.hidden = true;
       updateLyricPaint(p);
     }
     function updateLyricPaint(p) {
       const follow = p.karaoke_enabled !== false;
       document.getElementById('selKaraokeTiming').value = follow ? (p.karaoke_timing === 'even' ? 'even' : 'voice') : 'fixed';
       document.getElementById('karaokeLead').hidden = !follow;
-      if (!follow) document.getElementById('lyricTimingNotice').hidden = true;
+      if (!follow) {
+        document.getElementById('lyricTimingNotice').hidden = true;
+        const dct = document.getElementById('directorCharTimesNotice');
+        if (dct) dct.hidden = true;
+      }
       for (const role of Object.keys(lyricPaintDefaults)) {
         document.getElementById(role+'PaintRow').hidden = (role === 'lyric') === follow;
         const dir = lyricDirection(p,role);
@@ -5551,7 +5575,18 @@
             lyricMotion.notice(currentProject,liveKara);
             liveCameraHints = data.camera_hints || {};
             liveLayerKeys = ['', '', ''];
-            document.getElementById('lyricTimingNotice').hidden = currentProject.karaoke_enabled === false || data.has_whisper !== false;
+            const allAuthored = !!(data.has_char_times && data.lyric_lines > 0 && data.char_times_lines >= data.lyric_lines);
+            document.getElementById('lyricTimingNotice').hidden = currentProject.karaoke_enabled === false || data.has_whisper !== false || allAuthored;
+            const dct = document.getElementById('directorCharTimesNotice');
+            if (dct) {
+              const showChar = currentProject.karaoke_enabled !== false && !!data.has_char_times;
+              dct.hidden = !showChar;
+              if (showChar) {
+                dct.textContent = allAuthored
+                  ? `🎯 已套用導演劇本逐字時間（${data.char_times_lines} 句），變色直接使用劇本唱點（不扣變色提前量）。`
+                  : `🎯 已套用導演劇本逐字時間（${data.char_times_lines}/${data.lyric_lines} 句），其餘段落沿用原本跟字方式。`;
+              }
+            }
             if (liveMode) liveRenderAt(audioEl.currentTime || 0);
           }
         } catch (e) {}
@@ -8666,6 +8701,7 @@
         <button type="button" class="btn btn-sm" onclick="closeDirectorModal()">✕ 關閉</button>
       </div>
       <div id="directorModalInfo" style="font-size:12.5px; color:#94a3b8; margin-bottom:10px;"></div>
+      <div id="mvDirectorModalNoAudioHint" class="mv-no-audio-tip" style="margin-top:0; margin-bottom:10px;">💡 歌曲庫只要先建歌名（不需先匯入音檔），就能直接建專案並匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。</div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
         <label class="btn btn-sm" style="cursor:pointer;">📂 載入 JSON 檔<input type="file" accept=".json" style="display:none;" onchange="onDirectorFileSelected(this)" /></label>
         <button type="button" class="btn btn-sm" onclick="downloadDirectorTemplate()">📋 匯出範本</button>

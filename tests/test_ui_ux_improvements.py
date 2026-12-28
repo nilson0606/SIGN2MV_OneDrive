@@ -374,6 +374,12 @@ def test_phase3_home_recent_dialogs_and_help_polish():
         assert f'"{summary}"' in sing_catalog, f"Missing Sing i18n entry: {summary}"
     assert 'class="mv-help-fold"' in mv_html
     assert "💡 一行一句貼上歌詞（支援純文字、[Scene NN] 或 [MM:SS.xx] · 展開看前奏／間奏寫法）" in mv_i18n["exact"]
+    assert 'id="mvDirectorNoAudioHint"' in mv_html
+    assert 'id="mvAudioNoImportHint"' in mv_html
+    assert 'id="mvDirectorModalNoAudioHint"' in mv_html
+    assert mv_html.index('id="audioDropZone"') < mv_html.index('id="mvAudioNoImportHint"') < mv_html.index('class="board-switch"')
+    assert "💡 歌曲庫只要先建歌名（不需先匯入音檔），就能直接建專案並匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。" in mv_i18n["exact"]
+    assert "📄 歌曲庫只建歌名（未匯入音檔）也能建專案並直接匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。" in mv_i18n["exact"]
 
     # 5. Syntax check edited JS/MJS and MV inline <script>
     if shutil.which("node"):

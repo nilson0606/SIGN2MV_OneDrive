@@ -34,6 +34,7 @@ Give this same Rule to the AI director **before** generating images for each son
   - Preserve bright reflections. Avoid sweeping shadows, dark veils and horizontal wipes on memory overlays. Use a fixed feathered seam and keep both faces away from it.
 - JSON output: save UTF-8 pure JSON as `<song_title>_director.json` with `"schema": "sign2mv.director.v1"`, `"title"`, `"mode"` (`"external"` | `"prompt"` | `"hybrid"`), and `"shots"[]`. Optional top-level: `source_folder`, `audio`, `credits`, `ai_style`, `tone`, `cinema`.
 - Per-shot required keys: `scene` (1..99), `start`, `end` (seconds, `end > start`), `type` (`"intro"` | `"lyric"` | `"interlude"` | `"outro"`), `text` (lyric line; `""` for non-lyric), plus `photo` (external mode) or `prompt` (English cinematic still description for prompt mode).
+- Optional per-character karaoke timing (`char_times`, 選填——導演可用、可不用): on `type: "lyric"` shots, you may optionally include `char_times` (strictly increasing absolute seconds from song start, `start <= t < end`, one per singable character excluding spaces and punctuation). Omit it whenever you do not have verified per-character vocal onsets (never guess or fabricate); SIGN2MV falls back to its built-in follow timing. When supplied, SIGN2MV uses `char_times` directly for highlights (no 0.3 s deduction) while keeping whole-line subtitle lead (default 0.5 s).
 - Strict prohibitions: NEVER invent field names; put lyrics ONLY in `shots[i].text` (no `cue`, `board`, or top-level `lyrics[]`); use ONLY `start`/`end` in seconds (no `time`-only or frame indices); use ONLY `camera_intent` or 2x4 `movement` (no `A`/`B` or `move`); use transition name strings or `{"style", "duration", "strength", "softness"}` objects (no numeric codes); put dual-screen overlays ONLY in `shots[i].echo` (no top-level `echoes[]`); omit uncertain coordinates so SIGN2MV's GPU depth/face analyzer computes them automatically.
 ```
 
@@ -140,6 +141,12 @@ Omit unknown fields rather than guessing.
 
 ## 2. Per-Shot Object (`shots[i]`)
 
+### 逐字變色時間（選填）
+
+在 type 為 lyric 的鏡頭可提供 char_times。此欄位為選填，導演可用、可不用；沒有已核對的逐字實唱唱點時請直接省略，切勿推測補填。每個可唱字依序填入從全曲開頭算起的絕對秒數，需符合 start ≤ 時間 < end，並嚴格遞增。漢字、英數字母、假名及韓文音節各算一字，空格和標點不占位。歌詞仍只填 text。例，start 為 10、end 為 13、text 為「看 海」時，可填 "char_times": [10.08, 11.54]。
+
+整句顯示依專案的字幕提前量。指定的逐字時間直接用於變色，不再扣除金色提前量。未提供時沿用既有人聲辨識或均分。關閉跟字時維持關閉。編輯後若文字、起訖時間與原分鏡不符，取消該段指定時間，以免舊字套到新詞。
+
 ### 2.1 Core Layer (Required — Fixed Field Names)
 
 | Field | Required | Type | Description |
@@ -151,6 +158,7 @@ Omit unknown fields rather than guessing.
 | `text` | **Yes** | `string` | Sung lyric line for this shot; MUST be `""` for non-lyric shots. |
 | `photo` | Conditional | `string` | External image filename (e.g., `"01-opening.png"`). Required in `external` mode. |
 | `prompt` | Conditional | `string` | Detailed English cinematic still prompt (lighting, lens, composition, mood; no text/subtitles). Required in `prompt` mode. |
+| `char_times` | No | `array<number>` | Optional (導演可用、可不用). Strictly increasing absolute seconds (`start <= t < end`) for each singable character on `type: "lyric"` shots (spaces & punctuation excluded). Omit when unavailable. |
 
 Optional prompt-generation helpers (only used in `prompt` / `hybrid` mode):
 - `people`: `"none"` (pure scenery/object) | `"away"` (back/side silhouette, no front face) | `"small"` (distant small figure) | `""` (normal subject)
@@ -521,6 +529,7 @@ Example of a **shot fragment** for a sheltered portrait, with rain visible only 
 - [ ] Parse the saved UTF-8 JSON. Check schema, mode, required fields, types and allowed values. Keep notes and this checklist outside the file.
 - [ ] Check the full clock in seconds, preferably to milliseconds. Start at `0`, give every row positive duration, set each `end` equal to the next `start` and end at the measured master duration. No gaps or overlaps, including during dissolves. Account for any opening, silence, interludes and tail. Do not invent sections the recording lacks.
 - [ ] Compare sung text in playback order with the performed version and confirmed lyrics, including repetitions and changed lines. Check that instrumental rows have `text: ""` and every vocal row has the correct words.
+- [ ] If `char_times` is provided on any `lyric` shot (optional — omit freely when unavailable), verify every timestamp is strictly increasing within `start <= t < end`, matches the heard vocal onsets, and has exact length equal to the count of singable characters (spaces and punctuation excluded).
 - [ ] Verify every `scene` is an integer from 1 through 99. Map each slot to one image. Check deliberate holds and returns separately from accidental duplicates, especially across the first vocal entrance. Count distinct files separately from timed rows.
 - [ ] For external assets, resolve every `photo` by exact filename in the delivered folder, open each file and check that it shows the intended scene. Verify the stated master filename if included. For local generation, check each required prompt and leave unverified coordinates out.
 - [ ] Check any manual movement and points against actual crops. Check rack direction and timing across a held image. For each echo verify the zero-based donor row, host interval, side and seam. Repeat after edits or reordering.

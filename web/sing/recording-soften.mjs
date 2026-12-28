@@ -122,7 +122,7 @@ export function vocalEffects(value={},duration=3600) {
   for(let i=0;i<effectRegions.length;i++)if(effectRegions[i].end<=effectRegions[i].start||(i&&effectRegions[i].start<effectRegions[i-1].end))throw Error('局部效果結束需晚於開始，且區段不可重疊。');
   return {
     version:1,eq,compression,reverb,regions,...(value.specialFxBypass===true?{specialFxBypass:true}:{}),
-    ...(hpfHz?{hpfHz}:{}),...(clarity?{clarity}:{}),...(warmth?{warmth}:{}),...(deharsh?{deharsh}:{}),...(punch?{punch}:{}),...(air?{air}:{}),...(doubler?{doubler}:{}),...(ducking?{ducking}:{}),...(specialFx.type!=='off'&&specialFx.amount>0?{specialFx}:{}),...(normalize?{normalize:true}:{}),
+    ...(hpfHz?{hpfHz}:{}),...(clarity?{clarity}:{}),...(warmth?{warmth}:{}),...(deharsh?{deharsh}:{}),...(punch?{punch}:{}),...(air?{air}:{}),...(doubler?{doubler}:{}),...(ducking?{ducking}:{}),...(specialFx.type!=='off'&&specialFx.amount>0?{specialFx}:{}),...(normalize?{normalize:true}:{}),...(value.levelMatch===true?{levelMatch:true}:{}),
     ...savedRepairSettings(value),...(custom?{reverbOptions:profile}:{}),...(tone.brightness||tone.width!==100?{reverbTone:tone}:{}),...(customEcho||effectRegions.some(r=>r.echo)?{echo}:{}),...(effectRegions.length?{effectRegions}:{}),...(fades.length?{fades}:{}),
   };
 }

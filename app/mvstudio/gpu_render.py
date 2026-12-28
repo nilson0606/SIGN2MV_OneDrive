@@ -358,6 +358,7 @@ class GpuFrameSession:
         self.person_maps = {}
         self._overlays: "OrderedDict[str, Any]" = OrderedDict()
         self._kara: "OrderedDict[str, Any]" = OrderedDict()
+        self._kara_src: Dict[str, Any] = {}
 
     def __enter__(self) -> "GpuFrameSession":
         return self
@@ -440,15 +441,19 @@ class GpuFrameSession:
             return self.t_empty_rgba
         if key in self._kara:
             self._kara.move_to_end(key)
-            if update:
-                self._kara[key].write(img.tobytes())
+            if update and self._kara_src.get(key) is not img:
+                rgba = img if img.mode == "RGBA" else img.convert("RGBA")
+                self._kara[key].write(rgba.tobytes())
+                self._kara_src[key] = img
             return self._kara[key]
         while len(self._kara) >= 24:
-            _, old = self._kara.popitem(last=False)
+            old_k, old = self._kara.popitem(last=False)
+            self._kara_src.pop(old_k, None)
             old.release()
-        rgba = img.convert("RGBA")
+        rgba = img if img.mode == "RGBA" else img.convert("RGBA")
         t = self._tex(rgba.size, 4, rgba.tobytes(), "f1")
         self._kara[key] = t
+        self._kara_src[key] = img
         return t
 
     def _run_micro_expr(
@@ -771,6 +776,7 @@ class GpuFrameSession:
                 except Exception:
                     pass
             cache.clear()
+        self._kara_src.clear()
         for obj in (
             self.v_haze, self.v_look, self.v_trans, self.v_comp, self.v_micro,
             self._micro_vbo, self._micro_ibo,

@@ -14,7 +14,7 @@ export function stageRecipe(stage,settings){
     if(n<3)delete fx.rescue.pitchDrift;
   }
   if(n>=3)fx.pitchCorrection=src.pitchCorrection;
-  if(n>=4)for(const k of ['eq','compression','clarity','warmth','deharsh','air','punch'])fx[k]=src[k];
+  if(n>=4)for(const k of ['eq','compression','clarity','warmth','deharsh','air','punch','levelMatch'])fx[k]=src[k];
   if(n>=4.5){
     fx.specialFx=src.specialFx;
     fx.specialFxBypass=src.specialFxBypass;
@@ -72,6 +72,7 @@ export function packageSettings(id,level='standard'){
   e.reverb=scaled(e.reverb,1);
   if(e.echo)e.echo.amount=scaled(e.echo.amount,1);
   if(level==='natural'&&e.compression!=='off')e.compression=e.compression==='strong'?'medium':'light';
+  e.levelMatch=true;
   return {effects:vocalEffects(e),softening:p.softening??'off'};
 }
 export function portableSettings(settings){
@@ -88,7 +89,7 @@ export function applyPackage(current,preset,locks=packageLocks()){
   const keep=['specialFx','specialFxBypass','regions','fades','effectRegions'];
   if(locks[2])keep.push('cleanup','hpfHz');
   if(locks[3])keep.push('pitchCorrection');
-  if(locks[4])keep.push('eq','compression','clarity','warmth','deharsh','punch','air');
+  if(locks[4])keep.push('eq','compression','clarity','warmth','deharsh','punch','air','levelMatch');
   if(locks[5])keep.push('reverb','reverbOptions','reverbTone','echo','doubler','ducking');
   if(locks[6])keep.push('normalize');
   for(const k of keep)e[k]=old[k];

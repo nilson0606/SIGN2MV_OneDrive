@@ -461,6 +461,16 @@ def _normalize_shot(
     if lyric_txt:
         out["lyric"] = lyric_txt
 
+    if "char_times" in raw:
+        times = raw["char_times"]
+        count = sum(core._sig_char(c) for c in lyric_txt)
+        if (raw.get("type") != "lyric" or not count or "start" not in out
+                or not isinstance(times, list) or len(times) != count
+                or any(type(t) not in (int, float) or not out["start"] <= t < out["end"] for t in times)
+                or any(a >= b for a, b in zip(times, times[1:]))):
+            raise ValueError(f"第 {idx+1} 段 char_times 僅適用歌詞，請依 {count} 個有效字提供句內嚴格遞增的絕對秒數。")
+        out["char_times"] = list(times)
+
     sec_parts = [
         raw.get("type"),
         raw.get("section"),
@@ -1300,6 +1310,11 @@ def build_director_template(proj: Dict[str, Any]) -> Dict[str, Any]:
             "prompt": "",
         })
         artist = cinema.director_shot_override(proj, idx, seg)
+        if artist.get("char_times") and tp == "lyric":
+            from .subtitles import authored_times
+            times = authored_times(artist, txt, shots[-1]["start"], shots[-1]["end"])
+            if times:
+                shots[-1]["char_times"] = list(times)
         if artist.get("effects"):
             shots[-1]["effects"] = copy.deepcopy(artist["effects"])
         merged_tr: Dict[str, Any] = {}

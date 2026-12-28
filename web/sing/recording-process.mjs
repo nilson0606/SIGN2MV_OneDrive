@@ -193,6 +193,79 @@ export function nextDuckingState(state = { env: 0, hold: 0 }, { rms = 0, voiced 
   }
   return { env, hold, gainDb: -1.0 * env, eqDb: -3.0 * env };
 }
+const rawMatchCache=new WeakMap(),matchCache=new WeakMap();
+function dryToneForMatch(recipe){
+  return {
+    hpfHz:recipe.hpfHz??0,
+    eq:{low:recipe.eq?.low??0,mid:recipe.eq?.mid??0,high:recipe.eq?.high??0},
+    clarity:recipe.clarity??0,warmth:recipe.warmth??0,deharsh:recipe.deharsh??0,
+    air:recipe.air??0,compression:recipe.compression??'off',punch:recipe.punch??0,doubler:recipe.doubler??0,
+  };
+}
+function hasDryTone(t){
+  return !!(t.hpfHz||t.eq.low||t.eq.mid||t.eq.high||t.clarity||t.warmth||t.deharsh||t.air||t.compression!=='off'||t.punch||t.doubler);
+}
+export async function voiceMatchGain(raw,repaired,recipe,softening='off'){
+  const tone=dryToneForMatch(recipe);
+  if(repaired===raw&&softening==='off'&&!hasDryTone(tone))return 1;
+  const key=JSON.stringify([tone,softening]);
+  let saved=matchCache.get(repaired);if(!saved){saved=new Map();matchCache.set(repaired,saved);}
+  if(saved.has(key))return saved.get(key);
+  const rate=raw.sampleRate,length=Math.min(raw.length,repaired.length);
+  if(!length){saved.set(key,1);return 1;}
+  const hop=Math.max(1,Math.round(rate*.1));
+  // K-weighted copy of one signal; `chain` inserts the tone chain when given.
+  async function weighted(buffer,chain){
+    const context=new OfflineAudioContext(2,length,rate),source=context.createBufferSource();source.buffer=buffer;
+    let node=source,singer=null,processed=null;
+    if(chain){
+      singer=await softenedVoice(context,source,buffer,{source:0,when:0,duration:buffer.duration},softening);
+      processed=processedVoiceDry(context,singer,vocalEffects(tone));
+      node=processed.output;
+    }
+    const shelf=context.createBiquadFilter(),low=context.createBiquadFilter();
+    shelf.type='highshelf';shelf.frequency.value=1681;shelf.gain.value=4;
+    low.type='highpass';low.frequency.value=38;low.Q.value=-6;
+    node.connect(shelf);shelf.connect(low);low.connect(context.destination);source.start();
+    const rendered=await context.startRendering();
+    shelf.disconnect();low.disconnect();
+    if(processed)processed.disconnect();
+    else source.disconnect();
+    if(singer&&singer!==source)source.disconnect();
+    return rendered;
+  }
+  let base=rawMatchCache.get(raw);
+  if(!base){
+    const before=await weighted(raw,false);
+    const chCount=raw.numberOfChannels,rawCh=Array.from({length:chCount},(_,c)=>raw.getChannelData(c));
+    const frames=Math.floor(length/hop),gate=new Uint8Array(frames);
+    let a=0,aLow=0;
+    for(let f=0;f<frames;f++){
+      const i=f*hop;let p=0;
+      for(let c=0;c<chCount;c++){const ch=rawCh[c];for(let k=i;k<i+hop;k++)p+=ch[k]*ch[k];}
+      const r=Math.sqrt(p/(hop*chCount));
+      if(r<=.003)continue;
+      const lvl=r>.018?2:1;gate[f]=lvl;
+      let e=0;
+      for(let c=0;c<2;c++){const x=before.getChannelData(c);for(let k=i;k<i+hop;k++)e+=x[k]*x[k];}
+      aLow+=e;if(lvl===2)a+=e;
+    }
+    base={length,hop,frames,gate,a,aLow};
+    rawMatchCache.set(raw,base);
+  }
+  const usePrimary=base.a>0,refEnergy=usePrimary?base.a:base.aLow;
+  if(!(refEnergy>0)){saved.set(key,1);return 1;}
+  const after=await weighted(repaired,true);
+  const minLvl=usePrimary?2:1,frames=Math.min(base.frames,Math.floor(after.length/base.hop));
+  let b=0;
+  for(let f=0;f<frames;f++){
+    if(base.gate[f]<minLvl)continue;
+    const i=f*base.hop;
+    for(let c=0;c<2;c++){const y=after.getChannelData(c);for(let k=i;k<i+base.hop;k++)b+=y[k]*y[k];}
+  }
+  const gain=b>0?Math.max(10**(-24/20),Math.min(10**(12/20),Math.sqrt(refEnergy/b))):1;
+  saved.set(key,gain);return gain;
+}
 export async function remixRecording(raw, tracks, meta, ms, {softening='off',volume,effects,edit=meta.postEdit,progress,previewWindow=null}={}) {
   const shift=delaySeconds(ms), rate=raw.sampleRate;
   const sourceDuration=Math.max(raw.duration+Math.max(0,-shift),meta.sourceSeconds??meta.seconds);
@@ -229,7 +302,9 @@ export async function remixRecording(raw, tracks, meta, ms, {softening='off',vol
   const fullWindows=originalVocalWindows(fullRanges.map(r=>({...r,mode:'original'})),meta.post.segments);
   const muteWindows=[...windows.filter(w=>w.mode==='original'),...fullWindows].sort((a,b)=>a.when-b.when);
   const gateLevel=(list,t)=>{const hit=list.find(w=>t>=w.when&&t<=w.when+w.duration);if(!hit)return 1;const f=Math.min(.012,hit.duration/2);return 1-Math.max(0,Math.min(1,(t-hit.when)/f,(hit.when+hit.duration-t)/f));};
-  const voiceGate=context.createGain();processed.output.connect(voiceGate);
+  const voiceGate=context.createGain(),matchGain=context.createGain();
+  matchGain.gain.value=recipe.levelMatch?await voiceMatchGain(raw,repaired,recipe,softening):1;
+  processed.output.connect(matchGain);matchGain.connect(voiceGate);
   voiceGate.gain.setValueAtTime(gateLevel(muteWindows,winStart),0);
   for(const w of muteWindows){
     if(w.when+w.duration<=winStart||w.when>=winEnd)continue;
@@ -327,7 +402,7 @@ export async function remixRecording(raw, tracks, meta, ms, {softening='off',vol
     if(++stepIdx%100===0)await new Promise(resolve=>setTimeout(resolve,0));
   }
   const rendered=await context.startRendering();
-  mix.disconnect();spatial.disconnect();duckGain.disconnect();duckEq.disconnect();backingGate.disconnect();voiceGate.disconnect();processed.disconnect();singer.disconnect();
+  mix.disconnect();spatial.disconnect();duckGain.disconnect();duckEq.disconnect();backingGate.disconnect();voiceGate.disconnect();matchGain.disconnect();processed.disconnect();singer.disconnect();
   let result=rendered;
   if(previewWindow){
     const cStart=Math.max(0,Math.round((previewWindow.start-winStart)*rate));

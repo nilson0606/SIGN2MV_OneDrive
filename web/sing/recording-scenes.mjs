@@ -20,7 +20,7 @@ export const recordingScenes={
   sacred:scene('教堂 · 莊嚴長尾','church',26,4.2,55,-15,100),
   dream:scene('夢幻 · 空靈回聲','dream',30,3.6,75,5,100,echo(12,520,3,30,true)),
 };
-export function defaultRecordingEffects(){return structuredClone(recordingScenes.none.effects);}
+export function defaultRecordingEffects(){return {...structuredClone(recordingScenes.none.effects),levelMatch:true};}
 export function initialRecordingEffects(row){
   // Saved settings win; every recording without them, new or old, starts dry.
   return row?.vocalEffects?structuredClone(row.vocalEffects):defaultRecordingEffects();

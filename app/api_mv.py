@@ -1484,6 +1484,17 @@ def router(ctx: Context) -> APIRouter:
         # Compute camera timing alongside the existing preview clock, without
         # loading any GPU models or moving lyric timestamps.
         tl = proj.get("timeline") or []
+        lyric_lines = 0
+        char_times_lines = 0
+        for i, seg in enumerate(tl):
+            if core.karaoke_enabled_for(seg) and core._is_plain_lyric(seg):
+                lyric_lines += 1
+                raw = str(seg["text"])
+                text = core.sanitize_no_ai(raw, raw)
+                if subtitles.authored_times(
+                    cinema.director_shot_override(proj, i, seg), text, float(seg["start"]), float(seg["end"])
+                ) is not None:
+                    char_times_lines += 1
         hints = {}
         if tl and cinema.cinema_enabled(proj) and proj.get("cinema_mood_auto", True):
             _, fps = core.render_spec(proj)
@@ -1501,7 +1512,15 @@ def router(ctx: Context) -> APIRouter:
                 last = (first[r+1] if r+1 < len(first) else len(tl)) - 1
                 mood = cinema.infer_segment_mood(proj, tl[i], i, len(tl))
                 hints[i] = cinema.phrase_camera(mood, r, bounds, i, last, fps)
-        return {"status": "ok", "has_whisper": bool(words), "segments": out, "camera_hints": hints}
+        return {
+            "status": "ok",
+            "has_whisper": bool(words),
+            "has_char_times": char_times_lines > 0,
+            "char_times_lines": char_times_lines,
+            "lyric_lines": lyric_lines,
+            "segments": out,
+            "camera_hints": hints,
+        }
 
     @r.post("/api/mv/instrumental/upload_photo")
     async def api_upload_instrumental_photo(slug: str = Form(...), key: str = Form(...), file: UploadFile = File(...)):

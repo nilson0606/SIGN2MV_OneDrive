@@ -4,11 +4,23 @@ import subprocess
 
 from PIL import Image, ImageDraw
 
-from . import core, lyric_style
+from . import cinema, core, lyric_style
 
 
 def enabled(project):
-    return lyric_style.subtitle_lead(project) > 0 or lyric_style.animation(project) != "off"
+    plan = project.get("director_plan") or {}
+    return (lyric_style.subtitle_lead(project) > 0 or lyric_style.animation(project) != "off"
+            or any("char_times" in s for s in plan.get("shots", []) if isinstance(s, dict)))
+
+
+def authored_times(shot, text, start, end):
+    """Only use cues that still match the words and cut supplied by the director."""
+    times = shot.get("char_times")
+    if (not isinstance(times, list) or not times or shot.get("lyric") != text
+            or shot.get("start") != round(start, 3) or shot.get("end") != round(end, 3)
+            or len(times) != sum(core._sig_char(c) for c in text)):
+        return None
+    return times
 
 
 def cues(project, words):
@@ -19,6 +31,7 @@ def cues(project, words):
     advance = core.karaoke_advance(project)
     timeline = project.get("timeline") or []
     rows = []
+    last_hold = .16
     for i, seg in enumerate(timeline):
         if not core.karaoke_enabled_for(seg):
             rows.append(None)
@@ -33,11 +46,19 @@ def cues(project, words):
             floor = float(timeline[i-1]["start"])
             if rows[-1] and core._is_plain_lyric(timeline[i-1]):
                 last = max((t for t in rows[-1]["times"] if t is not None), default=floor)
-                floor = max(floor + .40, last + .16)
+                floor = max(floor + .40, last + last_hold)
             show = min(start, max(0., floor, start - lead))
         show = round(show, 3)
-        times = core.karaoke_char_times(text, start, end, core.karaoke_words_for(seg, words), applied, mode, advance,
-                                       visible_from=show)
+        manual = None if inst else authored_times(
+            cinema.director_shot_override(project, i, seg), text, start, end)
+        if manual is not None:
+            # Absolute sung onsets. Lead and karaoke_advance must not shift these a second time.
+            it = iter(manual)
+            times = [next(it) if core._sig_char(ch) else None for ch in text]
+        else:
+            times = core.karaoke_char_times(text, start, end, core.karaoke_words_for(seg, words),
+                                            applied, mode, advance, visible_from=show)
+        last_hold = .10 if manual is not None else .16
         rows.append({"text": text, "times": times, "show": show})
     return rows
 

@@ -25,6 +25,8 @@
     "確定刪除勾選的分鏡照片？": "Delete selected scene photos?",
     "刪除照片": "Delete photos",
     "💡 一行一句貼上歌詞（支援純文字、[Scene NN] 或 [MM:SS.xx] · 展開看前奏／間奏寫法）": "💡 Paste one lyric line per row (plain text, [Scene NN], or [MM:SS.xx] · expand for intro/interlude format)",
+    "💡 歌曲庫只要先建歌名（不需先匯入音檔），就能直接建專案並匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。": "💡 Just adding a song title in the Library (without importing audio first) is enough to create a project and import director.json; if the JSON specifies an audio path it will be imported automatically, otherwise drag an audio file onto the player.",
+    "📄 歌曲庫只建歌名（未匯入音檔）也能建專案並直接匯入 director.json；JSON 有填音檔會自動帶入，沒填再拖音檔進播放器即可。": "📄 Creating a song title in the Library (without importing audio) is enough to start a project and import director.json; audio specified in the JSON is imported automatically, or drag an audio file onto the player later.",
     "會刪除「所有」專案的設定與時間軸（含手調過的字幕時間），回到一個全新空白專案。\n各專案的分鏡照片與成品 MV 檔案會留在原資料夾（只有空白專案 new_song 的照片會清掉）。\n刪除後無法復原。": "Deletes settings and timelines for ALL projects (including hand-tuned subtitle times) and resets to one blank project.\nScene photos and finished MV files stay in their folders (only the blank project new_song's photos are cleared).\nThis cannot be undone.",
     "請先帶入歌詞": "Import lyrics first",
     "劇本與外部照片": "Script and external photos",
@@ -3052,6 +3054,14 @@
     {
       "zh": "即將刪除勾選的 {0} 個專案：\n\n會一起刪除：專案設定與時間軸、分鏡照片、成品 MV、專案音檔、Whisper 辨識結果、合成暫存。\n刪除後無法復原。\n（歌曲庫的原曲、唱錄與翻唱成品不會被刪）",
       "en": "Deleting {0} selected project(s):\n\nThis removes project settings and timelines, scene photos, rendered MVs, project audio, Whisper results, and render temp files.\nThis cannot be undone.\n(Original songs, sing takes, and AI covers in the Library are kept.)"
+    },
+    {
+      "zh": "🎯 已套用導演劇本逐字時間（{0} 句），變色直接使用劇本唱點（不扣變色提前量）。",
+      "en": "🎯 Using director script per-character timings ({0} lines); highlights follow the script directly without lead subtraction."
+    },
+    {
+      "zh": "🎯 已套用導演劇本逐字時間（{0}/{1} 句），其餘段落沿用原本跟字方式。",
+      "en": "🎯 Using director script per-character timings ({0}/{1} lines); remaining lines use standard follow timing."
     }
   ]
 }

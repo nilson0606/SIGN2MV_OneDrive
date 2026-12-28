@@ -5,6 +5,7 @@
   --bg: #0f1317; --bg2: #151b21; --glow: #1a2630;
   --panel: #1b232b; --panel-hi: #232d37; --panel-lo: #141a20;
   --line: #2c3945; --sep: #ffffff12; --edge: #0b0f12; --edge-in: #0a0d10;
+  --drop-edge: rgba(255, 255, 255, 0.50); --drop-bg: rgba(255, 255, 255, 0.03);
   --text: #dbe6ee; --muted: #8a9aa8;
   --accent: #3dd9f5; --accent-dim: #1f7d8f;
   --ok: #4fd18b; --warn: #f2b84b; --bad: #ff6b6b; --gold: #f5c84c;
@@ -29,6 +30,7 @@ html[data-theme="classic"] {
   --bg: #0f172a; --bg2: #131e36; --glow: #0f2a2a;
   --panel: #1e293b; --panel-hi: #1e293b; --panel-lo: #172033;
   --line: #334155; --sep: #ffffff14; --edge: #334155; --edge-in: #334155;
+  --drop-edge: rgba(255, 255, 255, 0.50); --drop-bg: rgba(255, 255, 255, 0.03);
   --text: #e2e8f0; --muted: #94a3b8;
   --accent: #34d399; --accent-dim: #059669;
   --ok: #34d399; --warn: #fbbf24; --bad: #f87171; --gold: #fbbf24;
@@ -46,6 +48,7 @@ html[data-theme="day"] {
   --bg: #eef2f6; --bg2: #e2e8f0; --glow: #e0f2f7;
   --panel: #ffffff; --panel-hi: #ffffff; --panel-lo: #f1f5f9;
   --line: #cbd5e1; --sep: #0000001a; --edge: #cbd5e1; --edge-in: #cbd5e1;
+  --drop-edge: #64748b; --drop-bg: rgba(15, 23, 42, 0.025);
   --text: #1e293b; --muted: #5b6b80;
   --accent: #0e7490; --accent-dim: #67c3d6;
   --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --gold: #a16207;
@@ -332,7 +335,8 @@ input[type=file].has-files::file-selector-button { font-size: 13.3333px; }   /* 
 .yt-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 6px 0 10px; }
 .yt-thumb { width: 160px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: var(--deep); }
 .yt-frame { width: 100%; max-width: 640px; aspect-ratio: 16/9; border: 0; border-radius: 8px; margin-top: 8px; }
-.dropzone { border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px; margin: 6px 0; }
+.dropzone { border: 2px dashed var(--drop-edge); background: var(--drop-bg); border-radius: 10px; padding: 12px 14px; margin: 10px 0; transition: border-color .18s ease, background-color .18s ease; }
+.dropzone:hover { border-color: var(--text); }
 .dropzone.over { border-color: var(--accent); background: var(--chip-ok); }
 canvas.spectrum { display: block; width: 100%; margin: 6px 0 10px; background: var(--panel-lo); border-radius: 8px; box-shadow: var(--inset); }
 

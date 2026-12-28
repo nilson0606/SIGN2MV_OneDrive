@@ -12,7 +12,8 @@ const lyricMotion = (() => {
     const v = (raw === undefined || raw === null || raw === '') ? DEFAULT_LEAD : Number(raw);
     return Math.max(0, Math.min(2, Number.isFinite(v) ? v : DEFAULT_LEAD));
   };
-  const separate = p => lead(p)>0 || mode(p)!=='off';
+  const hasCharTimes = p => Array.isArray(p?.director_plan?.shots) && p.director_plan.shots.some(s => s && Array.isArray(s.char_times) && s.char_times.length);
+  const separate = p => lead(p)>0 || mode(p)!=='off' || hasCharTimes(p);
   function setLead(input) {
     if (!currentProject?.director_plan) return;
     const val = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : 0;

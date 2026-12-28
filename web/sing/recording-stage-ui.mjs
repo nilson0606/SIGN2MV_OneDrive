@@ -152,12 +152,16 @@ export function createPackageMenu({read,apply,stop}){
       const p=chosen()?.settings??packageSettings(id,level.value);
       const current=read(),protectedSteps=locks[slot()];
       const next=applyPackage(current,p,protectedSteps);
+      const upgraded=!current.effects.levelMatch&&!!next.effects.levelMatch;
+      const volumeAdjusted=next.volume.voice!==100||(currentRow?.mode!=='voice'&&next.volume.backing!==100);
       stop();apply(next);
       selection.set(slot(),{id,level:level.value});
       const included=[1,2,3,4,5,6].filter(n=>!protectedSteps[n]&&(n!==1||p.volume));
       const marks=included.map(n=>'①②③④⑤⑥'[n-1]).join(' ');
-      $('mix-applied').textContent=marks?say('已帶入步驟　','Applied to steps   ')+marks:
+      let note=marks?say('已帶入步驟　','Applied to steps   ')+marks:
         say('可套用的步驟都已鎖定，保留目前設定。','All applicable steps are protected. Current settings kept.');
+      if(upgraded&&volumeAdjusted)note+='　'+say('新版套餐不再壓低配樂，建議把 ① 的音量調回 100% 後再試聽。','Updated presets no longer attenuate the backing track. Consider resetting step ① volumes to 100% before previewing.');
+      $('mix-applied').textContent=note;
       controls();
       $('post-ab-editor').dispatchEvent(new Event('change',{bubbles:true}));
     }catch(e){summary.textContent=e.message;}

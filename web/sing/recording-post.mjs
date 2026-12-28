@@ -45,7 +45,7 @@ async function recordedAnalysis(blob, progress, pitchShift=0) {
   });
 }
 export function createRecordingPost({store,stop,pause,download,onDelete,reference=()=>null,isRecording=()=>false}) {
-  let allRows=[],rows=[],selected=null,busy=false,url=null,statusTarget='post-status',audition=null,previewSources=null;
+  let allRows=[],rows=[],selected=null,busy=false,url=null,statusTarget='post-status',audition=null,previewSources=null,levelMatch=false;
   const isScoped=()=>Boolean(reference()&&$('post-filter-current')?.checked);
   const backingRoute=(row,stem)=>`/library/${row.post.reference.cacheId}/${stem}`;
   const mv=createMV({beforePlay:()=>{clearAudio();pause();mvLibrary?.stopPreview();}});
@@ -198,6 +198,7 @@ export function createRecordingPost({store,stop,pause,download,onDelete,referenc
   }
   function setEffects(value){
     const recipe=vocalEffects(value);
+    levelMatch=recipe.levelMatch===true;
     const {cleanup:c,pitchCorrection:p,rescue:r}=repairSettings(recipe);
     for(const [id,key] of [['noise','noise'],['deess','deess'],['deess-hz','deessHz'],['breath','breath']])$('post-'+id).value=c[key];
     for(const {id,key} of rescueOptions)$('post-rescue-'+id).checked=!!r[key];
@@ -256,7 +257,7 @@ export function createRecordingPost({store,stop,pause,download,onDelete,referenc
     const echo={amount:Number($('post-echo-amount').value),timeMs:Number($('post-echo-time').value),repeats:Number($('post-echo-repeats').value),feedback:Number($('post-echo-feedback').value),pingPong:$('post-echo-pingpong').value==='on'};
     const customEcho=echo.amount||echo.timeMs!==300||echo.repeats!==3||echo.feedback!==40||echo.pingPong;
     const specialFx={type:$('post-special-fx').value,amount:Number($('post-special-fx-amount').value)};
-    return vocalEffects({...repair,specialFxBypass:$('mix-bypass').checked,hpfHz:Number($('post-hpf').value),clarity:Number($('post-clarity').value),warmth:Number($('post-warmth').value),deharsh:Number($('post-deharsh').value),punch:Number($('post-punch').value),air:Number($('post-air').value),doubler:Number($('post-doubler').value),ducking:Number($('post-ducking').value),specialFx,normalize:$('post-normalize').checked,eq:Object.fromEntries(['low','mid','high'].map(band=>[band,Number($('post-eq-'+band).value)])),compression:$('post-compression').value,reverb:Number($('post-reverb').value),reverbOptions:{space:$('post-reverb-space').value,decay:Number($('post-reverb-decay').value),preDelayMs:Number($('post-reverb-predelay').value)},reverbTone:{brightness:Number($('post-reverb-brightness').value),width:Number($('post-reverb-width').value)},...(customEcho?{echo}:{}),effectRegions,regions,fades});
+    return vocalEffects({...repair,specialFxBypass:$('mix-bypass').checked,hpfHz:Number($('post-hpf').value),clarity:Number($('post-clarity').value),warmth:Number($('post-warmth').value),deharsh:Number($('post-deharsh').value),punch:Number($('post-punch').value),air:Number($('post-air').value),doubler:Number($('post-doubler').value),ducking:Number($('post-ducking').value),specialFx,normalize:$('post-normalize').checked,...(levelMatch?{levelMatch:true}:{}),eq:Object.fromEntries(['low','mid','high'].map(band=>[band,Number($('post-eq-'+band).value)])),compression:$('post-compression').value,reverb:Number($('post-reverb').value),reverbOptions:{space:$('post-reverb-space').value,decay:Number($('post-reverb-decay').value),preDelayMs:Number($('post-reverb-predelay').value)},reverbTone:{brightness:Number($('post-reverb-brightness').value),width:Number($('post-reverb-width').value)},...(customEcho?{echo}:{}),effectRegions,regions,fades});
   }
   function setEdit(value){
     const edit=recordingEdit(value);
@@ -494,7 +495,7 @@ export function createRecordingPost({store,stop,pause,download,onDelete,referenc
   });
   $('post-special-fx-amount').addEventListener('input',effectLabels);
   $('post-special-fx-reset').addEventListener('click',()=>{$('post-special-fx').value='off';$('post-special-fx-amount').value=75;effectLabels();});
-  $('post-effects-reset').addEventListener('click',()=>{if(!localizedConfirm('重設目前組別所有效果、局部音量、淡入淡出及特效？'))return;packageMenu.clear();$('post-softening').value='off';setEffects();});
+  $('post-effects-reset').addEventListener('click',()=>{if(!localizedConfirm('重設目前組別所有效果、局部音量、淡入淡出及特效？'))return;packageMenu.clear();$('post-softening').value='off';setEffects(defaultRecordingEffects());});
   $('post-audition-quick').addEventListener('click',()=>{$('post-audition-panel').open=true;void audition?.playCurrent();$('post-audition-panel').scrollIntoView({block:'start'});});
   $('post-edit-reset').addEventListener('click',()=>{setEdit();updateDirtyHint();});
   for(const id of ['post-edit-start','post-edit-end','post-edit-fadeIn','post-edit-fadeOut'])$(id).addEventListener('input',updateDirtyHint);
@@ -627,7 +628,7 @@ export function createRecordingPost({store,stop,pause,download,onDelete,referenc
     initialB:(row,settings)=>{
       if(!row||row.vocalEffects||(row.vocalSoftening?.strength||'off')!=='off')return settings;
       const preset=studioMasterPresets.intimate_clean;
-      return {...settings,softening:preset.softening??'off',effects:vocalEffects(preset.effects)};
+      return {...settings,softening:preset.softening??'off',effects:vocalEffects({...preset.effects,levelMatch:true})};
     },
     onEditor:name=>{if($('post-ab-editor').dataset.slot!==name)stagePlayer.clear();packageMenu.show(name);const panel=$('post-ab-editor'),label=name.toUpperCase();panel.dataset.slot=name;panel.className='audition-slot-'+name;$('post-ab-editor-heading').textContent=`正在調整 ${label} 組`;$('post-audition-quick').textContent=`片段試聽目前 ${label} 設定`;$('post-remix').textContent=`重新合成 ${label}（音量／延時／音色／剪輯）`;},
     read:draft,apply:applyDraft,

@@ -2068,6 +2068,7 @@ export const messages = {
   "戴上耳機、唱一段約 30 秒的《小星星》，自動測出收音延遲並套用。": "Put on headphones and sing ~30 s of Twinkle Twinkle Little Star to measure and apply mic latency automatically.",
   "校正流程與計分細節": "Calibration steps & scoring details",
   "自動選軌與延遲校正說明": "Auto track selection & latency offset details",
+  "新版套餐不再壓低配樂，建議把 ① 的音量調回 100% 後再試聽。": "Updated presets no longer attenuate the backing track. Consider resetting step ① volumes to 100% before previewing.",
 };
 
 export const templates = [

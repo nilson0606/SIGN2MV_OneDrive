@@ -663,3 +663,283 @@ assert.equal(translateMessage('人聲特殊效果 (B)', 'en'), 'Special FX (B)')
 for (const fn of winListeners.get('pagehide') || []) fn();
 """
     )
+
+
+def test_sing_level_match_ui_persistence_and_upgrade_notice() -> None:
+    _run_node(
+        r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const singDir = process.argv[1];
+
+// 1. Source wiring checks in recording-post.mjs
+const postJs = fs.readFileSync(path.join(singDir, 'recording-post.mjs'), 'utf8');
+assert.ok(postJs.includes('levelMatch=recipe.levelMatch===true;'), 'setEffects() must remember levelMatch');
+assert.ok(postJs.includes('...(levelMatch?{levelMatch:true}:{}),'), 'readEffects() must preserve levelMatch');
+assert.ok(postJs.includes('setEffects(defaultRecordingEffects());'), '#post-effects-reset must preserve default levelMatch:true');
+assert.ok(postJs.includes('effects:vocalEffects({...preset.effects,levelMatch:true})'), 'initialB must enable levelMatch:true');
+
+// 2. Real createRecordingAudition + createPackageMenu DOM harness
+class FakeClassList {
+  constructor(el) { this.el = el; this.set = new Set(); }
+  add(...tokens) { tokens.forEach((t) => t && this.set.add(t)); this._sync(); }
+  remove(...tokens) { tokens.forEach((t) => this.set.delete(t)); this._sync(); }
+  toggle(token, force) {
+    const on = force === undefined ? !this.set.has(token) : !!force;
+    if (on) this.set.add(token); else this.set.delete(token);
+    this._sync();
+    return on;
+  }
+  contains(token) { return this.set.has(token); }
+  _sync() { this.el._className = [...this.set].join(' '); }
+  setFromString(val) { this.set = new Set(String(val || '').split(/\s+/).filter(Boolean)); this._sync(); }
+}
+
+class FakeElement {
+  constructor(tag = 'div', id = '') {
+    this.tagName = tag.toUpperCase();
+    this.id = id;
+    this.children = [];
+    this.parentElement = null;
+    this.dataset = {};
+    this.style = {};
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this._className = '';
+    this.classList = new FakeClassList(this);
+    this._value = '';
+    this.textContent = '';
+    this.hidden = false;
+    this.disabled = false;
+    this.checked = false;
+    this.tabIndex = 0;
+  }
+  get className() { return this._className; }
+  set className(val) { this.classList.setFromString(val); }
+  get value() {
+    if (this.tagName === 'SELECT') {
+      const opts = this.options;
+      if (opts.length && opts.some((o) => o.value === this._value)) return this._value;
+      if (opts.length) return opts[0].value;
+    }
+    return this._value;
+  }
+  set value(v) { this._value = String(v); }
+  get options() {
+    const out = [];
+    for (const c of this.children) {
+      if (c.tagName === 'OPTION') out.push(c);
+      else if (c.tagName === 'OPTGROUP') out.push(...c.children.filter((o) => o.tagName === 'OPTION'));
+    }
+    return out;
+  }
+  get length() { return this.children.length; }
+  set length(n) { this.children.length = n; }
+  append(...nodes) {
+    for (const n of nodes) {
+      if (typeof n === 'object' && n) {
+        if (n.parentElement && n.parentElement !== this) n.remove();
+        n.parentElement = this;
+        if (!this.children.includes(n)) this.children.push(n);
+      }
+    }
+  }
+  insertBefore(node, refNode) {
+    if (!node) return node;
+    if (node.parentElement) {
+      const idx = node.parentElement.children.indexOf(node);
+      if (idx >= 0) node.parentElement.children.splice(idx, 1);
+    }
+    node.parentElement = this;
+    const at = refNode ? this.children.indexOf(refNode) : -1;
+    if (at < 0) this.children.push(node);
+    else this.children.splice(at, 0, node);
+    return node;
+  }
+  remove() {
+    if (!this.parentElement) return;
+    const idx = this.parentElement.children.indexOf(this);
+    if (idx >= 0) this.parentElement.children.splice(idx, 1);
+    this.parentElement = null;
+  }
+  replaceChildren(...nodes) {
+    this.children.forEach((c) => { if (c) c.parentElement = null; });
+    this.children = [];
+    this.append(...nodes);
+  }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
+  removeAttribute(k) { this.attributes.delete(k); }
+  hasAttribute(k) { return this.attributes.has(k); }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  dispatchEvent(ev) {
+    for (const fn of this.listeners.get(ev.type) || []) fn({ target: this, ...ev });
+  }
+  fire(type) { this.dispatchEvent({ type }); }
+  querySelector(sel) {
+    if (sel === 'ul') return this.children.find((c) => c.tagName === 'UL') || null;
+    return null;
+  }
+  querySelectorAll(sel) {
+    if (sel === 'input[data-lock]') return this.children.filter((c) => c.dataset.lock !== undefined);
+    if (sel === 'option[data-legacy="1"]') return this.options.filter((o) => o.dataset.legacy === '1');
+    return [];
+  }
+  matches() { return false; }
+  scrollIntoView() {}
+  focus() {}
+  pause() {}
+  load() {}
+  play() { return Promise.resolve(); }
+}
+
+const byId = new Map();
+const reg = (id, tag = 'div') => { const el = new FakeElement(tag, id); if (id) byId.set(id, el); return el; };
+
+for (const id of [
+  'post-ab-editor', 'post-delay', 'post-audition-differences-count', 'post-audition-differences-prune',
+  'post-audition-differences-table', 'post-audition-differences-body', 'post-audition-status',
+  'post-audition-fields', 'post-audition-reset', 'post-audition-position', 'post-audition-stop',
+  'post-audition-from-playhead', 'post-audition-a-tab', 'post-audition-b-tab', 'post-audition-a-pane',
+  'post-audition-b-pane', 'post-audition-a-edit', 'post-audition-b-edit', 'post-audition-a-play',
+  'post-audition-b-play', 'post-audition-a-apply', 'post-audition-b-apply', 'post-audition-a-info',
+  'post-audition-b-info', 'mix-message', 'post-master-status', 'mix-applied', 'mix-apply',
+  'mix-save', 'mix-remove', 'mix-back', 'mix-listen', 'mix-name', 'post-rescue-reset',
+  'post-voice-level', 'post-backing-level',
+]) reg(id);
+byId.get('post-ab-editor').dataset.slot = 'b';
+for (const n of [1, 2, 3, 4, 5, 6]) reg(`mix-step-${n}`);
+const mixLocks = reg('mix-locks');
+for (const n of [1, 2, 3, 4, 5, 6]) {
+  const box = new FakeElement('input');
+  box.type = 'checkbox';
+  box.dataset.lock = String(n);
+  box.checked = n === 1 || n === 6;
+  box.parentElement = { textContent: `Step ${n}` };
+  mixLocks.children.push(box);
+}
+const warnings = reg('mix-warnings');
+warnings.append(new FakeElement('ul'));
+const presetSel = reg('post-master-preset', 'select');
+presetSel.append(Object.assign(new FakeElement('option'), { value: '', textContent: '自訂設定' }));
+const intensitySel = reg('mix-intensity', 'select');
+for (const v of ['natural', 'standard', 'strong']) intensitySel.append(Object.assign(new FakeElement('option'), { value: v, textContent: v }));
+intensitySel.value = 'standard';
+for (const id of ['start', 'end', 'match']) reg(`post-audition-${id}`, 'input');
+byId.get('post-audition-match').checked = true;
+reg('post-audition-mode', 'select');
+
+const winListeners = new Map();
+globalThis.Option = function(text, value) { const o = new FakeElement('option'); o.textContent = text; o.value = value ?? text; return o; };
+globalThis.Event = class { constructor(type) { this.type = type; } };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.document = {
+  readyState: 'loading',
+  documentElement: new FakeElement('html'),
+  getElementById: (id) => byId.get(id) || null,
+  createElement: (tag) => new FakeElement(tag),
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+};
+globalThis.window = { addEventListener: (t, fn) => { if (!winListeners.has(t)) winListeners.set(t, []); winListeners.get(t).push(fn); } };
+globalThis.Audio = class { pause() {} removeAttribute() {} load() {} play() { return Promise.resolve(); } };
+globalThis.URL = { revokeObjectURL() {}, createObjectURL: () => 'blob:mock' };
+
+const scenes = await import(pathToFileURL(path.join(singDir, 'recording-scenes.mjs')).href);
+const soften = await import(pathToFileURL(path.join(singDir, 'recording-soften.mjs')).href);
+const mix = await import(pathToFileURL(path.join(singDir, 'recording-mix.mjs')).href);
+const { createRecordingAudition } = await import(pathToFileURL(path.join(singDir, 'recording-audition.mjs')).href);
+const { createPackageMenu } = await import(pathToFileURL(path.join(singDir, 'recording-stage-ui.mjs')).href);
+
+// Live state simulating recording-post.mjs draft/applyDraft + hidden levelMatch
+let live = null;
+const read = () => structuredClone(live);
+const apply = (s) => {
+  live = structuredClone(s);
+  byId.get('post-voice-level').value = String(live.volume.voice);
+  byId.get('post-backing-level').value = String(live.volume.backing);
+};
+
+const menu = createPackageMenu({ read, apply, stop: () => {} });
+const audition = createRecordingAudition({
+  run: (fn) => fn(legacyRow),
+  defaults: () => ({ delayMs: 0, softening: 'off', volume: mix.recordingVolume(), effects: soften.vocalEffects(scenes.defaultRecordingEffects()) }),
+  initialB: (_row, settings) => ({ ...settings, effects: soften.vocalEffects({ ...scenes.studioMasterPresets.intimate_clean.effects, levelMatch: true }) }),
+  onEditor: (name) => { byId.get('post-ab-editor').dataset.slot = name; menu.show(name); },
+  read,
+  apply,
+  render: async () => null,
+  beforePlay: () => {},
+});
+
+const legacyRow = {
+  id: 'legacy-1',
+  complete: true,
+  rawBytes: 1024,
+  seconds: 12,
+  sourceSeconds: 12,
+  mode: 'mix',
+  postVolume: { voice: 100, backing: 200 },
+  vocalEffects: soften.vocalEffects({ compression: 'medium', reverb: 18 }),
+  post: { segments: [{ offset: 0, songTime: 0, duration: 12 }], offsetMs: 0 },
+};
+
+// A is legacy (no levelMatch, backing 200%); B is new (levelMatch:true)
+apply({ delayMs: 0, softening: 'off', volume: { voice: 100, backing: 200 }, effects: structuredClone(legacyRow.vocalEffects) });
+menu.reset(legacyRow);
+audition.reset(legacyRow);
+
+// Check A vs B isolation across tab switches and inline edit
+byId.get('post-audition-a-tab').fire('click');
+assert.equal(live.effects.levelMatch, undefined, 'A must stay legacy without levelMatch');
+assert.equal(live.volume.backing, 200);
+byId.get('post-audition-b-tab').fire('click');
+assert.equal(live.effects.levelMatch, true, 'B must keep levelMatch:true');
+// Inline diff edit on B must preserve levelMatch
+const airRow = byId.get('post-audition-differences-body').children.find((tr) => tr.children[0].children[0].children[0].textContent === '空氣感／光澤');
+assert.ok(airRow);
+const airRangeB = airRow.children[2].children[0].children[0];
+airRangeB.value = '35';
+airRangeB.fire('input');
+assert.equal(live.effects.levelMatch, true, 'Inline edit on B must preserve levelMatch');
+byId.get('post-audition-a-tab').fire('click');
+assert.equal(live.effects.levelMatch, undefined, 'A must still lack levelMatch after editing B');
+
+// Upgrade hint when A (legacy, backing 200%) applies a new built-in preset with step 4 unlocked
+presetSel.value = 'studio_pop';
+presetSel.fire('change');
+assert.equal(live.effects.levelMatch, true, 'Applying new preset upgrades A to levelMatch:true');
+assert.equal(live.volume.backing, 200, 'Upgrade must NOT auto-modify user volume');
+assert.ok(byId.get('mix-applied').textContent.includes('建議把 ① 的音量調回 100%'), `Missing upgrade hint: ${byId.get('mix-applied').textContent}`);
+
+// No hint when volumes are already 100%/100%
+apply({ delayMs: 0, softening: 'off', volume: { voice: 100, backing: 100 }, effects: structuredClone(legacyRow.vocalEffects) });
+presetSel.value = 'wide_chorus';
+presetSel.fire('change');
+assert.equal(live.effects.levelMatch, true);
+assert.ok(!byId.get('mix-applied').textContent.includes('建議把 ① 的音量調回 100%'), '100%/100% must not show reset hint');
+
+// No hint when step 4 is locked (levelMatch stays legacy)
+apply({ delayMs: 0, softening: 'off', volume: { voice: 100, backing: 200 }, effects: structuredClone(legacyRow.vocalEffects) });
+const lock4 = mixLocks.children.find((b) => b.dataset.lock === '4');
+lock4.checked = true;
+lock4.fire('change');
+presetSel.value = 'studio_pop';
+presetSel.fire('change');
+assert.equal(live.effects.levelMatch, undefined, 'Locked step 4 must keep legacy levelMatch');
+assert.ok(!byId.get('mix-applied').textContent.includes('建議把 ① 的音量調回 100%'), 'Locked step 4 must not show upgrade hint');
+
+// Restore editor defaults restores levelMatch:true
+byId.get('post-audition-reset').fire('click');
+assert.equal(live.effects.levelMatch, true, 'restoreEditor must restore default levelMatch:true');
+
+for (const fn of winListeners.get('pagehide') || []) fn();
+"""
+    )
+

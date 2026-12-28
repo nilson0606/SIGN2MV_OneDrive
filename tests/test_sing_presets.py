@@ -1394,3 +1394,329 @@ const store = await import(pathToFileURL(path.join(singDir, 'recording-store.mjs
 """
     )
 
+
+def test_sing_level_match_recipe_and_remix() -> None:
+    _run_node(
+        r"""
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const singDir = process.argv[1];
+const soften = await import(pathToFileURL(path.join(singDir, 'recording-soften.mjs')).href);
+const scenes = await import(pathToFileURL(path.join(singDir, 'recording-scenes.mjs')).href);
+const stages = await import(pathToFileURL(path.join(singDir, 'recording-stages.mjs')).href);
+const proc = await import(pathToFileURL(path.join(singDir, 'recording-process.mjs')).href);
+const i18n = await import(pathToFileURL(path.join(singDir, 'i18n-catalog.mjs')).href);
+
+// 1. vocalEffects() preserves levelMatch only when strictly true, keeps version 1, no filename tag
+assert.equal(soften.vocalEffects({}).levelMatch, undefined);
+assert.equal(soften.vocalEffects({ levelMatch: false }).levelMatch, undefined);
+assert.equal(soften.vocalEffects({ levelMatch: 1 }).levelMatch, undefined);
+const lm = soften.vocalEffects({ levelMatch: true });
+assert.equal(lm.version, 1);
+assert.equal(lm.levelMatch, true);
+assert.equal(soften.recordingEffectsSuffix({ vocalEffects: lm, postVolume: {} }), '');
+
+// 2. defaultRecordingEffects() / initialRecordingEffects()
+assert.equal(scenes.defaultRecordingEffects().levelMatch, true);
+assert.equal(scenes.initialRecordingEffects(null).levelMatch, true);
+assert.equal(scenes.initialRecordingEffects({}).levelMatch, true);
+assert.equal(scenes.initialRecordingEffects({ vocalEffects: { version: 1, eq: { low: 0, mid: 0, high: 0 }, compression: 'medium', reverb: 0, regions: [] } }).levelMatch, undefined);
+assert.equal(scenes.initialRecordingEffects({ vocalEffects: { levelMatch: true } }).levelMatch, true);
+
+// 3. All packages carry levelMatch:true across all intensities
+const pkgKeys = Object.keys(stages.packages);
+assert.ok(pkgKeys.length >= 33, `Expected >= 33 packages, got ${pkgKeys.length}`);
+for (const id of pkgKeys) {
+  for (const level of ['natural', 'standard', 'strong']) {
+    const p = stages.packageSettings(id, level);
+    assert.equal(p.effects.levelMatch, true, `${id}/${level} missing levelMatch`);
+  }
+}
+
+// 4. stageRecipe() copies levelMatch from step 4 onward only
+const fullDraft = { delayMs: 0, softening: 'off', volume: { voice: 100, backing: 100 }, effects: stages.packageSettings('studio_pop').effects, edit: {} };
+for (const st of ['1', '2', '3']) {
+  assert.equal(stages.stageRecipe(st, fullDraft).effects.levelMatch, undefined, `step ${st} must omit levelMatch`);
+}
+for (const st of ['4', 'FX', '5', '6']) {
+  assert.equal(stages.stageRecipe(st, fullDraft).effects.levelMatch, true, `step ${st} must preserve levelMatch`);
+}
+
+// 5. applyPackage() preserves old levelMatch when step 4 is locked, updates when unlocked; portableSettings() keeps it
+const legacyCur = { delayMs: 0, softening: 'off', volume: { voice: 100, backing: 200 }, effects: soften.vocalEffects({ compression: 'medium' }) };
+const newPkg = stages.packageSettings('studio_pop');
+const locked4 = stages.packageLocks({ 4: true });
+assert.equal(stages.applyPackage(legacyCur, newPkg, locked4).effects.levelMatch, undefined);
+const unlocked4 = stages.packageLocks({ 4: false });
+assert.equal(stages.applyPackage(legacyCur, newPkg, unlocked4).effects.levelMatch, true);
+assert.equal(stages.portableSettings({ ...fullDraft }).effects.levelMatch, true);
+const oldPersonal = { effects: soften.vocalEffects({ compression: 'light' }), softening: 'off', volume: { voice: 100, backing: 100 } };
+assert.equal(stages.applyPackage(fullDraft, oldPersonal, unlocked4).effects.levelMatch, undefined);
+
+// 6. i18n entry exists
+const hintKey = '新版套餐不再壓低配樂，建議把 ① 的音量調回 100% 後再試聽。';
+assert.ok(typeof i18n.messages[hintKey] === 'string' && i18n.messages[hintKey].length > 0);
+
+// 7. Deterministic mock OfflineAudioContext + AudioBuffer simulating +10 dB compressor auto-makeup
+const PrevAudioBuffer = globalThis.AudioBuffer;
+const PrevOfflineAudioContext = globalThis.OfflineAudioContext;
+
+let renderCount = 0;
+let lastMainMatchGain = null;
+const compGainDb = { light: 8, medium: 10, strong: 12 };
+
+class MockAudioBuffer {
+  constructor({ numberOfChannels, length, sampleRate }) {
+    this.numberOfChannels = numberOfChannels;
+    this.length = length;
+    this.sampleRate = sampleRate;
+    this.duration = length / sampleRate;
+    this.channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+  }
+  getChannelData(c) { return this.channels[c]; }
+  copyToChannel(src, c) { this.channels[c].set(src); }
+}
+
+class MockParam {
+  constructor(v = 0) { this.value = v; this.events = []; }
+  setValueAtTime(v, t) { this.events.push(['set', v, t]); this.value = v; }
+  linearRampToValueAtTime(v, t) { this.events.push(['ramp', v, t]); }
+  setTargetAtTime(v, t) { this.events.push(['target', v, t]); }
+  setValueCurveAtTime(curve, t, d) { this.events.push(['curve', curve, t, d]); }
+}
+
+class MockNode {
+  constructor(kind) {
+    this.kind = kind;
+    this.inputs = [];
+    this.outputs = [];
+    this.gain = new MockParam(1);
+    this.frequency = new MockParam(1000);
+    this.Q = new MockParam(1);
+    this.threshold = new MockParam(-24);
+    this.knee = new MockParam(12);
+    this.ratio = new MockParam(1);
+    this.attack = new MockParam(0.01);
+    this.release = new MockParam(0.16);
+    this.delayTime = new MockParam(0);
+    this.pan = new MockParam(0);
+    this.curve = null;
+    this.buffer = null;
+    this.type = 'allpass';
+    this.startAt = 0;
+    this.startOffset = 0;
+    this.startDur = null;
+    this.disconnected = 0;
+  }
+  connect(target) {
+    if (!this.outputs.includes(target)) this.outputs.push(target);
+    if (!target.inputs.includes(this)) target.inputs.push(this);
+    return target;
+  }
+  disconnect() { this.disconnected++; }
+  start(when = 0, offset = 0, dur = null) {
+    this.startAt = when; this.startOffset = offset; this.startDur = dur;
+  }
+}
+
+class MockOfflineAudioContext {
+  constructor(channels, length, sampleRate) {
+    this.channels = channels;
+    this.length = length;
+    this.sampleRate = sampleRate;
+    this.nodes = [];
+    this.destination = new MockNode('dest');
+  }
+  _mk(k) { const n = new MockNode(k); this.nodes.push(n); return n; }
+  createBuffer(c, l, r) { return new MockAudioBuffer({ numberOfChannels: c, length: l, sampleRate: r }); }
+  createBufferSource() { return this._mk('src'); }
+  createGain() { return this._mk('gain'); }
+  createBiquadFilter() { return this._mk('biquad'); }
+  createDynamicsCompressor() { return this._mk('comp'); }
+  createWaveShaper() { return this._mk('shaper'); }
+  createConvolver() { return this._mk('conv'); }
+  createDelay() { return this._mk('delay'); }
+  createStereoPanner() { return this._mk('pan'); }
+  createAnalyser() { const n = this._mk('analyser'); n.fftSize = 2048; return n; }
+  async startRendering() {
+    renderCount++;
+    const out = new MockAudioBuffer({ numberOfChannels: 2, length: this.length, sampleRate: this.sampleRate });
+    const evalNode = (node) => {
+      if (node.kind === 'src') {
+        const res = [new Float32Array(this.length), new Float32Array(this.length)];
+        if (!node.buffer) return res;
+        const s0 = Math.round(node.startAt * this.sampleRate);
+        const off = Math.round(node.startOffset * this.sampleRate);
+        const maxLen = node.startDur == null ? node.buffer.length - off : Math.round(node.startDur * this.sampleRate);
+        const nCopy = Math.max(0, Math.min(this.length - s0, maxLen, node.buffer.length - off));
+        for (let c = 0; c < 2; c++) {
+          const srcCh = node.buffer.getChannelData(Math.min(c, node.buffer.numberOfChannels - 1));
+          for (let i = 0; i < nCopy; i++) res[c][s0 + i] = srcCh[off + i];
+        }
+        return res;
+      }
+      const sum = [new Float32Array(this.length), new Float32Array(this.length)];
+      for (const inp of node.inputs) {
+        const sig = evalNode(inp);
+        for (let c = 0; c < 2; c++) for (let i = 0; i < this.length; i++) sum[c][i] += sig[c][i];
+      }
+      let mul = 1;
+      if (node.kind === 'gain') mul = node.gain.value;
+      else if (node.kind === 'comp') {
+        const db = node.threshold.value <= -32 ? compGainDb.strong : node.threshold.value <= -28 ? compGainDb.medium : compGainDb.light;
+        mul = 10 ** (db / 20);
+      }
+      if (mul !== 1) {
+        for (let c = 0; c < 2; c++) for (let i = 0; i < this.length; i++) sum[c][i] *= mul;
+      }
+      return sum;
+    };
+    const res = evalNode(this.destination);
+    for (let c = 0; c < 2; c++) out.getChannelData(c).set(res[c]);
+    // Record the matchGain value when this is a full/preview remix (not a K-weight probe)
+    const isProbe = this.destination.inputs.length === 1 && this.destination.inputs[0].kind === 'biquad';
+    if (!isProbe) {
+      const compNode = this.nodes.find((n) => n.kind === 'comp');
+      if (compNode) {
+        let cur = compNode.outputs[0];
+        while (cur && cur.kind !== 'gain') cur = cur.outputs[0];
+        // makeup -> matchGain -> voiceGate
+        if (cur && cur.outputs[0]?.kind === 'gain') lastMainMatchGain = cur.outputs[0].gain.value;
+      }
+    }
+    return out;
+  }
+}
+
+globalThis.AudioBuffer = MockAudioBuffer;
+globalThis.OfflineAudioContext = MockOfflineAudioContext;
+
+try {
+  const sr = 16000;
+  const mkTone = (durSec, amp, freq = 440) => {
+    const buf = new MockAudioBuffer({ numberOfChannels: 2, length: Math.round(durSec * sr), sampleRate: sr });
+    for (let i = 0; i < buf.length; i++) {
+      const s = amp * Math.sin((2 * Math.PI * freq * i) / sr);
+      buf.getChannelData(0)[i] = s;
+      buf.getChannelData(1)[i] = s;
+    }
+    return buf;
+  };
+  const rmsDb = (buf) => {
+    const ch = buf.getChannelData(0);
+    let e = 0;
+    for (let i = 0; i < ch.length; i++) e += ch[i] * ch[i];
+    return 20 * Math.log10(Math.max(1e-12, Math.sqrt(e / ch.length)));
+  };
+  const mkMeta = (durSec) => ({
+    mode: 'voice',
+    seconds: durSec,
+    sourceSeconds: durSec,
+    stems: ['backing'],
+    fixedMixGains: { version: 1, voice: 1, backing: 1 },
+    post: { segments: [{ offset: 0, songTime: 0, duration: durSec }], samples: [], reference: { duration: durSec } },
+  });
+
+  // 7a. Legacy (no levelMatch) keeps old boosted level (+10 dB comp + 4.5 dB makeup = +14.5 dB)
+  const raw = mkTone(1.0, 0.1);
+  const meta = mkMeta(1.0);
+  const legacyOut = await proc.remixRecording(raw, [], meta, 0, {
+    effects: { compression: 'medium', normalize: false },
+    volume: { voice: 100, backing: 100 },
+  });
+  const baseDb = rmsDb(raw);
+  const legacyDelta = rmsDb(legacyOut) - baseDb;
+  assert.ok(legacyDelta > 13.5 && legacyDelta < 15.0, `Legacy boost should stay intact, got ${legacyDelta.toFixed(2)} dB`);
+
+  // 7b. levelMatch:true cancels compressor + makeup back to ~0 dB delta
+  renderCount = 0;
+  const matchedOut = await proc.remixRecording(raw, [], meta, 0, {
+    effects: { compression: 'medium', normalize: false, levelMatch: true },
+    volume: { voice: 100, backing: 100 },
+  });
+  const matchedDelta = rmsDb(matchedOut) - baseDb;
+  assert.ok(Math.abs(matchedDelta) < 0.15, `Expected ~0 dB delta with levelMatch, got ${matchedDelta.toFixed(2)} dB`);
+  assert.equal(renderCount, 3, 'First matched render runs before + after + main');
+
+  // 7c. Cache reuse when spatial/non-dry-tone params change (reverb, reverbOptions, reverbTone, echo, ducking, normalize, regions, fades, specialFxBypass)
+  renderCount = 0;
+  await proc.voiceMatchGain(raw, raw, soften.vocalEffects({
+    compression: 'medium',
+    levelMatch: true,
+    reverb: 25,
+    reverbOptions: { space: 'church', decay: 4.2, preDelayMs: 45 },
+    reverbTone: { brightness: -20, width: 60 },
+    echo: { amount: 15, timeMs: 400, repeats: 3, feedback: 40, pingPong: true },
+    ducking: 30,
+    normalize: true,
+    specialFxBypass: true,
+    regions: [{ start: 0, end: 0.5, volume: 150 }],
+    fades: [{ start: 0.5, end: 0.8, type: 'out' }],
+  }), 'off');
+  assert.equal(renderCount, 0, 'Non-dry-tone param changes must hit matchCache with 0 extra renders');
+
+  // 7d. rawMatchCache skips re-rendering `before` on a second preset for the same raw
+  renderCount = 0;
+  const gStrong = await proc.voiceMatchGain(raw, raw, soften.vocalEffects({ compression: 'strong', levelMatch: true }), 'off');
+  assert.equal(renderCount, 1, 'Second preset on same raw must reuse rawMatchCache (only 1 after-render)');
+  assert.ok(gStrong < 0.2, `Expected strong attenuation gain, got ${gStrong}`);
+
+  // 7e. Fast-path returns 1 with 0 renders when dry tone is off
+  renderCount = 0;
+  const gDry = await proc.voiceMatchGain(raw, raw, soften.vocalEffects({ levelMatch: true }), 'off');
+  assert.equal(gDry, 1);
+  assert.equal(renderCount, 0, 'Dry fast-path must perform 0 offline renders');
+
+  // 7f. Quiet vocal (-38 dBFS, below 0.018 gate) falls back to 0.003 gate and still matches
+  const quiet = mkTone(1.0, 0.012);
+  const gQuiet = await proc.voiceMatchGain(quiet, quiet, soften.vocalEffects({ compression: 'strong', levelMatch: true }), 'off');
+  assert.ok(Math.abs(20 * Math.log10(gQuiet) - (-18.5)) < 0.2, `Quiet vocal should still cancel +18.5 dB boost, got ${(20 * Math.log10(gQuiet)).toFixed(2)} dB`);
+
+  // 7g. Complete silence returns 1 cleanly with no NaN
+  const silent = mkTone(0.5, 0);
+  const gSilent = await proc.voiceMatchGain(silent, silent, soften.vocalEffects({ compression: 'strong', levelMatch: true }), 'off');
+  assert.equal(gSilent, 1);
+  const silentOut = await proc.remixRecording(silent, [], mkMeta(0.5), 0, {
+    effects: { compression: 'strong', levelMatch: true },
+    volume: { voice: 100, backing: 100 },
+  });
+  assert.ok(silentOut.getChannelData(0).every(Number.isFinite));
+
+  // 7h. previewWindow applies the exact same matchGain as full render
+  lastMainMatchGain = null;
+  await proc.remixRecording(raw, [], meta, 0, {
+    effects: { compression: 'medium', levelMatch: true },
+    volume: { voice: 100, backing: 100 },
+  });
+  const fullGain = lastMainMatchGain;
+  lastMainMatchGain = null;
+  await proc.remixRecording(raw, [], meta, 0, {
+    effects: { compression: 'medium', levelMatch: true },
+    volume: { voice: 100, backing: 100 },
+    previewWindow: { start: 0.2, end: 0.6 },
+  });
+  assert.equal(lastMainMatchGain, fullGain, 'previewWindow must use the identical full-song matchGain');
+
+  // 7i. Local volume regions & fades remain active when levelMatch:true
+  const withRegion = await proc.remixRecording(raw, [], meta, 0, {
+    effects: {
+      compression: 'medium',
+      levelMatch: true,
+      regions: [{ start: 0, end: 0.5, volume: 200 }],
+      fades: [{ start: 0.5, end: 1.0, type: 'out' }],
+    },
+    volume: { voice: 100, backing: 100 },
+  });
+  assert.ok(withRegion.getChannelData(0).every(Number.isFinite));
+} finally {
+  if (PrevAudioBuffer === undefined) delete globalThis.AudioBuffer;
+  else globalThis.AudioBuffer = PrevAudioBuffer;
+  if (PrevOfflineAudioContext === undefined) delete globalThis.OfflineAudioContext;
+  else globalThis.OfflineAudioContext = PrevOfflineAudioContext;
+}
+"""
+    )
+
+
