@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.4.0 (2026-12-28)
+
+Update: copy the files over as in *Updating* in the README. No need to re-run `install.bat`.
+
 ### Added
 - **MV `director.json` per-character karaoke timings (`shots[].char_times`)** (`app/mvstudio/director.py`, `app/mvstudio/subtitles.py`, `app/api_mv.py`, `web/mv/lyric-motion.js`, `web/mv/index.html`, `web/mv/i18n.en.json`, `DIRECTOR_JSON_SPEC.md`, `tests/test_mv_char_times.py`): optional strictly increasing absolute timestamps (in seconds, excluding spaces and punctuation) on `lyric` shots are validated on import and preserved across save, reload, board switching, template export, project export/import, live preview, and GPU/CPU rendering. Line appearance keeps the `director_subtitle_lead` (`0.50` s default), while character highlights follow `char_times` directly without subtracting `karaoke_advance` (`0.30` s default). Added defensive length validation in `subtitles.authored_times()`, `/api/mv/karaoke_times` coverage metadata (`has_char_times`, `char_times_lines`, `lyric_lines`), independent subtitle tracking in Live Preview even when `lead=0` and `lyric_animation='off'`, and `#directorCharTimesNotice` UI status (hiding the false "no word timings" notice when all lyric lines are authored).
 - **MV `director.json` no-audio-required hint callout** (`web/mv/index.html`, `web/mv/i18n.en.json`, `tests/test_ui_ux_improvements.py`): added a high-contrast amber callout (`.mv-no-audio-tip`) noting that a song title created in the Library is enough to create an MV project and import `director.json` without importing audio first, shown consistently under the master audio deck, in the director import modal, in the Director external-script pane, and in the new-project modal.
