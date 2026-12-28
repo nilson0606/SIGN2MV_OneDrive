@@ -8,16 +8,19 @@ The audio is never touched, so stems, key versions, covers and takes stay valid.
 On disk: songs/<id>/lyricvideo/{v_<id>.mp4, info.json}. source/source.json:
   "video"           the picture in use ("lyricvideo/v_<id>.mp4" while the lyric picture is on)
   "video_original"  {"video", "video_size"} of the imported picture (only while the lyric picture is on)
-  "lyric_video"     {"file", "style", "lead", "lines", "title_color", "line_color", "made_at"}
-                    (only while the lyric picture is on; pictures made before 2026-12-07 have no colours)
+  "lyric_video"     {"file", "style", "lead", "lines", "title_color", "line_color", "font_size", "made_at"}
+                    (only while the lyric picture is on; pictures made before 2026-12-07 have no colours,
+                    and earlier ones have no font_size)
 
 Routes:
   GET  /api/songs/{id}/lyric-video        {"active", "made", "has_picture", "styles", "lead_default",
-                                           "title_color_default", "line_color_default"}
+                                           "title_color_default", "line_color_default", "font_sizes",
+                                           "font_size_default"}
   POST /api/songs/{id}/lyric-video        {"lines": [{"start", "end", "text"}], "style": "plain"|"overlay",
-                                           "lead": 0..3, "title_color": "#RRGGBB", "line_color": "#RRGGBB"}
+                                           "lead": 0..3, "title_color": "#RRGGBB", "line_color": "#RRGGBB",
+                                           "font_size": "small"|"medium"|"large"|"xlarge"}
                                            -> job; when it is done the song uses the new picture. The colours
-                                           may be left out (the defaults); the title is only on "plain".
+                                           and font_size may be left out (the defaults); the title is only on "plain".
   POST /api/songs/{id}/lyric-video/use    {"on": false} back to the original picture (the lyric picture is
                                            kept), {"on": true} the lyric picture again
 """
@@ -42,7 +45,9 @@ LEAD_DEFAULT = 0.7    # the MV workspace's early_lead
 LEAD_MAX = 3.0
 TITLE_COLOR_DEFAULT = "#94A3B8"   # the same as workers/lyric_video.py TITLE_COLOR / LINE_COLOR
 LINE_COLOR_DEFAULT = "#FFFFFF"
-RECORD_KEYS = ("file", "style", "lead", "lines", "title_color", "line_color", "made_at")   # as lyric_video.py
+FONT_SIZES = ("small", "medium", "large", "xlarge")
+FONT_SIZE_DEFAULT = "medium"
+RECORD_KEYS = ("file", "style", "lead", "lines", "title_color", "line_color", "font_size", "made_at")   # as lyric_video.py
 
 
 def _color(body: dict, key: str, default: str) -> str | None:
@@ -51,6 +56,14 @@ def _color(body: dict, key: str, default: str) -> str | None:
         return default
     value = body[key]
     return value.upper() if isinstance(value, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", value) else None
+
+
+def _font_size(body: dict) -> str | None:
+    """The font size asked for, the default when left out, None when invalid."""
+    if "font_size" not in body:
+        return FONT_SIZE_DEFAULT
+    value = body["font_size"]
+    return value if isinstance(value, str) and value in FONT_SIZES else None
 
 
 def _made(sdir: Path, src: dict) -> dict | None:
@@ -76,7 +89,8 @@ def state(sdir: Path, song: dict) -> dict:
     return {"active": active, "made": made, "current": src.get("lyric_video") if active else None,
             "has_picture": has_picture, "styles": ["plain"] + (["overlay"] if has_picture else []),
             "lead_default": LEAD_DEFAULT, "lead_max": LEAD_MAX,
-            "title_color_default": TITLE_COLOR_DEFAULT, "line_color_default": LINE_COLOR_DEFAULT}
+            "title_color_default": TITLE_COLOR_DEFAULT, "line_color_default": LINE_COLOR_DEFAULT,
+            "font_sizes": list(FONT_SIZES), "font_size_default": FONT_SIZE_DEFAULT}
 
 
 def _write_source(sdir: Path, rec: dict) -> None:
@@ -133,12 +147,15 @@ def router(ctx: Context) -> APIRouter:
         line_color = _color(body, "line_color", LINE_COLOR_DEFAULT)
         if not title_color or not line_color:
             return err("lyricvideo_color")
+        font_size = _font_size(body)
+        if not font_size:
+            return err("lyricvideo_font_size")
         font = pick_font()
         if not font:
             return err("quickmv_font_missing")
         job = ctx.submit(kind="lyricvideo", lane="cpu", script="lyric_video.py",
                          input={"song_dir": str(sdir), "style": style, "lines": lines, "lead": float(raw),
-                                "title_color": title_color, "line_color": line_color,
+                                "title_color": title_color, "line_color": line_color, "font_size": font_size,
                                 "font": font, "title": song["title"]},
                          title=f"lyric picture: {song['title']}", song_id=song_id, timeout_s=3600,
                          dedupe="lyricvideo")

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- **Library lyric picture larger overlay default & subtitle size selector** (`workers/lyric_video.py`, `app/api_lyricvideo.py`, `web/js/lyric-video.js`, `web/js/i18n.zh-TW.js`, `web/js/i18n.en.js`, `web/manual/manual.zh-TW.html`, `web/manual/manual.en.html`, `tests/test_lyric_video.py`): enlarged default subtitle size for `"overlay"` (`字幕疊在原本的畫面上`) by ~52% (`h * 0.05` → `0.076`, `54 px` → `82 px` at 1080p; portrait cap `w * 0.048` → `0.072`, `29 px` → `44 px` on `608x1080`) while keeping `"plain"` at `92 px` default, and added a remembered `font_size` selector (`small` / `medium` / `large` / `xlarge`, scales `0.8` / `1.0` / `1.2` / `1.4`) with full backward compatibility for existing lyric pictures without `font_size`.
+
 ## v1.4.0 (2026-12-28)
 
 Update: copy the files over as in *Updating* in the README. No need to re-run `install.bat`.

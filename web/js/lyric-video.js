@@ -24,6 +24,9 @@ export function lyricVideoBody(song, opts = {}) {
   const overlay = el('input', { type: 'radio', name: `lv-style-${sid}`, value: 'overlay' });
   const overlayNote = el('span', { class: 'muted small' });
   const lead = el('input', { type: 'number', min: '0', max: '3', step: '0.1', style: 'width:72px' });
+  const FONT_SIZES = ['small', 'medium', 'large', 'xlarge'];
+  const fontSize = el('select', { 'aria-label': t('lv.font_size') },
+    ...FONT_SIZES.map((k) => el('option', { value: k }, t(`lv.font_size_${k}`))));
   // [2026-12-07] the colour of the title (lyrics only) and of the lines; remembered like the lead
   const titleColor = colorPicker({ label: t('lv.title_color'), onChange: (v) => keep('title_color', v) });
   const lineColor = colorPicker({ label: t('lv.line_color'), onChange: (v) => keep('line_color', v) });
@@ -72,6 +75,10 @@ export function lyricVideoBody(song, opts = {}) {
       };
       titleColor.value = color('title_color', st.title_color_default);
       lineColor.value = color('line_color', st.line_color_default);
+      const sizes = Array.isArray(st.font_sizes) && st.font_sizes.length ? st.font_sizes : FONT_SIZES;
+      const defSize = sizes.includes(st.font_size_default) ? st.font_size_default : 'medium';
+      const curSize = st.current ? st.current.font_size : pref('font_size', '');
+      fontSize.value = sizes.includes(curSize) ? curSize : defSize;
       show();
     } catch (err) { now.textContent = errorText(err); }
   }
@@ -92,8 +99,9 @@ export function lyricVideoBody(song, opts = {}) {
       keep('lead', String(sec));
       keep('title_color', titleColor.value);
       keep('line_color', lineColor.value);
+      keep('font_size', fontSize.value);
       const res = await api.post(`/api/songs/${sid}/lyric-video`,
-        { lines, style, lead: sec, title_color: titleColor.value, line_color: lineColor.value });
+        { lines, style, lead: sec, title_color: titleColor.value, line_color: lineColor.value, font_size: fontSize.value });
       const fin = await jb.follow(res.job);
       if (fin.status === 'succeeded') {
         toast(t('lv.done'));
@@ -115,6 +123,7 @@ export function lyricVideoBody(song, opts = {}) {
   offBtn.addEventListener('click', () => use(false));
   onBtn.addEventListener('click', () => use(true));
   [plain, overlay].forEach((r) => r.addEventListener('change', () => { keep('style', overlay.checked ? 'overlay' : 'plain'); syncTitle(); }));
+  fontSize.addEventListener('change', () => keep('font_size', fontSize.value));
   colorReset.addEventListener('click', () => {
     if (!st) return;
     titleColor.value = st.title_color_default;
@@ -138,6 +147,9 @@ export function lyricVideoBody(song, opts = {}) {
       el('span', { style: 'display:inline-flex;align-items:center;gap:6px' }, t('lv.line_color'), lineColor.swatch),
       colorReset, titleNote),
     titleColor.panel, lineColor.panel,
+    el('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px;align-items:center' },
+      el('span', {}, t('lv.font_size')), fontSize,
+      el('span', { class: 'muted small' }, t('lv.font_size_hint'))),
     el('div', { class: 'row', style: 'align-items:center;gap:6px' },
       el('span', {}, t('lv.lead_before')), lead, el('span', {}, t('lv.lead_after'))),
     el('div', { class: 'row', style: 'flex-wrap:wrap' }, makeBtn, onBtn, offBtn),

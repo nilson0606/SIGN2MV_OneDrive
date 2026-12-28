@@ -6,7 +6,8 @@ and takes stay valid.
 
 Input: {"song_dir": "<abs>", "style": "plain"|"overlay", "lines": [{"start", "end", "text"}],
         "lead": seconds a line shows before it is sung, "font": "<abs font file>", "title": str,
-        "title_color": "#RRGGBB", "line_color": "#RRGGBB", "source_hash": str}
+        "title_color": "#RRGGBB", "line_color": "#RRGGBB", "font_size": "small"|"medium"|"large"|"xlarge",
+        "source_hash": str}
 Two pictures:
 - "plain": a dark 1920x1080 card with the title at the top left, the line in the middle, 10 fps; the audio is
   encoded from source/audio.wav (AAC 192k, as the import does for a song with a picture).
@@ -36,10 +37,19 @@ PLAIN_SIZE = (1920, 1080)
 PLAIN_FPS = 10       # one still line at a time: more frames only cost encoding time
 KEYFRAME_S = 2       # a keyframe every 2 s, so that jumping around in sing & record is quick
 HD_BOX = (1920, 1080)   # [2026-12-05] the lines over a small picture are drawn at this size, not the picture's
-RECORD_KEYS = ("file", "style", "lead", "lines", "title_color", "line_color", "made_at")   # kept in source.json
+OVERLAY_EM_H = 0.076     # default overlay subtitle height fraction (82 px at 1080p, was 54 px / 0.05)
+OVERLAY_EM_W = 0.072     # portrait cap (44 px at 608x1080, was 29 px / 0.048)
+FONT_SIZE_SCALES = {"small": 0.8, "medium": 1.0, "large": 1.2, "xlarge": 1.4}
+FONT_SIZE_DEFAULT = "medium"
+RECORD_KEYS = ("file", "style", "lead", "lines", "title_color", "line_color", "font_size", "made_at")   # kept in source.json
 TITLE_SIZE = 72         # [2026-12-07] the title of the lyrics-only picture (was 44; the lines are 92)
 TITLE_COLOR = "#94A3B8"   # the colours used when none is chosen (the look before they could be chosen)
 LINE_COLOR = "#FFFFFF"
+
+
+def font_size_key(value: object) -> str:
+    """One of FONT_SIZE_SCALES keys; FONT_SIZE_DEFAULT when missing or unknown."""
+    return value if isinstance(value, str) and value in FONT_SIZE_SCALES else FONT_SIZE_DEFAULT
 
 
 def rgb(text: object, default: str) -> tuple[int, int, int]:
@@ -72,14 +82,15 @@ def shown_lines(lines: list, lead: float) -> list[tuple[float, float, str]]:
 
 
 def ass_text(lines: list[tuple[float, float, str]], family: str, font_path: str, w: int, h: int, style: str,
-             color: tuple[int, int, int] = (255, 255, 255)) -> str:
+             color: tuple[int, int, int] = (255, 255, 255), font_size: str = FONT_SIZE_DEFAULT) -> str:
     def ts(sec: float) -> str:
         return f"{int(sec // 3600)}:{int(sec % 3600 // 60):02d}:{sec % 60:05.2f}"
 
+    scale = FONT_SIZE_SCALES[font_size_key(font_size)]
     if style == "plain":
-        em, align, margin_v, max_w = round(h * 0.085), 5, 0, int(w * 0.84)
+        em, align, margin_v, max_w = max(12, round(h * 0.085 * scale)), 5, 0, int(w * 0.84)
     else:
-        em, align, margin_v, max_w = round(min(h * 0.05, w * 0.048)), 2, round(h * 0.06), int(w * 0.9)
+        em, align, margin_v, max_w = max(12, round(min(h * OVERLAY_EM_H, w * OVERLAY_EM_W) * scale)), 2, round(h * 0.06), int(w * 0.9)
     ratio = line_ratio(font_path)
     outline, shadow = round(em * 0.09, 1), round(em * 0.04, 1)
     side = int((w - max_w) / 2)
@@ -195,6 +206,7 @@ def main() -> None:
             protocol.fail("lyricvideo_no_picture", "")
         lead = max(0.0, min(3.0, float(data.get("lead") or 0)))
         title_c, line_c = rgb(data.get("title_color"), TITLE_COLOR), rgb(data.get("line_color"), LINE_COLOR)
+        font_size = font_size_key(data.get("font_size"))
         lines = shown_lines([x for x in (data.get("lines") or []) if isinstance(x, dict)], lead)
         if not lines:
             protocol.fail("lyricvideo_lines", "")
@@ -236,7 +248,7 @@ def main() -> None:
             tail = ["-map", "1:a:0", "-t", f"{seconds:.3f}", "-r", str(PLAIN_FPS), "-c:a", "aac", "-b:a", "192k"]
             fps = float(PLAIN_FPS)
         tail += ["-g", str(max(2, round(fps * KEYFRAME_S)))]
-        (work / "lyrics.ass").write_text(ass_text(lines, family, str(work / "font.ttc"), w, h, style, line_c), encoding="utf-8")
+        (work / "lyrics.ass").write_text(ass_text(lines, family, str(work / "font.ttc"), w, h, style, line_c, font_size), encoding="utf-8")
 
         protocol.progress(3, "quickmv_render", "")
         used, gpu_errors = encode(inputs, graph, tail, work, seconds)
@@ -256,7 +268,7 @@ def main() -> None:
         rel = f"lyricvideo/{name}"
         size = [int(mv.get("width") or w), int(mv.get("height") or h)]
         info_out = {"schema_version": 1, "file": rel, "style": style, "lead": round(lead, 2), "lines": len(lines),
-                    "title_color": hex_color(title_c), "line_color": hex_color(line_c),
+                    "title_color": hex_color(title_c), "line_color": hex_color(line_c), "font_size": font_size,
                     "video_size": size, "duration": round(float(made.get("duration") or seconds), 2),
                     "bytes": (out_dir / name).stat().st_size, "encoder": used,
                     **({"gpu_error": " | ".join(gpu_errors)} if gpu_errors and used == "libx264" else {}),

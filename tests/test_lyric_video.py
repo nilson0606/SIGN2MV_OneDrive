@@ -91,6 +91,7 @@ def test_audio_only_song_gets_a_picture_and_can_drop_it_again(client, root, tmp_
     assert st["active"] is False and st["made"] is None and st["has_picture"] is False and st["styles"] == ["plain"]
     assert st["lead_default"] == 0.7
     assert st["title_color_default"] == "#94A3B8" and st["line_color_default"] == "#FFFFFF"
+    assert st["font_sizes"] == ["small", "medium", "large", "xlarge"] and st["font_size_default"] == "medium"
     media_id = next(m["id"] for m in client.get("/sr/local-media").json()["media"] if m["songId"] == sid)
     assert client.get(f"/sr/local-media/{media_id}").json()["kind"] == "audio"
     # what cannot be made
@@ -104,6 +105,8 @@ def test_audio_only_song_gets_a_picture_and_can_drop_it_again(client, root, tmp_
     for bad in ("red", "#FFF", "#GGGGGG", "FFFFFF", "#FFFFFF ", "#FFFFFF00", 123, None, True):
         assert post(title_color=bad).json()["error"] == "lyricvideo_color"
         assert post(line_color=bad).json()["error"] == "lyricvideo_color"
+    for bad in ("huge", "", 123, None, True):
+        assert post(font_size=bad).json()["error"] == "lyricvideo_font_size"
     assert client.post(f"/api/songs/{sid}/lyric-video/use", json={"on": True}).json()["error"] == "lyricvideo_none"
     assert client.post(f"/api/songs/{sid}/lyric-video/use", json={}).json()["error"] == "lyricvideo_use"
     assert _rec(sd)["video"] is None and not (sd / "lyricvideo").exists()
@@ -116,6 +119,7 @@ def test_audio_only_song_gets_a_picture_and_can_drop_it_again(client, root, tmp_
     assert rec["video_original"] == {"video": None, "video_size": None}
     assert rec["lyric_video"]["style"] == "plain" and rec["lyric_video"]["lines"] == 3 and rec["lyric_video"]["lead"] == 0.7
     assert rec["lyric_video"]["title_color"] == "#94A3B8" and rec["lyric_video"]["line_color"] == "#FFFFFF"   # none chosen
+    assert rec["lyric_video"]["font_size"] == "medium"
     assert _sha(sd / "source" / "audio.wav") == audio_before            # the audio is not touched
     assert not list((sd / "lyricvideo").glob("work*"))                   # scratch removed
     probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type",
@@ -308,6 +312,8 @@ def test_colour_values():
         assert lyric_video.rgb(bad, "#94A3B8") == (148, 163, 184)
     # the worker and the routes agree on the defaults and on what is kept with the picture
     assert (lyric_video.TITLE_COLOR, lyric_video.LINE_COLOR) == (api_lyricvideo.TITLE_COLOR_DEFAULT, api_lyricvideo.LINE_COLOR_DEFAULT)
+    assert tuple(lyric_video.FONT_SIZE_SCALES) == api_lyricvideo.FONT_SIZES
+    assert lyric_video.FONT_SIZE_DEFAULT == api_lyricvideo.FONT_SIZE_DEFAULT
     assert lyric_video.RECORD_KEYS == api_lyricvideo.RECORD_KEYS
     lines = [(1.0, 2.0, "風吹過了小河")]
     font = next((p for p in ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "C:/Windows/Fonts/msjh.ttc",
@@ -463,6 +469,81 @@ def test_a_line_never_stays_into_the_next_one():
                                     {"start": 12.0, "end": 12.1, "text": "c"}], 0)
     assert rows == [(10.0, 10.2, "a"), (10.2, 12.0, "b"), (12.0, 12.3, "c")]
     assert all(a[1] <= b[0] for a, b in zip(rows, rows[1:]))
+
+
+def _white_box(path: Path, at: float, tmp: Path, box: tuple[float, float, float, float]) -> tuple[int, int, int, int] | None:
+    png = tmp / f"fb_{path.stem}_{at}.png"
+    subprocess.run(FF + ["-ss", str(at), "-i", str(path), "-frames:v", "1", str(png)], check=True)
+    img = Image.open(png).convert("L")
+    w, h = img.size
+    crop = img.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
+    return crop.point(lambda p: 255 if p > 225 else 0).getbbox()
+
+
+def test_overlay_default_is_larger_and_font_size_scales_both_styles(client, root, tmp_path):
+    import lyric_video
+    font = next((p for p in ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "C:/Windows/Fonts/msjh.ttc",
+                             "C:/Windows/Fonts/msyh.ttc") if Path(p).is_file()), None)
+    if not font:
+        pytest.skip("no CJK font on this machine")
+    ratio = lyric_video.line_ratio(font)
+    lines = [(1.0, 2.0, "風吹過了小河")]
+
+    def fs(w: int, h: int, style: str, size: str) -> int:
+        row = next(x for x in lyric_video.ass_text(lines, "F", font, w, h, style, (255, 255, 255), size).splitlines()
+                   if x.startswith("Style: Lyric,"))
+        return int(row.split(",")[2])
+
+    assert fs(1920, 1080, "overlay", "medium") == round(82 * ratio)
+    assert fs(1920, 1080, "overlay", "medium") > round(54 * ratio)
+    assert fs(608, 1080, "overlay", "medium") == round(44 * ratio)
+    assert fs(608, 1080, "overlay", "medium") > round(29 * ratio)
+    assert fs(1920, 1080, "plain", "medium") == round(92 * ratio)
+    assert fs(1920, 1080, "overlay", "unknown") == fs(1920, 1080, "overlay", "medium")
+    sizes = ("small", "medium", "large", "xlarge")
+    assert [fs(1920, 1080, "overlay", k) for k in sizes] == sorted({fs(1920, 1080, "overlay", k) for k in sizes})
+    assert [fs(1920, 1080, "plain", k) for k in sizes] == sorted({fs(1920, 1080, "plain", k) for k in sizes})
+
+    # End-to-end render on overlay picture: small < medium (default) < xlarge, no side clipping on xlarge
+    sid, sd = _song(client, root, video="640x360")
+    heights = {}
+    for label, payload in [("small", {"font_size": "small"}), ("medium", {}), ("xlarge", {"font_size": "xlarge"})]:
+        _make(client, sid, style="overlay", **payload)
+        rec = _rec(sd)
+        assert rec["lyric_video"]["font_size"] == label
+        video = sd / rec["video"]
+        box = _white_box(video, 2.5, tmp_path, BOTTOM)
+        assert box is not None
+        heights[label] = box[3] - box[1]
+        if label == "xlarge":
+            assert _white(video, 2.5, tmp_path, (0.0, 0.0, 0.02, 1.0)) == 0
+            assert _white(video, 2.5, tmp_path, (0.98, 0.0, 1.0, 1.0)) == 0
+    assert heights["small"] < heights["medium"] < heights["xlarge"], heights
+    assert heights["medium"] >= 72, heights
+
+    # Survives use(on=False) -> use(on=True)
+    assert client.post(f"/api/songs/{sid}/lyric-video/use", json={"on": False}).json()["active"] is False
+    assert client.post(f"/api/songs/{sid}/lyric-video/use", json={"on": True}).json()["active"] is True
+    assert _rec(sd)["lyric_video"]["font_size"] == "xlarge"
+
+    # Backward compatibility: legacy info.json without font_size can still be switched off and back on
+    info_path = sd / "lyricvideo" / "info.json"
+    info = json.loads(info_path.read_text(encoding="utf-8"))
+    info.pop("font_size", None)
+    info_path.write_text(json.dumps(info), encoding="utf-8")
+    assert client.post(f"/api/songs/{sid}/lyric-video/use", json={"on": False}).json()["active"] is False
+    on = client.post(f"/api/songs/{sid}/lyric-video/use", json={"on": True})
+    assert on.status_code == 200 and on.json()["active"] is True
+
+    # i18n keys present in both zh-TW and en
+    expected_keys = (
+        "lv.font_size", "lv.font_size_small", "lv.font_size_medium", "lv.font_size_large",
+        "lv.font_size_xlarge", "lv.font_size_hint", "err.lyricvideo_font_size",
+    )
+    for fname in ("i18n.zh-TW.js", "i18n.en.js"):
+        txt = (REPO / "web" / "js" / fname).read_text(encoding="utf-8")
+        for key in expected_keys:
+            assert f'"{key}":' in txt, (fname, key)
 
 
 def test_song_media_is_never_served_from_a_kept_copy(client):
