@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Changed
+- **Library (`歌曲庫`) UI/UX redesign** (`web/index.html`, `web/js/library.js`, `web/js/lyric-video.js`, `web/css/style.css`, `web/js/i18n.zh-TW.js`, `web/js/i18n.en.js`, `tests/test_ui_ux_improvements.py`):
+  - Full-height sticky left sidebar with song count badge, compact search bar with clear button, 4 live-counted quick-filter pills (`全部` / `待匯入` / `待做 MV` / `已有 MV`), smart empty-search 1-click add-song button, slim themed scrollbar (`scrollbar-color` + WebKit fallback), and compact footer popover for the library folder path.
+  - Right song detail upgraded with a Hero overview card (meta chips + 3 workspace launch cards with live completion badges, plus an MV shortcut on unimported songs for `director.json`), an accessible 3-tab import panel (`YouTube 連結` / `本機音檔／影片` / `分軌輸入` with keyboard navigation & `hidden="until-found"`), unified `.lib-card` / `.lib-fold` collapsible cards with smooth chevron disclosure, folded secondary help notes inside stem/shift sections, and a cleaner 2-column form grid in Lyric Picture step ②.
+  - Calm dark-studio motion across all 3 themes (`studio` / `classic` / `day`): removed vertical jump on `.panel:focus-within` and `.item:hover` in favor of subtle border/surface highlights.
+  - Upgraded `手動調整字幕時間（N 句）` (`web/js/qmv-lyrics.js`) into a clearly clickable expandable bar with an accent border and dynamic `點擊展開` / `點擊收合` pill badge.
 - **Library lyric picture larger overlay default & subtitle size selector** (`workers/lyric_video.py`, `app/api_lyricvideo.py`, `web/js/lyric-video.js`, `web/js/i18n.zh-TW.js`, `web/js/i18n.en.js`, `web/manual/manual.zh-TW.html`, `web/manual/manual.en.html`, `tests/test_lyric_video.py`): enlarged default subtitle size for `"overlay"` (`字幕疊在原本的畫面上`) by ~52% (`h * 0.05` → `0.076`, `54 px` → `82 px` at 1080p; portrait cap `w * 0.048` → `0.072`, `29 px` → `44 px` on `608x1080`) while keeping `"plain"` at `92 px` default, and added a remembered `font_size` selector (`small` / `medium` / `large` / `xlarge`, scales `0.8` / `1.0` / `1.2` / `1.4`) with full backward compatibility for existing lyric pictures without `font_size`.
 
 ## v1.4.0 (2026-12-28)

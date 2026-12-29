@@ -715,3 +715,66 @@ def test_sing_library_no_n_plus_one_song_list(client, root, monkeypatch):
     res2 = client.get("/sr/library", headers=hdr)
     assert res2.status_code == 200
     assert any(r["id"] == cid0 and r["title"] == "Updated Ref Title" for r in res2.json()["songs"])
+
+
+def test_library_ui_redesign_structure_i18n_and_a11y():
+    shell_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    shell_css = (ROOT / "web" / "css" / "style.css").read_text(encoding="utf-8")
+    lib_js = (ROOT / "web" / "js" / "library.js").read_text(encoding="utf-8")
+    lv_js = (ROOT / "web" / "js" / "lyric-video.js").read_text(encoding="utf-8")
+    qmv_js = (ROOT / "web" / "js" / "qmv-lyrics.js").read_text(encoding="utf-8")
+    zh = (ROOT / "web" / "js" / "i18n.zh-TW.js").read_text(encoding="utf-8")
+    en = (ROOT / "web" / "js" / "i18n.en.js").read_text(encoding="utf-8")
+
+    # HTML IDs: new + preserved contracts
+    for elem_id in (
+        "lib-song-count", "song-search-clear", "lib-filter-chips", "lib-path-btn", "lib-path-popover",
+        "new-song-title", "new-song-btn", "song-search", "song-sort", "song-stage-filter",
+        "library-path", "library-usage", "open-finished", "song-list", "song-detail",
+    ):
+        assert f'id="{elem_id}"' in shell_html, f"Missing #{elem_id} in web/index.html"
+    assert 'popovertarget="lib-path-popover"' in shell_html
+
+    # Accessible 3-tab import panel & accordion semantics
+    for token in ("role: 'tablist'", "role: 'tab'", "role: 'tabpanel'", "'until-found'", "'beforematch'", "'aria-selected'"):
+        assert token in lib_js, f"Missing {token} in web/js/library.js"
+    assert "el('summary', {}, el('h3'" not in lib_js
+    assert "lv-panel-box" in lv_js and "lv-form-grid" in lv_js
+    assert "qmv-adjust-summary" in qmv_js and "qmv-adjust-pill" in qmv_js
+    assert "details.qmv-adjust" in shell_css
+
+    # CSS modern patterns & calm motion (no -4px bounce)
+    assert "scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);" in shell_css
+    assert "@supports not (scrollbar-color: auto)" in shell_css
+    assert "border-block-end: 3px solid var(--accent);" in shell_css
+    assert "details.lib-fold::details-content" in shell_css
+    assert "transform: translateY(-4px)" not in shell_css
+    assert "transform: translateY(-3px)" not in shell_css
+
+    # i18n parity for all new Library & Lyric Video layout keys
+    new_keys = (
+        "lib.count", "lib.count_filtered", "lib.search_clear", "lib.sort_prefix",
+        "lib.filter_no_source", "lib.path_btn", "lib.search_empty", "lib.search_add",
+        "lib.filter_empty", "lib.filter_reset", "lib.pick_song_hint", "lib.ws_done",
+        "lib.ws_mv_no_audio_hint", "lib.import_tabs_label", "lib.import_tab_yt",
+        "lib.import_tab_file", "lib.import_tab_stems", "lib.import_yt_hint",
+        "lib.import_file_hint", "lib.stems_help_toggle", "lib.shift_help_toggle",
+        "lib.hero_lyric_on", "lib.hero_open_source",
+        "lv.row_style", "lv.row_colors", "lv.row_size", "lv.row_lead",
+        "qmvl.adjust_expand", "qmvl.adjust_collapse",
+    )
+    for key in new_keys:
+        assert f'"{key}":' in zh, f"Missing zh key {key}"
+        assert f'"{key}":' in en, f"Missing en key {key}"
+
+    if shutil.which("node"):
+        for path in (
+            ROOT / "web" / "js" / "library.js",
+            ROOT / "web" / "js" / "lyric-video.js",
+            ROOT / "web" / "js" / "qmv-lyrics.js",
+            ROOT / "web" / "js" / "i18n.zh-TW.js",
+            ROOT / "web" / "js" / "i18n.en.js",
+            ROOT / "web" / "js" / "main.js",
+        ):
+            proc = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True, encoding="utf-8")
+            assert proc.returncode == 0, f"{path.name}: {proc.stderr}"

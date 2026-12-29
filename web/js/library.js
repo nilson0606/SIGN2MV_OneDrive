@@ -10,25 +10,51 @@ import * as align from './stem-align.js';
 let filter = '';
 let sortBy = 'created';
 let mvFilter = 'all';
+let importTab = 'youtube';
 try {
   const s = localStorage.getItem('sign2mv.lib.sort');
   if (['created', 'updated', 'size', 'title'].includes(s)) sortBy = s;
   const f = localStorage.getItem('sign2mv.lib.mvFilter');
-  if (['all', 'no_mv', 'has_mv'].includes(f)) mvFilter = f;
+  if (['all', 'no_source', 'no_mv', 'has_mv'].includes(f)) mvFilter = f;
+  const tb = localStorage.getItem('sign2mv.lib.importTab');
+  if (['youtube', 'file', 'stems'].includes(tb)) importTab = tb;
 } catch { /* storage unavailable */ }
 let sizes = {};   // song_id -> bytes on disk
 const expanded = new Set();   // saved-stem rows whose children are shown
 
-// Collapsible section; open/closed is remembered per section (not per song).
+// Collapsible card section; NO heading element inside <summary> (accessibility).
 function fold(key, title, info, defaultOpen, ...children) {
   let v = null;
-  try { v = localStorage.getItem(`sign2mv.lib.fold.${key}`); } catch { /* storage unavailable */ }
-  const d = el('details', { class: 'section cv-fold lib-fold', open: v === null ? defaultOpen : v === '1' },
-    el('summary', {}, el('h3', {}, title), info || null), ...children);
-  d.addEventListener('toggle', () => {
-    try { localStorage.setItem(`sign2mv.lib.fold.${key}`, d.open ? '1' : '0'); } catch { /* ignore */ }
-  });
+  try { if (key) v = localStorage.getItem(`sign2mv.lib.fold.${key}`); } catch { /* storage unavailable */ }
+  const d = el('details', { class: 'lib-card cv-fold lib-fold', open: v === null ? defaultOpen : v === '1' },
+    el('summary', {}, el('span', { class: 'lib-fold-title' }, title), info ? el('span', { class: 'lib-fold-meta' }, info) : null),
+    el('div', { class: 'lib-fold-body' }, ...children));
+  if (key) {
+    d.addEventListener('toggle', () => {
+      try { localStorage.setItem(`sign2mv.lib.fold.${key}`, d.open ? '1' : '0'); } catch { /* ignore */ }
+    });
+  }
   return d;
+}
+
+function cardFold(title, info, defaultOpen, ...children) {
+  return fold(null, title, info, defaultOpen, ...children);
+}
+
+function syncHeroLive(song) {
+  const box = $('#song-detail');
+  if (!box || !song || box.dataset.song !== song.song_id) return;
+  const sizeEl = box.querySelector('[data-hero-size]');
+  if (sizeEl) {
+    const b = sizes[song.song_id];
+    sizeEl.textContent = b ? fmtBytes(b) : '';
+    sizeEl.classList.toggle('hidden', !b);
+  }
+  const st = song.stages || {};
+  for (const key of ['sing', 'mv', 'cover']) {
+    const badge = box.querySelector(`[data-ws-done="${key}"]`);
+    if (badge) badge.classList.toggle('hidden', !st[key]);
+  }
 }
 
 async function loadSizes() {
@@ -37,6 +63,7 @@ async function loadSizes() {
     sizes = res.songs || {};
     setText($('#library-usage'), 'storage.library', fmtBytes(res.total || 0), fmtBytes((res.disk || {}).free || 0));
     renderList();
+    syncHeroLive(songById(state.selectedSongId));
   } catch { /* sizes are optional */ }
 }
 
@@ -63,9 +90,55 @@ bus.addEventListener('job-finished', () => loadSizes());
 // a lyric picture became the song's picture (also when the page was reloaded while it was being made)
 bus.addEventListener('job-finished', (e) => { if (e.detail && e.detail.kind === 'lyricvideo' && e.detail.status === 'succeeded') loadSongs(); });
 bus.addEventListener('mv-progress', (e) => { if (e.detail && !e.detail.active && e.detail.completed) loadSongs(); });
-bus.addEventListener('settings', (e) => { setText($('#library-path'), 'lib.location', e.detail.library_dir || ''); });
+bus.addEventListener('settings', (e) => {
+  const dir = e.detail.library_dir || '';
+  setText($('#library-path'), 'lib.location', dir);
+  const pb = $('#lib-path-btn');
+  if (pb) pb.title = t('lib.location', dir);
+});
+if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+  $('#lib-path-btn')?.addEventListener('click', () => toast($('#library-path')?.textContent || ''));
+}
 bus.addEventListener('song-selected', () => { renderList(); renderDetail(); });
 onLanguageChange(() => { renderControls(); renderList(); renderDetail(); });
+
+function filterCounts() {
+  const all = state.songs.length;
+  let noSource = 0, noMv = 0, hasMv = 0;
+  for (const s of state.songs) {
+    if (!s.source) noSource++;
+    if (s.stages && s.stages.mv) hasMv++;
+    else noMv++;
+  }
+  return { all, no_source: noSource, no_mv: noMv, has_mv: hasMv };
+}
+
+function setMvFilter(val) {
+  mvFilter = val;
+  try { localStorage.setItem('sign2mv.lib.mvFilter', mvFilter); } catch { /* ignore */ }
+  const fSel = $('#song-stage-filter');
+  if (fSel) fSel.value = mvFilter;
+  renderFilterChips();
+  renderList();
+}
+
+function renderFilterChips() {
+  const box = $('#lib-filter-chips');
+  if (!box) return;
+  const counts = filterCounts();
+  const defs = [
+    ['all', t('lib.filter_all')],
+    ['no_source', t('lib.filter_no_source')],
+    ['no_mv', t('lib.filter_no_mv')],
+    ['has_mv', t('lib.filter_has_mv')],
+  ];
+  box.replaceChildren(...defs.map(([val, label]) => el('button', {
+    type: 'button',
+    class: 'lib-chip' + (mvFilter === val ? ' active' : ''),
+    'aria-pressed': mvFilter === val ? 'true' : 'false',
+    onclick: () => setMvFilter(val),
+  }, label, el('span', { class: 'lib-chip-n' }, String(counts[val] || 0)))));
+}
 
 function renderControls() {
   const sortSel = $('#song-sort');
@@ -82,22 +155,20 @@ function renderControls() {
   if (fSel) {
     fSel.replaceChildren(
       el('option', { value: 'all' }, t('lib.filter_all')),
+      el('option', { value: 'no_source' }, t('lib.filter_no_source')),
       el('option', { value: 'no_mv' }, t('lib.filter_no_mv')),
       el('option', { value: 'has_mv' }, t('lib.filter_has_mv')),
     );
     fSel.value = mvFilter;
   }
+  renderFilterChips();
 }
 $('#song-sort')?.addEventListener('change', (e) => {
   sortBy = e.target.value;
   try { localStorage.setItem('sign2mv.lib.sort', sortBy); } catch { /* ignore */ }
   renderList();
 });
-$('#song-stage-filter')?.addEventListener('change', (e) => {
-  mvFilter = e.target.value;
-  try { localStorage.setItem('sign2mv.lib.mvFilter', mvFilter); } catch { /* ignore */ }
-  renderList();
-});
+$('#song-stage-filter')?.addEventListener('change', (e) => setMvFilter(e.target.value));
 renderControls();
 
 export function sourceBadge(s) {
@@ -122,10 +193,24 @@ function stageDots(s) {
   }));
 }
 
+async function createSong(rawTitle) {
+  try {
+    const song = await api.post('/api/songs', { title: rawTitle });
+    await loadSongs();
+    selectSong(song.song_id);
+    return song;
+  } catch (err) {
+    toast(errorText(err), true);
+    return null;
+  }
+}
+
 function renderList() {
   const list = $('#song-list');
+  const total = state.songs.length;
   const songs = state.songs.filter((s) => {
     if (filter && !s.title.toLowerCase().includes(filter)) return false;
+    if (mvFilter === 'no_source' && s.source) return false;
     if (mvFilter === 'no_mv' && s.stages && s.stages.mv) return false;
     if (mvFilter === 'has_mv' && !(s.stages && s.stages.mv)) return false;
     return true;
@@ -134,25 +219,77 @@ function renderList() {
   else if (sortBy === 'size') songs.sort((a, b) => (sizes[b.song_id] || 0) - (sizes[a.song_id] || 0));
   else if (sortBy === 'title') songs.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), language()));
   else songs.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-  if (!songs.length) { list.replaceChildren(el('div', { class: 'empty' }, t('lib.empty'))); return; }
-  list.replaceChildren(...songs.map((s) => el('div', {
-    class: 'item' + (state.selectedSongId === s.song_id ? ' selected' : ''), style: 'cursor:pointer',
-    onclick: () => selectSong(s.song_id),
-  }, el('div', { class: 'grow' }, el('b', {}, s.title), el('div', { class: 'muted small' },
-    s.source ? `${fmtTime(s.source.duration)} · ` : '', sizes[s.song_id] ? `${fmtBytes(sizes[s.song_id])} · ` : '',
-    fmtDate(s.created_at)), stageDots(s)), sourceBadge(s))));
+
+  renderFilterChips();
+  const countEl = $('#lib-song-count');
+  if (countEl) countEl.textContent = (filter || mvFilter !== 'all') ? t('lib.count_filtered', songs.length, total) : t('lib.count', total);
+
+  if (!songs.length) {
+    const rawSearch = ($('#song-search')?.value || '').trim();
+    if (rawSearch) {
+      list.replaceChildren(el('div', { class: 'empty lib-list-empty' },
+        el('div', {}, t('lib.search_empty', rawSearch)),
+        el('button', {
+          type: 'button',
+          class: 'btn small primary',
+          onclick: async () => {
+            const created = await createSong(rawSearch);
+            if (created) {
+              const inp = $('#song-search');
+              if (inp) inp.value = '';
+              filter = '';
+              $('#song-search-clear')?.classList.add('hidden');
+              renderList();
+            }
+          },
+        }, t('lib.search_add', rawSearch))));
+    } else if (mvFilter !== 'all') {
+      list.replaceChildren(el('div', { class: 'empty lib-list-empty' },
+        el('div', {}, t('lib.filter_empty')),
+        el('button', { type: 'button', class: 'btn small', onclick: () => setMvFilter('all') }, t('lib.filter_reset'))));
+    } else {
+      list.replaceChildren(el('div', { class: 'empty lib-list-empty' }, t('lib.empty')));
+    }
+    return;
+  }
+
+  list.replaceChildren(...songs.map((s) => {
+    const meta = [
+      s.source ? fmtTime(s.source.duration) : '',
+      sizes[s.song_id] ? fmtBytes(sizes[s.song_id]) : '',
+    ].filter(Boolean).join(' · ') || fmtDate(s.created_at);
+    const tip = [s.title, fmtDate(s.created_at)].filter(Boolean).join(' · ');
+    return el('div', {
+      class: 'item lib-song-item' + (state.selectedSongId === s.song_id ? ' selected' : ''),
+      title: tip,
+      onclick: () => selectSong(s.song_id),
+    },
+    el('div', { class: 'lib-item-top' },
+      el('b', { class: 'lib-item-title' }, s.title),
+      sourceBadge(s)),
+    el('div', { class: 'lib-item-sub' },
+      el('span', { class: 'muted small lib-item-meta' }, meta),
+      stageDots(s)));
+  }));
 }
 
-$('#song-search').addEventListener('input', (e) => { filter = e.target.value.trim().toLowerCase(); renderList(); });
+$('#song-search').addEventListener('input', (e) => {
+  filter = e.target.value.trim().toLowerCase();
+  $('#song-search-clear')?.classList.toggle('hidden', !e.target.value);
+  renderList();
+});
+$('#song-search-clear')?.addEventListener('click', () => {
+  const inp = $('#song-search');
+  if (inp) { inp.value = ''; inp.focus(); }
+  filter = '';
+  $('#song-search-clear')?.classList.add('hidden');
+  renderList();
+});
 
 $('#new-song-btn').addEventListener('click', async () => {
   const input = $('#new-song-title');
-  try {
-    const song = await api.post('/api/songs', { title: input.value });
-    input.value = '';
-    await loadSongs();
-    selectSong(song.song_id);
-  } catch (err) { toast(errorText(err), true); }
+  const created = await createSong(input.value);
+  if (created) input.value = '';
 });
 $('#new-song-title').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#new-song-btn').click(); });
 
@@ -162,46 +299,89 @@ const RECIPE_DEFAULT = { model: 'demucs', second_pass: false, lead: false };
 function renderDetail() {
   const box = $('#song-detail');
   const song = songById(state.selectedSongId);
-  if (!song) { box.replaceChildren(el('div', { class: 'empty' }, t('lib.pick_song'))); return; }
+  if (!song) {
+    box.dataset.song = '';
+    box.replaceChildren(el('div', { class: 'lib-empty-detail' },
+      el('div', { class: 'lib-empty-ico', 'aria-hidden': 'true' }, '🎵'),
+      el('b', { style: 'font-size:1.05rem' }, t('lib.pick_song')),
+      el('p', { class: 'muted small', style: 'margin:0;max-width:420px' }, t('lib.pick_song_hint'))));
+    return;
+  }
   // same song, source, title and language: keep the panel (open sections, typed links)
   if (box.dataset.song === song.song_id && box.dataset.sourceKey === JSON.stringify(song.source || null) && box.dataset.title === song.title
-      && box.dataset.lang === language()) return;
+      && box.dataset.lang === language()) {
+    syncHeroLive(song);
+    return;
+  }
   box.dataset.lang = language();
   box.dataset.song = song.song_id;
   box.dataset.sourceKey = JSON.stringify(song.source || null);
   box.dataset.title = song.title;
 
-  const header = el('div', { class: 'row' },
-    el('h2', { style: 'margin:0;flex:1' }, song.title),
-    el('button', { class: 'btn small', title: t('lib.finished_hint'), onclick: () => openFinished(song.song_id) }, t('lib.finished_song')),
-    el('button', { class: 'btn small', onclick: () => rename(song) }, t('common.rename')),
-    el('button', { class: 'btn small danger', onclick: () => remove(song) }, t('common.delete')));
+  const s = song.source;
+  const st = song.stages || {};
+  const go = (page) => () => bus.dispatchEvent(new CustomEvent('open-workspace', { detail: { page, songId: song.song_id } }));
 
-  const parts = [header];
-  if (song.source) {
-    const go = (page) => () => bus.dispatchEvent(new CustomEvent('open-workspace', { detail: { page, songId: song.song_id } }));
-    parts.push(el('div', { class: 'row workspace-actions' },
-      el('button', { class: 'btn primary', onclick: go('sing') }, t('lib.go_sing')),
-      el('button', { class: 'btn', onclick: go('mv') }, t('lib.go_mv')),
-      el('button', { class: 'btn', onclick: go('cover') }, t('lib.go_cover'))));
+  const metaPills = [];
+  if (s) {
+    metaPills.push(sourceBadge(song));
+    if (Number.isFinite(s.duration)) metaPills.push(el('span', { class: 'lib-meta-pill' }, fmtTime(s.duration)));
+    metaPills.push(el('span', { class: 'lib-meta-pill' }, s.video_size && s.video_size[0] ? `${s.video_size[0]}×${s.video_size[1]}` : t('lib.no_video')));
+    if (s.lyric_video) metaPills.push(el('span', { class: 'lib-meta-pill accent' }, t('lib.hero_lyric_on')));
+    metaPills.push(el('span', { class: 'lib-meta-pill' + (sizes[song.song_id] ? '' : ' hidden'), 'data-hero-size': '1' },
+      sizes[song.song_id] ? fmtBytes(sizes[song.song_id]) : ''));
+    if (s.url && /^https?:\/\//.test(s.url)) {
+      metaPills.push(el('a', { class: 'lib-meta-pill link', href: s.url, target: '_blank', rel: 'noopener' }, t('lib.hero_open_source')));
+    }
+  } else {
+    metaPills.push(sourceBadge(song));
   }
+
+  const wsCard = (page, icon, labelKey, primary = false) => el('button', {
+    type: 'button',
+    class: 'lib-ws-card' + (primary ? ' primary' : ''),
+    onclick: go(page),
+  },
+  el('span', { class: 'lib-ws-main' }, el('span', { 'aria-hidden': 'true' }, icon), el('span', {}, t(labelKey))),
+  el('span', {
+    class: 'lib-ws-done' + (st[page] ? '' : ' hidden') + (page === 'mv' ? ' mv' : ''),
+    'data-ws-done': page,
+  }, '✓ ' + t('lib.ws_done')));
+
+  const hero = el('div', { class: 'lib-hero' },
+    el('div', { class: 'lib-hero-top' },
+      el('h2', { class: 'lib-hero-title' }, song.title),
+      el('div', { class: 'lib-hero-actions' },
+        el('button', { type: 'button', class: 'btn small', title: t('lib.finished_hint'), onclick: () => openFinished(song.song_id) }, t('lib.finished_song')),
+        el('button', { type: 'button', class: 'btn small', onclick: () => rename(song) }, t('common.rename')),
+        el('button', { type: 'button', class: 'btn small danger', onclick: () => remove(song) }, t('common.delete')))),
+    el('div', { class: 'lib-hero-meta' }, ...metaPills),
+    s
+      ? el('div', { class: 'workspace-actions lib-ws-grid' },
+        wsCard('sing', '🎤', 'lib.go_sing', true),
+        wsCard('mv', '🎬', 'lib.go_mv'),
+        wsCard('cover', '🎙️', 'lib.go_cover'))
+      : el('div', { class: 'workspace-actions lib-ws-noaudio' },
+        el('button', { type: 'button', class: 'btn small', onclick: go('mv') }, '🎬 ', t('lib.go_mv')),
+        el('span', { class: 'muted small' }, t('lib.ws_mv_no_audio_hint'))));
+
+  const parts = [hero];
   let pick = null;
   let src = null;
-  if (song.source) src = sourceSection(song);
-  if (song.source && song.source.audio) {
+  if (s) src = sourceSection(song);
+  if (s && s.audio) {
     pick = subtitlePick(song, src.player);
-    if (!song.source.video && !src.again) {   // (a picture that only failed to download is fetched again first)
-      // a song without a picture shows no words in sing & record: say where they can be added
-      parts.push(el('div', { class: 'banner info row', style: 'align-items:center;gap:10px' },
+    if (!s.video && !src.again) {
+      parts.push(el('div', { class: 'banner info row', style: 'align-items:center;gap:10px;margin:0' },
         el('span', { class: 'grow' }, t('lv.tip_no_picture')),
         el('button', { class: 'btn small', onclick: pick.openLyrics }, t('lv.tip_open'))));
     }
   }
+  if (src && src.again) parts.push(src.again);
   parts.push(importSection(song));
-  if (song.source) {
-    if (src.again) parts.push(src.again);
+  if (s) {
     parts.push(src.section);
-    if (pick) parts.push(pick.head, pick.shift, pick.lyrics);
+    if (pick) parts.push(el('div', { class: 'lib-card lib-subtitles-card' }, pick.head, pick.shift, pick.lyrics));
     parts.push(stemsSection(song));
   }
   parts.push(storageSection(song));
@@ -503,7 +683,9 @@ function importSection(song) {
       el('span', { class: 'small muted' }, t('lib.stems_from')), fromBox, el('span', { class: 'small muted' }, t('lib.stems_seconds'))),
     alignNote,
     el('div', { class: 'row' }, stemsBtn, sBar, sProgress),
-    el('div', { class: 'muted small' }, t('lib.stems_hint')));
+    el('details', { class: 'lib-help-fold' },
+      el('summary', {}, t('lib.stems_help_toggle')),
+      el('p', { class: 'muted small', style: 'margin:4px 0 0' }, t('lib.stems_hint'))));
   stemsBox.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); stemsBox.classList.add('over'); });
   stemsBox.addEventListener('dragleave', () => stemsBox.classList.remove('over'));
   stemsBox.addEventListener('drop', (e) => {
@@ -511,19 +693,81 @@ function importSection(song) {
     stemsBox.classList.remove('over');
     addStemFiles([...((e.dataTransfer && e.dataTransfer.files) || [])]);
   });
-  const sec = el('div', { class: 'section' },
-    el('h3', {}, song.source ? t('lib.reimport') : t('lib.import')),
-    el('div', { class: 'row' }, url, pasteBtn, ytBtn),
-    card,
-    drop,
-    stemsBox,
-    el('p', { class: 'muted small' }, t('lib.import_hint')),
-    jb.el);
-  if (song.source) {
-    const det = el('details', {}, el('summary', { class: 'muted' }, t('lib.reimport')), ...[...sec.childNodes].slice(1));
-    return el('div', { class: 'section' }, det);
+
+  drop.classList.add('lib-drop-rich');
+  const sid = song.song_id;
+  const tabKeys = ['youtube', 'file', 'stems'];
+  const tabDefs = [
+    ['youtube', t('lib.import_tab_yt'), el('div', { class: 'lib-import-pane' },
+      el('div', { class: 'row' }, url, pasteBtn, ytBtn),
+      card,
+      el('p', { class: 'muted small lib-import-note' }, t('lib.import_yt_hint')))],
+    ['file', t('lib.import_tab_file'), el('div', { class: 'lib-import-pane' },
+      drop,
+      el('p', { class: 'muted small lib-import-note' }, t('lib.import_file_hint')))],
+    ['stems', t('lib.import_tab_stems'), el('div', { class: 'lib-import-pane' }, stemsBox)],
+  ];
+  const activeKey = tabKeys.includes(importTab) ? importTab : 'youtube';
+  const tabs = [];
+  const panels = [];
+  function selectTab(key, moveFocus = false) {
+    importTab = key;
+    try { localStorage.setItem('sign2mv.lib.importTab', key); } catch { /* ignore */ }
+    tabs.forEach((btn, i) => {
+      const on = tabKeys[i] === key;
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.tabIndex = on ? 0 : -1;
+      if (on) {
+        if (moveFocus) btn.focus();
+        btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+    panels.forEach((pnl, i) => {
+      const on = tabKeys[i] === key;
+      if (on) { pnl.removeAttribute('hidden'); }
+      else { pnl.setAttribute('hidden', 'until-found'); }
+    });
   }
-  return sec;
+  const tablist = el('div', { class: 'lib-import-tabs', role: 'tablist', 'aria-label': t('lib.import_tabs_label') });
+  tabDefs.forEach(([key, label, pane], i) => {
+    const tabId = `lib-imp-tab-${sid}-${key}`;
+    const on = key === activeKey;
+    const btn = el('button', {
+      type: 'button',
+      id: tabId,
+      role: 'tab',
+      class: 'lib-import-tab',
+      'aria-selected': on ? 'true' : 'false',
+      tabindex: on ? '0' : '-1',
+      onclick: () => selectTab(key),
+      onkeydown: (e) => {
+        let next = -1;
+        if (e.key === 'ArrowRight') next = (i + 1) % tabKeys.length;
+        else if (e.key === 'ArrowLeft') next = (i - 1 + tabKeys.length) % tabKeys.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = tabKeys.length - 1;
+        if (next >= 0) {
+          e.preventDefault();
+          selectTab(tabKeys[next], true);
+        }
+      },
+    }, label);
+    const panel = el('div', {
+      role: 'tabpanel',
+      'aria-labelledby': tabId,
+      class: 'lib-import-panel',
+      hidden: on ? false : 'until-found',
+    }, pane);
+    panel.addEventListener('beforematch', () => selectTab(key));
+    tabs.push(btn);
+    panels.push(panel);
+    tablist.append(btn);
+  });
+  const importBody = [tablist, el('div', { class: 'lib-import-panels' }, ...panels), jb.el];
+  if (song.source) return cardFold(t('lib.reimport'), null, false, ...importBody);
+  return el('div', { class: 'lib-card lib-import-card' },
+    el('h3', { class: 'lib-card-title' }, t('lib.import')),
+    ...importBody);
 }
 
 function sourceSection(song) {
@@ -895,7 +1139,11 @@ function shiftBox(song, video, player, audioUrl) {
   return el('div', { class: 'shift-box' },
     el('div', { class: 'row' }, el('b', {}, t('lib.shift_title')), input, el('span', {}, t('lib.shift_unit')), playBtn, applyBtn),
     el('div', { class: 'row' }, el('span', {}, t('lib.shift_volume')), volume, volumeText),
-    purpose, applyNote, note, status);
+    purpose,
+    el('details', { class: 'lib-help-fold' },
+      el('summary', {}, t('lib.shift_help_toggle')),
+      applyNote, note),
+    status);
 }
 
 // 「下載 MP3」: the server makes it from the lossless source audio for this click (a few seconds)
@@ -988,11 +1236,12 @@ function stemsSection(song) {
     stored.load();
   }
 
-  const stored = storedCopies(song);
+  const stemsInfo = el('span', { class: 'muted small' });
+  const stored = storedCopies(song, (summary) => { stemsInfo.textContent = summary; });
 
-  const section = fold('stems', t('sep.title'), null, true,
-    el('p', { class: 'muted small' }, t('sep.hint')),
-    el('div', { class: 'row' },
+  const section = fold('stems', t('sep.title'), stemsInfo, false,
+    el('p', { class: 'muted small', style: 'margin:0 0 8px' }, t('sep.hint')),
+    el('div', { class: 'lib-stems-bar' },
       el('label', {}, t('sep.model'), ' ', model),
       el('label', { class: 'check' }, second, t('sep.second_pass')),
       el('label', { class: 'check' }, lead, t('sep.lead')),
@@ -1090,7 +1339,7 @@ function dependentsOf(items, target) {
   return gone;
 }
 
-function storedCopies(song) {
+function storedCopies(song, onSummary = null) {
   const info = el('span', { class: 'muted small' });
   const box = el('div', {});
   const wrap = fold('stored', t('stored.title'), info, false, box);
@@ -1108,7 +1357,9 @@ function storedCopies(song) {
   }
 
   function render(res) {
-    info.textContent = items.length ? t('stored.summary', items.length, fmtBytes(res.total_bytes || 0)) : t('stored.empty');
+    const sumText = items.length ? t('stored.summary', items.length, fmtBytes(res.total_bytes || 0)) : t('stored.empty');
+    info.textContent = sumText;
+    if (onSummary) onSummary(items.length ? sumText : '');
     if (!items.length) { box.replaceChildren(el('div', { class: 'muted small' }, t('stored.empty'))); return; }
     const byDir = Object.fromEntries(items.map((i) => [i.dir, i]));
     const kids = {};

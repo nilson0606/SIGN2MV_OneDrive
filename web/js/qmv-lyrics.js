@@ -73,10 +73,16 @@ export function lyricsEditor(keys = {}) {
   const anchorHint = el('p', { class: 'muted small', style: 'margin:4px 0' });
   const adjust = [anchorHint, player, el('div', { class: 'row' }, addBtn, saveBtn, lrcBtn, unlockBtn, clearBtn), table];
   const foldTitle = el('span', {});
+  const pillExpand = el('span', { class: 'qmv-pill-open' });
+  const pillCollapse = el('span', { class: 'qmv-pill-close' });
   const box = el('div', { class: 'qmv-lyrics' },
     head, hint,
     el('div', { class: 'row' }, pasteBtn, ...(dictateBtn ? [dictateBtn] : []), alignBtn, evenBtn, forceBtn), area, status, jb.el,
-    el('details', { class: 'qmv-adjust' }, el('summary', { style: 'cursor:pointer;margin:6px 0' }, foldTitle), ...adjust));
+    el('details', { class: 'qmv-adjust' },
+      el('summary', { class: 'qmv-adjust-summary' },
+        el('span', { class: 'qmv-adjust-title' }, foldTitle),
+        el('span', { class: 'qmv-adjust-pill' }, pillExpand, pillCollapse)),
+      el('div', { class: 'qmv-adjust-body' }, ...adjust)));
 
   function texts() {
     head.textContent = t(keys.title || 'qmvl.title');
@@ -95,6 +101,8 @@ export function lyricsEditor(keys = {}) {
     lrcBtn.textContent = t('qmvl.download_lrc');
     lrcBtn.title = t('qmvl.download_lrc_tip');
     anchorHint.textContent = t('qmvl.anchor_hint');
+    pillExpand.textContent = t('qmvl.adjust_expand');
+    pillCollapse.textContent = t('qmvl.adjust_collapse');
     render();
   }
 

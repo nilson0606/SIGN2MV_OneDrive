@@ -69,24 +69,42 @@
 
   <!-- LIBRARY -->
   <section class="page" id="page-library">
-    <div class="split">
-      <div class="panel">
-        <h2 data-i18n="lib.title">歌曲庫</h2>
-        <div class="row">
-          <input type="text" id="new-song-title" data-i18n-placeholder="lib.new_placeholder" style="flex:1;min-width:160px">
-          <button class="btn primary" id="new-song-btn" data-i18n="lib.add">新增歌曲</button>
+    <div class="split lib-split">
+      <div class="panel lib-sidebar">
+        <div class="lib-side-head">
+          <div class="lib-side-title">
+            <h2 data-i18n="lib.title" style="margin:0">歌曲庫</h2>
+            <span class="badge lib-count-badge" id="lib-song-count"></span>
+          </div>
+          <button type="button" class="btn small" id="open-finished" data-i18n="lib.finished_open" data-i18n-title="lib.finished_hint">📂 成品資料夾</button>
         </div>
-        <div class="row"><input type="text" id="song-search" data-i18n-placeholder="lib.search" style="flex:1"></div>
-        <div class="row lib-sort-row">
-          <select id="song-sort" data-i18n-aria="lib.sort_label" style="flex:1;min-width:120px"></select>
-          <select id="song-stage-filter" data-i18n-aria="lib.filter_label" style="flex:1;min-width:110px"></select>
+        <div class="lib-add-bar">
+          <input type="text" id="new-song-title" data-i18n-placeholder="lib.new_placeholder">
+          <button type="button" class="btn primary lib-add-btn" id="new-song-btn" data-i18n="lib.add">新增歌曲</button>
         </div>
-        <p class="muted small" id="library-path"></p>
-        <div class="row"><button class="btn small" id="open-finished" data-i18n="lib.finished_open" data-i18n-title="lib.finished_hint">📂 成品資料夾</button></div>
-        <p class="muted small" id="library-usage"></p>
-        <div class="list" id="song-list"></div>
+        <div class="lib-search-wrap">
+          <span class="lib-search-ico" aria-hidden="true">🔍</span>
+          <input type="text" id="song-search" data-i18n-placeholder="lib.search">
+          <button type="button" class="lib-search-clear hidden" id="song-search-clear" data-i18n-aria="lib.search_clear" data-i18n-title="lib.search_clear">✕</button>
+        </div>
+        <div class="lib-toolbar">
+          <div class="lib-filter-chips" id="lib-filter-chips" role="group" data-i18n-aria="lib.filter_label"></div>
+          <select id="song-stage-filter" class="hidden" aria-hidden="true" tabindex="-1" data-i18n-aria="lib.filter_label"></select>
+          <div class="lib-sort-row">
+            <span class="muted small" data-i18n="lib.sort_prefix">排序</span>
+            <select id="song-sort" data-i18n-aria="lib.sort_label"></select>
+          </div>
+        </div>
+        <div class="list lib-song-list" id="song-list"></div>
+        <div class="lib-sidebar-foot">
+          <span class="muted small lib-usage" id="library-usage"></span>
+          <button type="button" class="btn small lib-path-btn" id="lib-path-btn" popovertarget="lib-path-popover" data-i18n="lib.path_btn">📍 位置</button>
+          <div id="lib-path-popover" popover class="lib-path-popover">
+            <p class="small mono" id="library-path" style="margin:0"></p>
+          </div>
+        </div>
       </div>
-      <div class="panel" id="song-detail"></div>
+      <div class="panel lib-detail" id="song-detail"></div>
     </div>
   </section>
 
